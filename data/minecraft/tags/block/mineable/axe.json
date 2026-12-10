@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    "framedblocks:framed_cube"
+    "framedblocks:framed_cube",
+    "framedblocks:framed_slab",
+    "framedblocks:framed_stairs",
+    "framedblocks:framed_fence",
+    "framedblocks:framed_fence_gate"
   ]
 }

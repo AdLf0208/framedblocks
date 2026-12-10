@@ -1,5 +1,26 @@
 # Validation
 
+## Pin `11cd443` — 0.2.3, four more frames + shape-cut camo (2026-12-10)
+
+Launcher-built game at the campaign pin (`ports/tools/launcher-game.sh run framedblocks --rebuild`).
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check` | clean |
+| `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo test --offline` | **38 passed**, 0 failed (26 carried + 10 geometry + 2 glue; red run in `repin-11cd443/red.log`) |
+| `cargo horizon-mod build` twice after `rm -f Cargo.lock` | 54,700 B, sha256 `e882a3b92164be1d1622779248edc750a214503a6741cc707bf5c3988ee4bf8e`, 68 entries, `cmp`-identical |
+| `cargo horizon-mod check framedblocks.hmod` | `framedblocks 0.2.3 (native-mod, format native-1/11cd4438…/e59da909…, for 26.3)`, exit 0 |
+| `cargo horizon-mod fits framedblocks.hmod --build 11cd443` | `11cd443  made for`, exit 0 |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+| e2e main | **PASS**, `EXIT:0` — phases 1–8, 12 as 0.2.2; phase 9 the four shapes wear gold cut to shape (slab 65,497 / stairs 88,997 / fence 22,750 / gate 46,521 wide-crop gold px against 110,668–111,535 for a same-aim cube), double slab drops 2; phase 10 a chest camo draws the frame (69,473 brown px); phase 11 slab/stairs/fence/gate recipes craft 6/4/3/1 with ingredients consumed |
+| e2e selftests | `SELFTEST_VANISH=1` and `SELFTEST_SHAPE=1` **FAIL**, `EXIT:1` each (`e2e-selftest-*-0.2.3.log`) |
+| `check-e2e-logs.py framedblocks-e2e --strict` | exit 0 (see notes) |
+
+Evidence: `../_shared/evidence/framedblocks/repin-11cd443/` and
+`../_shared/evidence/framedblocks-e2e/e2e-*-0.2.3.log`. The slice, its triage and its
+deviations are in [notes.md](notes.md#slice-023--four-more-frames-camo-cut-to-shape-the-invisible-frame-fix-2026-12-10).
+
 ## Pin `0a875da` — 0.2.2, the camo is a block state (2026-11-21)
 
 Launcher-built game at the campaign pin (`ports/tools/launcher-game.sh run framedblocks`).

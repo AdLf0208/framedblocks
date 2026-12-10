@@ -1,0 +1,12 @@
+{
+  "title": "FramedBlocks",
+  "icon": "framedblocks:framed_cube",
+  "items": [
+    "framedblocks:framed_cube",
+    "framedblocks:framed_slab",
+    "framedblocks:framed_stairs",
+    "framedblocks:framed_fence",
+    "framedblocks:framed_fence_gate",
+    "framedblocks:framed_hammer"
+  ]
+}

@@ -795,3 +795,135 @@ used instead of `white` because the survival HUD and the command's own chat line
 > tests); `src/runtime.rs`'s rules are unchanged apart from renaming `Held::Block` to
 > `Held::BlockItem` (`fits --build` read the bare name as the SDK's non-constructible `type:Block`).
 > The `[native]` pins move to `0a875da` / `e59da909`.
+
+## Slice 0.2.3 — four more frames, camo cut to shape, the invisible-frame fix (2026-12-10)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.3.**
+Class **content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1).
+
+This slice re-cuts the port to `11cd443` and adopts the sound part of NatzxXT's offer on
+`AdLf0208/framedblocks` issue #1 (four new frames, shape-cut camo, invisible-frame fix,
+geometry tests), converted from the attached legacy `.hnmod` zip to the flat `.hmod` layout.
+The offer was built against Horizon `9f42064`; its `.hnmod` structure is retired, so the
+conversion is: extract the embedded `framedblocks-content.hmod` to flat `assets/`+`data/`,
+keep the geometry rules in `src/runtime.rs`, and re-express the pin-internal `support.rs`
+glue (`native_draw_*`, `native_block_entity_sync`, …) on the SDK's typed Parts. The scratch
+inventory is at `var/migration/framedblocks-recut-scratch/` (`framedblocks.zip`, 16 entries;
+`offered/`, `jar/` extracts). Full triage with file:line is in
+[`var/migration/framedblocks-recut.md`](../../var/migration/framedblocks-recut.md).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMES`/`is_frame_block` for the five frames; `frame_boxes` (+ `turn`, `step_box`, `stairs`, `fence`, `gate`) from a frame state's properties; `is_camo_block` refuses every frame. 10 new geometry tests (red first: `evidence/framedblocks/repin-11cd443/red.log`, 36 compile errors against the stub, then green). |
+| `src/lib.rs` | One block entity type (`framed_cube`) declared for all five blocks; `FrameItem` on all five frame items; `block_entity_submit` draws shape-aware: the cube wears the camo state's model, the other shapes wear its faces cut to their boxes (`FaceSprite::quad_on` + `draw.quad`, tinted by `block_tint_color`); a camo whose model shows no face on any side (chest/bed/sign) draws the frame instead — on **both** paths (`camo_model_draws` gates `draw.block`, whose `true` answer for a known-but-empty model is what made cube frames vanish). `is_frame` reads the block part of any frame state. |
+| content | Slab/stairs/fence/fence-gate block facts (vanilla `oak_*` templates — the SDK gives a mod block entity to any template), empty-model blockstates, item models, loot, recipes, tags (`slabs`/`stairs`/`fences`/`wooden_fences`/`fence_gates`, mineable/axe ×5), lang (`en_us` extended, `pt_br` taken), one creative tab. Slab loot reworked to the 26.3 `modifier`/`match_block` shape (double → 2) — the offer's `functions[]` shape is the retired 1.21 form. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.3; `[native] horizon` `11cd443`; description now names all five frames. |
+
+### Deviations from the offer (recorded, not silent)
+
+1. **Refusal at apply is not ported; the fallback is at draw.** The offer refuses a
+   model-less camo in the click handler (`support.rs:245-249`, `:298-300`). At this SDK the
+   empty-model test needs the client's resolved sprites (`block_sprites` is a `ClientHost`
+   read), which the server's `use_item_on` cannot call. So a chest camo is stored (by click
+   or command) and the break returns it, but the client draws the frame — never nothing. The
+   user-visible difference from the offer: the item is consumed/stored instead of the click
+   being refused.
+2. **`Held::Block` stays `Held::BlockItem`** (the offer's variant name trips `fits`, see
+   0.2.2). The geometry tests were kept, adapted to the rename.
+3. **Fence/gate recipe categories** are the offer's (`misc`/`redstone`); the jar's are
+   `building`. Patterns, keys and counts are jar-identical; category only groups the recipe
+   book.
+4. The cube keeps its legacy `minecraft:spawner` template; the four new frames prove plain
+   templates carry the block entity at this pin.
+
+### Ladder (11cd443, evidence `ports/_shared/evidence/framedblocks/repin-11cd443/`)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` | **38 passed**, 0 failed (26 carried + 10 geometry + 2 glue) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` twice, `rm -f Cargo.lock` before each | **54,700 B**, sha256 `e882a3b92164be1d1622779248edc750a214503a6741cc707bf5c3988ee4bf8e`, 68 entries, `cmp`-identical |
+| `cargo horizon-mod check` / `fits --build 11cd443` | `CHECK_EXIT:0` / `FITS_EXIT:0` (`11cd443 made for`) |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+
+### In game (launcher build at 11cd443, `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-0.2.3.log`: **PASS**, `EXIT:0`. Phases 1–8 and 12 are 0.2.2's; the
+new phases, verbatim counts:
+
+```
+== 9. the four new shapes wear the camo cut to their own shape ==
+  slab gold: 65497; full cube from the same aim: 110668; allowed at most 85%
+  stairs gold: 88997; full cube from the same aim: 110696; allowed at most 90%
+  fence gold: 22750; full cube from the same aim: 111093; allowed at most 50%
+  gate gold: 46521; full cube from the same aim: 111535; allowed at most 75%
+  double slab break: … "drops":{"framedblocks:framed_slab":2} …
+== 10. a camo whose model draws nothing (a chest) falls back to the frame ==
+  read: framedblocks camo 100 200 100 = minecraft:chest[facing=north,type=single,waterlogged=false] (item minecraft:chest)
+  brown pixels in vanish-chest.png: 69473
+== 11. the four new carried recipes craft ==
+  slab grid result: framedblocks:framed_slab 6
+  stairs grid result: framedblocks:framed_stairs 4
+  fence grid result: framedblocks:framed_fence 3
+  gate grid result: framedblocks:framed_fence_gate 1
+```
+
+Each shape's count is measured over a wide crop against a full cube shot from the same aim
+immediately after (the central crop cuts a cube's top off, which is why the first version of
+this phase, measured against phase 3's count, failed on a correct half-height slab). The
+screenshots were also read visually: slab half-height, stairs stepped, fence a lone post
+(no connections set), gate posts-and-bars with its two gaps, and the chest camo drawn as the
+brown frame lattice — see the kept scratch screenshots named in the log.
+
+Fail-capable legs on the same bytes: `SELFTEST_VANISH=1` (`e2e-selftest-vanish-0.2.3.log`,
+**FAIL** `EXIT:1` — a chest camo asserted to draw no frame texture, saw 69,473 brown) and
+`SELFTEST_SHAPE=1` (`e2e-selftest-shape-0.2.3.log`, **FAIL** `EXIT:1` — the slab grid
+asserted to give stairs). The vanish phase also caught a real defect on its first runs: the
+cube path trusted `draw.block`'s `true` for a chest and drew nothing (0 brown pixels);
+`camo_model_draws` now gates it, and the 69,473 count is the fixed behaviour.
+
+Harness fixes this slice needed (all in `tools/e2e.sh`): re-teleport before measured shots
+(breaks knock the player about), settle waits between crafting clicks, a plain click (not
+shift-click) to put a cursor stack down in the crafting menu, and clearing ground item
+entities before the double-slab count.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| slab/stairs/fence/gate frames + block entities on oak templates | `tested` | phase 9 (readout `none`, camo stored, break drops frame + camo) |
+| camo drawn cut to each shape | `tested` | phase 9 wide-crop ratios vs same-aim cube + screenshots read visually |
+| double slab drops 2 | `tested` | phase 9 (`drops: framed_slab 2`) |
+| model-less camo (chest) falls back to the frame | `tested` | phase 10 (69,473 brown px; `SELFTEST_VANISH` fails) |
+| slab/stairs/fence/gate recipes | `tested` | phase 11 (grid result + ingredient counts) |
+| fence connection bars, stair corners/top half, gate open/in-wall | `unit-tested only` | `runtime.rs` geometry tests; in game only post / straight-bottom-east / closed-south were drawn |
+| tags (`slabs` etc.), creative tab | `in package, not asserted in game` | carried content, entries in the delivered `.hmod` |
+| refusal of a model-less camo at click time | `blocked(server has no sprite read)` | deviation 1 above |
+| everything from 0.2.2's table | unchanged | phases 1–8, 12 |
+
+### Changelog for the resubmission
+
+> Version 0.2.3 (supersedes 0.2.2). Re-cut to Horizon `11cd443`. Four new frames — slab,
+> stairs, fence, fence gate — each with its own block entity, recipe, loot and lang, adopting
+> NatzxXT's issue #1 offer (converted from its legacy `.hnmod` to the flat `.hmod` layout).
+> The camo is now drawn cut to the frame's own shape (`FaceSprite::quad_on`), and a camo
+> whose block has no model of its own (a chest, a bed, a sign) draws the frame instead of
+> vanishing — the invisible-frame fix, at draw time on both the cube and the shaped paths
+> (the SDK's server host cannot read sprites, so the click-time refusal is not ported). A
+> double slab drops two framed slabs. `src/runtime.rs` gains the five-frame geometry
+> (`frame_boxes`, 10 tests); the package is 54,700 B, sha256 `e882a3b9…4bf8e`.
+
+## Next slice
+
+Connected fence bars and corner/top-half stairs drawn in game: the geometry is unit-tested
+but only the unconnected fence post, a straight bottom-east stair and a closed south gate
+were exercised in game. The assertion: `setblock … framed_fence[north=true,east=true]` with
+a gold camo reads back the state and its wide-crop gold count beats the post-only count from
+phase 9 by the bars' share, and an `outer_left` east stair's gold lands in the north-east
+corner the blockstate names. That closes the last shape-state families this slice computed
+but did not draw in game, within the same deep tier.

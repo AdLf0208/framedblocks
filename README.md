@@ -1,11 +1,12 @@
-# FramedBlocks for Horizon — framed cube + block-state camo
+# FramedBlocks for Horizon — five frames + block-state camo
 
 A native Horizon port of [FramedBlocks](https://github.com/XFactHD/FramedBlocks)
-(LGPL-3.0-only). This slice is one **framed cube** whose camo is a real block
-**state**: the block entity stores another block's state, the client draws that
-state's model in the frame's place, a right click with a block item applies its
-block's default state, the framed hammer removes it, and a player break returns
-it.
+(LGPL-3.0-only). This slice is five **frames** (cube, slab, stairs, fence, fence
+gate) whose camo is a real block **state**: each frame's block entity stores
+another block's state, the client draws that state cut to the frame's own shape,
+a right click with a block item applies its block's default state, the framed
+hammer removes it, and a player break returns it. A camo whose block has no model
+of its own (a chest, a bed, a sign) draws the frame instead of vanishing.
 
 Upstream was read for behaviour only; this is a clean-room Rust rewrite. The
 port is **local-only** until the licence allows derivatives and the maintainer
@@ -35,11 +36,12 @@ approves publishing (ARCHITECTURE.md §8).
   block item can only supply its block's default state. A property the block
   does not have is refused and the stored camo stays.
 
-Recipes: the upstream frame (planks + sticks → 4) and hammer (frame + sticks).
+Recipes: the upstream frame (planks + sticks → 4), hammer (frame + sticks), and
+slab / stairs / fence / fence gate from the frame and sticks.
 
 ## Not in this slice
 
-Every other frame shape, double blocks, waterlogging, the frame flags,
+Every other frame shape beyond the five, double blocks, waterlogging, the frame flags,
 glowstone/intangible/reinforced/emissive modifiers, overlays, the camo
 applicator, the wrench and its camo rotation, state cycling, the blueprint, the
 item's camo preview, and camo returns for non-player breaks. The full list is
@@ -79,4 +81,5 @@ snow that `snowy=false` does not, and an unknown property must be refused), and 
 `COUNTERFACTUAL=1` repeats the main camo with diamond instead of gold; `SELFTEST=1` and
 `SELFTEST_STATE=1` invert an assertion so the run must fail. A same-Nightly build without the
 package is the control (`GAME=$CONTROL_GAME`), and it fails at the first phase. Last run:
-2026-11-21 at `0a875da` — PASS + `EXIT:0` (see [notes.md](notes.md#slice-022--the-camo-is-a-block-state-2026-11-21)).
+2026-12-10 at `11cd443` — PASS + `EXIT:0`, with `SELFTEST_VANISH=1` / `SELFTEST_SHAPE=1`
+failing as intended (see [notes.md](notes.md#slice-023--four-more-frames-camo-cut-to-shape-the-invisible-frame-fix-2026-12-10)).

@@ -7,8 +7,9 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This slice ships one full-cube frame
-// (`framedblocks:framed_cube`) and block camos:
+// `AbstractFramedBlock.getAppearance`). This slice ships five frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate}`), each of which
+// wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
 //   and consumes one in survival (`FramedBlockEntity.handleInteraction` ->
@@ -26,8 +27,24 @@
 // The frame's own model is empty: the client draws the camo block's model, or
 // the frame's texture when no camo is set (`native_block_entity_submit`).
 
-/// The one frame this slice ships (`FBContent.BLOCK_FRAMED_CUBE`).
+/// The full-cube frame (`FBContent.BLOCK_FRAMED_CUBE`).
 pub const FRAMED_CUBE: &str = "framedblocks:framed_cube";
+/// The slab frame (`FBContent.BLOCK_FRAMED_SLAB`).
+pub const FRAMED_SLAB: &str = "framedblocks:framed_slab";
+/// The stairs frame (`FBContent.BLOCK_FRAMED_STAIRS`).
+pub const FRAMED_STAIRS: &str = "framedblocks:framed_stairs";
+/// The fence frame (`FBContent.BLOCK_FRAMED_FENCE`).
+pub const FRAMED_FENCE: &str = "framedblocks:framed_fence";
+/// The fence gate frame (`FBContent.BLOCK_FRAMED_FENCE_GATE`).
+pub const FRAMED_FENCE_GATE: &str = "framedblocks:framed_fence_gate";
+/// Every frame this port ships; each one carries a block entity for its camo.
+pub const FRAMES: [&str; 5] = [
+    FRAMED_CUBE,
+    FRAMED_SLAB,
+    FRAMED_STAIRS,
+    FRAMED_FENCE,
+    FRAMED_FENCE_GATE,
+];
 /// The hammer that removes a camo (`FBContent.ITEM_FRAMED_HAMMER`).
 pub const FRAMED_HAMMER: &str = "framedblocks:framed_hammer";
 /// Air is never a camo (`AbstractBlockCamoContainerFactory.validateCamo`).
@@ -62,10 +79,16 @@ pub enum CamoAction<'a> {
     None,
 }
 
+/// Whether `block` is one of this port's frames.
+pub fn is_frame_block(block: &str) -> bool {
+    FRAMES.contains(&block)
+}
+
 /// Whether `block` can be a camo: a block item's block, never air and never
-/// another framed block.
+/// another framed block (`findCamoFactory` returns null for an `IFramedBlock`
+/// item). Every frame this port ships is a framed block.
 pub fn is_camo_block(block: &str) -> bool {
-    !block.is_empty() && block != AIR && block != FRAMED_CUBE
+    !block.is_empty() && block != AIR && !is_frame_block(block)
 }
 
 /// Whether a held stack may become a frame's camo. The frame's saved compound
@@ -88,6 +111,150 @@ pub fn camo_action<'a>(held: Held<'a>, camo: Option<&str>) -> CamoAction<'a> {
         (Held::Hammer, Some(_)) => CamoAction::Remove,
         _ => CamoAction::None,
     }
+}
+
+/// One box of a frame's shape: its `from` and `to` corners in texels, 16 to a
+/// block, as a block model's element (`BlockEntityDrawContext::cube` takes them
+/// as they are; `FaceSprite::quad_on` takes them in blocks, divided by 16).
+pub type Cuboid = ([f32; 3], [f32; 3]);
+
+/// A whole block's box.
+const FULL: Cuboid = ([0.0; 3], [16.0; 3]);
+
+/// The boxes a frame is drawn as, from its own block state's properties
+/// (`prop` gives a property's value by name, none when the state has none). The
+/// frame's own model is empty, so this is the shape the client draws it and
+/// wears the camo on. Upstream builds each shape from the vanilla block it
+/// copies (`SlabBlock`, `StairBlock`, `FenceBlock`, `FenceGateBlock`); the cube
+/// is the whole block whatever its state.
+pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cuboid> {
+    let get = |key: &str| prop(key).unwrap_or_default();
+    let flag = |key: &str| get(key) == "true";
+    match block {
+        FRAMED_SLAB => match get("type").as_str() {
+            "top" => vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])],
+            "double" => vec![FULL],
+            _ => vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])],
+        },
+        FRAMED_STAIRS => stairs(&get("facing"), get("half") == "top", &get("shape")),
+        FRAMED_FENCE => fence([flag("north"), flag("east"), flag("south"), flag("west")]),
+        FRAMED_FENCE_GATE => gate(&get("facing"), flag("open"), flag("in_wall")),
+        _ => vec![FULL],
+    }
+}
+
+/// `cuboid` turned `quarter_turns` clockwise seen from above, about the block's
+/// centre (a model's `y` rotation of 90 degrees each).
+fn turn(cuboid: Cuboid, quarter_turns: u32) -> Cuboid {
+    let (mut from, mut to) = cuboid;
+    for _ in 0..quarter_turns % 4 {
+        (from, to) = (
+            [16.0 - to[2], from[1], from[0]],
+            [16.0 - from[2], to[1], to[0]],
+        );
+    }
+    (from, to)
+}
+
+/// The part of a stair's upper (or, upside down, lower) layer on the side `dx`,
+/// `dz` of the block (east is +x, south is +z; 0 is both halves).
+fn step_box(dx: i32, dz: i32, y: (f32, f32)) -> Cuboid {
+    let span = |d: i32| match d {
+        1 => (8.0, 16.0),
+        -1 => (0.0, 8.0),
+        _ => (0.0, 16.0),
+    };
+    let (x0, x1) = span(dx);
+    let (z0, z1) = span(dz);
+    ([x0, y.0, z0], [x1, y.1, z1])
+}
+
+/// `StairBlock`'s shape: a slab, and on it the step. A stair's `facing` is the
+/// side its tall part is on; `left` and `right` are as seen facing that way.
+fn stairs(facing: &str, top: bool, shape: &str) -> Vec<Cuboid> {
+    let (base_y, step_y) = if top {
+        ((8.0, 16.0), (0.0, 8.0))
+    } else {
+        ((0.0, 8.0), (8.0, 16.0))
+    };
+    let mut boxes = vec![([0.0, base_y.0, 0.0], [16.0, base_y.1, 16.0])];
+    let back = match facing {
+        "east" => (1, 0),
+        "west" => (-1, 0),
+        "south" => (0, 1),
+        _ => (0, -1),
+    };
+    // Left is a quarter turn counterclockwise from above: (x, z) -> (z, -x).
+    let left = (back.1, -back.0);
+    let right = (-left.0, -left.1);
+    let front = (-back.0, -back.1);
+    let sum = |a: (i32, i32), b: (i32, i32)| (a.0 + b.0, a.1 + b.1);
+    match shape {
+        "outer_left" | "outer_right" => {
+            let side = if shape == "outer_left" { left } else { right };
+            let corner = sum(back, side);
+            boxes.push(step_box(corner.0, corner.1, step_y));
+        }
+        "inner_left" | "inner_right" => {
+            let side = if shape == "inner_left" { left } else { right };
+            let corner = sum(front, side);
+            boxes.push(step_box(back.0, back.1, step_y));
+            boxes.push(step_box(corner.0, corner.1, step_y));
+        }
+        _ => boxes.push(step_box(back.0, back.1, step_y)),
+    }
+    boxes
+}
+
+/// `FenceBlock`'s look: the post, and two bars towards each connected side
+/// (`connected` is north, east, south, west).
+fn fence(connected: [bool; 4]) -> Vec<Cuboid> {
+    let mut boxes = vec![([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])];
+    for (turns, on) in connected.into_iter().enumerate() {
+        if !on {
+            continue;
+        }
+        for (low, high) in [(6.0, 9.0), (12.0, 15.0)] {
+            boxes.push(turn(([7.0, low, 0.0], [9.0, high, 6.0]), turns as u32));
+        }
+    }
+    boxes
+}
+
+/// `FenceGateBlock`'s look, built for a gate facing south and turned to
+/// `facing`: two posts and either the closed bars or the two open leaves, all
+/// three texels lower in a wall.
+fn gate(facing: &str, open: bool, in_wall: bool) -> Vec<Cuboid> {
+    let mut boxes: Vec<Cuboid> = vec![
+        ([0.0, 5.0, 7.0], [2.0, 16.0, 9.0]),
+        ([14.0, 5.0, 7.0], [16.0, 16.0, 9.0]),
+    ];
+    if open {
+        for (x0, x1) in [(0.0, 2.0), (14.0, 16.0)] {
+            boxes.push(([x0, 6.0, 9.0], [x1, 9.0, 13.0]));
+            boxes.push(([x0, 12.0, 9.0], [x1, 15.0, 13.0]));
+            boxes.push(([x0, 6.0, 13.0], [x1, 15.0, 15.0]));
+        }
+    } else {
+        boxes.push(([2.0, 6.0, 7.0], [14.0, 9.0, 9.0]));
+        boxes.push(([2.0, 12.0, 7.0], [14.0, 15.0, 9.0]));
+        boxes.push(([6.0, 9.0, 7.0], [10.0, 12.0, 9.0]));
+    }
+    let drop = if in_wall { 3.0 } else { 0.0 };
+    let turns = match facing {
+        "south" => 0,
+        "west" => 1,
+        "north" => 2,
+        _ => 3,
+    };
+    boxes
+        .into_iter()
+        .map(|(mut from, mut to)| {
+            from[1] -= drop;
+            to[1] -= drop;
+            turn((from, to), turns)
+        })
+        .collect()
 }
 
 /// What the client draws in the frame's place.
@@ -259,5 +426,173 @@ mod tests {
         assert_eq!(parse_camo_command("framedblocks camo a b c"), None);
         assert_eq!(parse_camo_command("framedblocks other 1 2 3"), None);
         assert_eq!(parse_camo_command("camo 1 2 3"), None);
+    }
+
+    /// A stand-in for the game's state-property reader: the pairs by name.
+    fn props(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+        move |key| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v).to_owned())
+        }
+    }
+
+    /// The total volume of a shape's boxes, in texels cubed.
+    fn volume(boxes: &[Cuboid]) -> f32 {
+        boxes
+            .iter()
+            .map(|(f, t)| (t[0] - f[0]) * (t[1] - f[1]) * (t[2] - f[2]))
+            .sum()
+    }
+
+    #[test]
+    fn no_frame_is_a_camo() {
+        for frame in FRAMES {
+            assert!(!is_camo_block(frame), "{frame}");
+            assert!(is_frame_block(frame), "{frame}");
+        }
+        assert!(is_camo_block("minecraft:stone"));
+        assert!(!is_frame_block("minecraft:stone"));
+    }
+
+    #[test]
+    fn a_cube_is_the_full_block_whatever_its_state() {
+        assert_eq!(frame_boxes(FRAMED_CUBE, &props(&[])), vec![FULL]);
+    }
+
+    #[test]
+    fn a_slab_is_half_a_block_and_a_double_one_is_whole() {
+        let bottom = frame_boxes(FRAMED_SLAB, &props(&[("type", "bottom")]));
+        let top = frame_boxes(FRAMED_SLAB, &props(&[("type", "top")]));
+        let double = frame_boxes(FRAMED_SLAB, &props(&[("type", "double")]));
+        assert_eq!(bottom, vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])]);
+        assert_eq!(top, vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(volume(&double), 4096.0);
+    }
+
+    #[test]
+    fn stairs_fill_the_right_number_of_eighths() {
+        let eighth = 512.0;
+        let vol = |shape| {
+            let p: &'static [(&str, &str)] = match shape {
+                "straight" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "straight"),
+                ],
+                "outer_left" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "outer_left"),
+                ],
+                "inner_left" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "inner_left"),
+                ],
+                _ => unreachable!(),
+            };
+            volume(&frame_boxes(FRAMED_STAIRS, &props(p)))
+        };
+        assert_eq!(vol("straight"), 6.0 * eighth);
+        assert_eq!(vol("outer_left"), 5.0 * eighth);
+        assert_eq!(vol("inner_left"), 7.0 * eighth);
+    }
+
+    #[test]
+    fn a_stair_facing_east_has_its_step_on_the_east() {
+        let boxes = frame_boxes(
+            FRAMED_STAIRS,
+            &props(&[
+                ("facing", "east"),
+                ("half", "bottom"),
+                ("shape", "straight"),
+            ]),
+        );
+        assert_eq!(boxes[1], ([8.0, 8.0, 0.0], [16.0, 16.0, 16.0]));
+    }
+
+    #[test]
+    fn an_upside_down_stair_has_its_step_below() {
+        let boxes = frame_boxes(
+            FRAMED_STAIRS,
+            &props(&[("facing", "north"), ("half", "top"), ("shape", "straight")]),
+        );
+        assert_eq!(boxes[0], ([0.0, 8.0, 0.0], [16.0, 16.0, 16.0]));
+        assert_eq!(boxes[1], ([0.0, 0.0, 0.0], [16.0, 8.0, 8.0]));
+    }
+
+    #[test]
+    fn stair_corners_lie_on_the_sides_the_blockstate_turns_them_to() {
+        // facing east: outer_left is the north-east corner, outer_right the
+        // south-east one; inner_left adds the north-west, inner_right the
+        // south-west (vanilla's `y` 270 and 0 for the east stairs).
+        let corner = |shape: &'static str| {
+            let p: &'static [(&str, &str)] = match shape {
+                "outer_left" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "outer_left"),
+                ],
+                "outer_right" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "outer_right"),
+                ],
+                "inner_left" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "inner_left"),
+                ],
+                "inner_right" => &[
+                    ("facing", "east"),
+                    ("half", "bottom"),
+                    ("shape", "inner_right"),
+                ],
+                _ => unreachable!(),
+            };
+            frame_boxes(FRAMED_STAIRS, &props(p))[2 - usize::from(shape.starts_with("outer"))]
+        };
+        assert_eq!(corner("outer_left"), ([8.0, 8.0, 0.0], [16.0, 16.0, 8.0]));
+        assert_eq!(corner("outer_right"), ([8.0, 8.0, 8.0], [16.0, 16.0, 16.0]));
+        assert_eq!(corner("inner_left"), ([0.0, 8.0, 0.0], [8.0, 16.0, 8.0]));
+        assert_eq!(corner("inner_right"), ([0.0, 8.0, 8.0], [8.0, 16.0, 16.0]));
+    }
+
+    #[test]
+    fn a_fence_has_a_post_and_two_bars_per_connection() {
+        let none = frame_boxes(FRAMED_FENCE, &props(&[]));
+        assert_eq!(none.len(), 1);
+        let two = frame_boxes(FRAMED_FENCE, &props(&[("north", "true"), ("east", "true")]));
+        assert_eq!(two.len(), 5);
+        // north bar reaches the north face, east bar the east face
+        assert_eq!(two[1], ([7.0, 6.0, 0.0], [9.0, 9.0, 6.0]));
+        assert_eq!(two[3], ([10.0, 6.0, 7.0], [16.0, 9.0, 9.0]));
+    }
+
+    #[test]
+    fn a_gate_turns_with_its_facing_and_sinks_in_a_wall() {
+        let south = frame_boxes(FRAMED_FENCE_GATE, &props(&[("facing", "south")]));
+        let east = frame_boxes(FRAMED_FENCE_GATE, &props(&[("facing", "east")]));
+        assert_eq!(south[0], ([0.0, 5.0, 7.0], [2.0, 16.0, 9.0]));
+        assert_eq!(east[0], ([7.0, 5.0, 14.0], [9.0, 16.0, 16.0]));
+        let wall = frame_boxes(
+            FRAMED_FENCE_GATE,
+            &props(&[("facing", "south"), ("in_wall", "true")]),
+        );
+        assert_eq!(wall[0], ([0.0, 2.0, 7.0], [2.0, 13.0, 9.0]));
+        let open = frame_boxes(
+            FRAMED_FENCE_GATE,
+            &props(&[("facing", "south"), ("open", "true")]),
+        );
+        assert_eq!(open.len(), 8);
+    }
+
+    #[test]
+    fn four_quarter_turns_are_none() {
+        let b: Cuboid = ([1.0, 2.0, 3.0], [5.0, 7.0, 9.0]);
+        assert_eq!(turn(b, 4), b);
+        assert_eq!(turn(turn(b, 1), 3), b);
     }
 }

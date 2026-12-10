@@ -1,5 +1,13 @@
 {
   "block.framedblocks.framed_cube": "Framed Cube",
   "item.framedblocks.framed_cube": "Framed Cube",
-  "item.framedblocks.framed_hammer": "Framed Hammer"
+  "item.framedblocks.framed_hammer": "Framed Hammer",
+  "block.framedblocks.framed_slab": "Framed Slab",
+  "item.framedblocks.framed_slab": "Framed Slab",
+  "block.framedblocks.framed_stairs": "Framed Stairs",
+  "item.framedblocks.framed_stairs": "Framed Stairs",
+  "block.framedblocks.framed_fence": "Framed Fence",
+  "item.framedblocks.framed_fence": "Framed Fence",
+  "block.framedblocks.framed_fence_gate": "Framed Fence Gate",
+  "item.framedblocks.framed_fence_gate": "Framed Fence Gate"
 }

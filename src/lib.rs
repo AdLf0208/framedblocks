@@ -1,27 +1,29 @@
-//! FramedBlocks for Horizon — a framed cube whose camo is a real block.
+//! FramedBlocks for Horizon — five frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
 //! (`minecraft:grass_block[snowy=true]`), split by [`camo_state`] and drawn with the properties
-//! the state carries; a block item still gives its block's default state. This is the same shape at the
-//! SDK: a [`BlockEntityPart`] on `framedblocks:framed_cube` owns the saved data, sends it to
-//! clients, and draws it, and a [`BlockPart`] answers the frame's right click. The camo item a
-//! break gives back rides the loot roll; a frame placed with a block item in the off hand takes
-//! it as its camo through the frame item's [`ItemPart`].
+//! the state carries; a block item still gives its block's default state. The full cube wears
+//! the camo block's own model; the slab, stairs, fence and fence gate wear its faces cut to
+//! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
+//! frame instead, so a frame is never invisible. This is the same shape at the SDK: a
+//! [`BlockEntityPart`] on the five frames owns the saved data, sends it to clients, and draws
+//! it, and a [`BlockPart`] answers a frame's right click. The camo item a break gives back
+//! rides the loot roll; a frame placed with a block item in the off hand takes it as its camo
+//! through the frame item's [`ItemPart`].
 //!
-//! The rules themselves live in [`runtime`], byte-identical to the retired bundle's
-//! `runtime.rs` and tested by `cargo test` without the game.
+//! The rules themselves live in [`runtime`] and are tested by `cargo test` without the game.
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use mod_api::{
     self, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart, BlockEntitySubmitEvent,
-    BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockState, ClientHost, Command,
-    CommandArgument, CommandArgumentValue, Compound, CubeFace, Flow, Hand, Hooks, Identifier,
-    InteractionResult, ItemPart, ItemStack, LevelRef, LevelSide, LivingRef, LootDropsEvent,
-    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase, Tag,
-    Text, UseItemOnEvent,
+    BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites, BlockState, ClientHost, Command,
+    CommandArgument, CommandArgumentValue, Compound, CubeFace, Direction, Flow, Hand, Hooks,
+    Identifier, InteractionResult, ItemPart, ItemStack, LevelRef, LevelSide, LivingRef,
+    LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
+    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
+    ServerTickEvent, ServerTickPhase, Tag, Text, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -29,7 +31,8 @@ pub mod runtime;
 
 use camo_state::CamoState;
 use runtime::{
-    CAMO_ITEM_TAG, CAMO_TAG, CamoAction, FRAME_SPRITE, FRAMED_CUBE, FRAMED_HAMMER, Held, Render,
+    CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_CUBE, FRAMED_HAMMER, FRAMES,
+    Held, Render, frame_boxes, is_frame_block,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -43,15 +46,25 @@ impl Hooks for Mod {
     /// The frame's block entity type, its two Parts, and the frame item that applies an
     /// off-hand camo on placement.
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
+        // One block entity type for every frame shape: the saved camo is the same
+        // compound whatever shape wears it.
         let kind = r
             .block_entity_type("framed_cube")
-            .blocks(&["framed_cube"])
+            .blocks(&[
+                "framed_cube",
+                "framed_slab",
+                "framed_stairs",
+                "framed_fence",
+                "framed_fence_gate",
+            ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
         r.block_entity_part(&kind, Frame)
             .expect("the frame's block entity type is declared just above");
-        let frame_item = r.item_key("framedblocks:framed_cube");
-        r.item_part(frame_item, FrameItem);
+        for frame in FRAMES {
+            let frame_item = r.item_key(frame);
+            r.item_part(frame_item, FrameItem);
+        }
     }
 
     /// `/framedblocks camo <x> <y> <z> [state]`: without a state, the readout the e2e and a
@@ -217,26 +230,52 @@ impl BlockEntityPart for Frame {
         Some(tag)
     }
 
-    /// `BlockEntityRenderer.submit`: the camo state's model, or the frame's own texture when no
-    /// camo is set (or the camo's block or one of its properties is not in this client's
-    /// resources).
+    /// `BlockEntityRenderer.submit`: the camo on the frame's own shape — the cube wears the
+    /// camo state's model, the other shapes wear its faces cut to their boxes — or the frame's
+    /// own texture when no camo is set, when the camo's block is not in this client's
+    /// resources, or when the camo's model draws nothing anywhere (a chest, a bed, a sign is
+    /// drawn by its own block entity), so a frame is never invisible.
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
         let (camo, _) = read_camo(&event.entity.nbt);
         let state = camo.as_deref().and_then(CamoState::parse);
         let block = state.as_ref().map(CamoState::block);
+        // The frame's own boxes, from its state's properties (`type=bottom`, `facing=east`).
+        let own = host.block_state_string(event.state);
+        let own_state = own.as_deref().and_then(CamoState::parse);
+        let boxes = frame_boxes(event.block, &|key| {
+            own_state
+                .as_ref()
+                .and_then(|state| state.properties().iter().find(|(name, _)| *name == key))
+                .map(|(_, value)| (*value).to_owned())
+        });
         match runtime::render(block) {
             Render::Camo(block) => {
-                let drawn = match &state {
-                    Some(state) => host
-                        .block_key(block)
-                        .is_some_and(|key| event.draw.block(key, state.properties())),
-                    None => false,
+                let drawn = if event.block == FRAMED_CUBE {
+                    // `draw.block` answers true for a known block whose model draws
+                    // nothing (a chest), so the empty-model check comes first here too:
+                    // the frame, never nothing.
+                    match (&camo, &state) {
+                        (Some(camo), Some(state)) => {
+                            camo_model_draws(host, camo)
+                                && host
+                                    .block_key(block)
+                                    .is_some_and(|key| event.draw.block(key, state.properties()))
+                        }
+                        _ => false,
+                    }
+                } else {
+                    match (&camo, &state) {
+                        (Some(camo), Some(_)) => {
+                            draw_camo_cut(host, event.pos, camo, event.draw, &boxes)
+                        }
+                        _ => false,
+                    }
                 };
                 if !drawn {
-                    draw_frame(event.draw);
+                    draw_frame(event.draw, &boxes);
                 }
             }
-            Render::Frame => draw_frame(event.draw),
+            Render::Frame => draw_frame(event.draw, &boxes),
         }
     }
 }
@@ -429,9 +468,12 @@ fn canonical_state(host: &dyn ServerHost, stored: &str) -> String {
         .unwrap_or_else(|| stored.to_owned())
 }
 
-/// Whether `state` is this port's frame.
+/// Whether `state` is one of this port's frames, whatever shape or properties it carries.
 fn is_frame(host: &dyn ServerHost, state: BlockState) -> bool {
-    host.block_state_string(state).as_deref() == Some(FRAMED_CUBE)
+    host.block_state_string(state)
+        .as_deref()
+        .and_then(CamoState::parse)
+        .is_some_and(|state| is_frame_block(state.block()))
 }
 
 /// The frame's camo block and camo item, from its block entity's saved data.
@@ -542,15 +584,88 @@ fn free_main_slot(occupied: &[u32]) -> Option<u32> {
     (0..=MAIN_INVENTORY_END).find(|slot| !occupied.contains(slot))
 }
 
-/// The frame's own cube: the frame sprite on every face (upstream's `framed_cube` model).
-fn draw_frame(draw: &mut dyn BlockEntityDrawContext) {
+/// The frame's own boxes: the frame sprite on every face of each box (upstream's frame model,
+/// cut to the shape).
+fn draw_frame(draw: &mut dyn BlockEntityDrawContext, boxes: &[Cuboid]) {
     let face = CubeFace::new(FRAME_SPRITE);
-    draw.cube(
-        [0.0, 0.0, 0.0],
-        [16.0, 16.0, 16.0],
-        [Some(face); 6],
-        0x00FF_FFFF,
-    );
+    for (from, to) in boxes {
+        draw.cube(*from, *to, [Some(face); 6], 0x00FF_FFFF);
+    }
+}
+
+/// Whether the camo state's model shows any face at all, for a caller that draws the model
+/// itself (`draw.block` answers true for a known block even when its model is empty).
+fn camo_model_draws(host: &dyn ClientHost, camo: &str) -> bool {
+    let Some(state) = host.block_state_id(camo) else {
+        return false;
+    };
+    host.block_sprites(&[state])
+        .into_iter()
+        .next()
+        .flatten()
+        .is_some_and(|sprites| has_any_face(&sprites))
+}
+
+/// Whether a camo block's model shows any face at all. A chest, a bed or a sign is drawn by
+/// its block entity, so its block model is empty; a frame wearing one would be invisible, so
+/// the caller draws the frame instead.
+fn has_any_face(sprites: &BlockSprites) -> bool {
+    sprites.sides.iter().any(|faces| !faces.is_empty())
+}
+
+/// A box in texels (16 to a block, as `draw.cube` takes them) as [`FaceSprite::quad_on`] takes
+/// it: in blocks.
+fn in_blocks(cuboid: Cuboid) -> Cuboid {
+    (
+        cuboid.0.map(|texel| texel / 16.0),
+        cuboid.1.map(|texel| texel / 16.0),
+    )
+}
+
+/// The camo's faces on the frame's boxes, side by side as a model element's faces are: each
+/// face of the camo state's model drawn on the box side it belongs to, cut where the box
+/// covers that side and tinted as the mesher tints it at this position. False when the camo
+/// block is unknown to this client or its model draws nothing, so the caller draws the frame.
+fn draw_camo_cut(
+    host: &dyn ClientHost,
+    pos: [i32; 3],
+    camo: &str,
+    draw: &mut dyn BlockEntityDrawContext,
+    boxes: &[Cuboid],
+) -> bool {
+    let Some(camo_state) = host.block_state_id(camo) else {
+        return false;
+    };
+    let Some(sprites) = host
+        .block_sprites(&[camo_state])
+        .into_iter()
+        .next()
+        .flatten()
+    else {
+        return false;
+    };
+    if !has_any_face(&sprites) {
+        return false;
+    }
+    let mut drawn = false;
+    for cuboid in boxes {
+        let (from, to) = in_blocks(*cuboid);
+        for (side, faces) in Direction::ALL.iter().zip(sprites.sides.iter()) {
+            for face in faces {
+                let Some((corners, uv)) = face.quad_on(*side, from, to) else {
+                    continue;
+                };
+                let tint = if face.tint_index >= 0 {
+                    host.block_tint_color(camo_state, face.tint_index, pos)
+                        .unwrap_or(0x00FF_FFFF)
+                } else {
+                    0x00FF_FFFF
+                };
+                drawn |= draw.quad(&face.texture, corners, uv, tint);
+            }
+        }
+    }
+    drawn
 }
 
 /// The frames a player broke this tick, by position, with the camo item the loot roll gives
@@ -660,6 +775,44 @@ mod tests {
                 integer("z", CommandArgumentValue::Integer(3)),
             ]),
             None
+        );
+    }
+
+    #[test]
+    fn an_empty_camo_model_has_no_face_to_draw() {
+        // A chest's block model is empty (its block entity draws it): every side is empty,
+        // so the frame falls back to its own texture instead of vanishing.
+        let empty = BlockSprites {
+            sides: Default::default(),
+            particle: None,
+            cube: false,
+        };
+        assert!(!has_any_face(&empty));
+        let face = mod_api::FaceSprite {
+            sprite: mod_api::SpriteRef {
+                array: 0,
+                layer: 0,
+                animated: false,
+                cutout: false,
+            },
+            texture: "block/stone".to_owned(),
+            rect: [0.0, 0.0, 1.0, 1.0],
+            inset: 0.0,
+            uv: [0.0, 0.0, 16.0, 0.0, 0.0, 16.0],
+            tint: None,
+            tint_index: -1,
+            translucent: false,
+        };
+        let mut one_face = empty;
+        one_face.sides[0].push(face);
+        assert!(has_any_face(&one_face));
+    }
+
+    #[test]
+    fn a_frame_box_in_texels_is_the_same_box_in_blocks() {
+        assert_eq!(
+            in_blocks(([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])),
+            ([0.0, 0.5, 0.0], [1.0, 1.0, 1.0])
         );
     }
 }

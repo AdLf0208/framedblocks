@@ -33,7 +33,15 @@
 #      screenshots are the same scene and differ only in the state's `snowy`.
 #   8. The carried recipes craft: planks + sticks in the frame pattern give 4 frames
 #      (and consume them), then frames + sticks in the hammer pattern give a hammer.
-#   9. Save, quit, reopen: the block entity still reads the camo and draws it.
+#   9. The four new shapes (slab, stairs, fence, fence gate): each frame's block entity
+#      exists on its vanilla-shape template, stores a gold camo, and the client draws the
+#      camo cut to the frame's own boxes — gold pixels well above zero yet well below the
+#      full cube's, so a full-cube draw fails. Breaking drops frame + camo, and a double
+#      slab drops two framed slabs.
+#  10. A camo whose block model draws nothing (a chest: its block entity draws it) falls
+#      back to the frame's own texture instead of vanishing.
+#  11. The four new carried recipes craft with their declared patterns and counts.
+#  12. Save, quit, reopen: the block entity still reads the camo and draws it.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -45,6 +53,9 @@
 # `snowy=true`, so the run must FAIL: the proof the state assertion can fail.
 # SELFTEST_RECIPE=1 asserts the frame grid's result is a framed hammer, so the run must
 # FAIL: the proof the recipe assertions read the grid's real result.
+# SELFTEST_SHAPE=1 asserts the slab grid's result is framed stairs, so the run must FAIL.
+# SELFTEST_VANISH=1 asserts a chest camo drew no frame texture, so the run must FAIL:
+# the proof the vanish-fallback assertion can fail (the frame is drawn, not invisible).
 #
 # The screenshot check is fail-capable: a block entity renderer that never runs
 # leaves the frame invisible (no brown), and one that draws nothing for a camo
@@ -55,9 +66,10 @@ set -euo pipefail
 CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
 PORT=$CLONE/ports/framedblocks
 # A launcher-built game carries the mod; the control binary is the campaign's
-# shared one when a build at the pinned SDK exists (none at 0b14f8a yet), else
-# point CTL at a `horizon-ctl` built from the same build as GAME.
-CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-0b14f8ac/horizon-ctl}
+# shared one, published at `ports/_shared/bin/horizon-11cd443/` for this pin
+# (`ports/tools/shared-bin.sh env`); point CTL elsewhere only at a `horizon-ctl`
+# built from the same build as GAME.
+CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}
 GAME=${GAME:-$PORT/target/horizon-cargo/fast/horizon-client}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
 SOCK=${SOCK:-/tmp/opencode/framedblocks-e2e.sock}
@@ -72,6 +84,10 @@ SELFTEST_STATE=${SELFTEST_STATE:-0}
 # SELFTEST_RECIPE=1 asserts the frame pattern's result is a framed hammer, so the run must
 # FAIL: the proof the recipe assertions read the grid's real result.
 SELFTEST_RECIPE=${SELFTEST_RECIPE:-0}
+# SELFTEST_SHAPE=1 asserts the slab recipe gives framed stairs, so the run must FAIL.
+SELFTEST_SHAPE=${SELFTEST_SHAPE:-0}
+# SELFTEST_VANISH=1 asserts a chest camo drew no frame texture, so the run must FAIL.
+SELFTEST_VANISH=${SELFTEST_VANISH:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -139,7 +155,15 @@ from PIL import Image
 path, kind = sys.argv[1], sys.argv[2]
 image = Image.open(path).convert("RGB")
 w, h = image.size
-crop = image.crop((w * 3 // 10, h * 3 // 10, w * 7 // 10, h * 7 // 10))
+# The `*wide` kinds count over most of the frame (the HUD strip excluded): the central
+# crop cuts a full cube's top off, so a shape measured there can rival the cube's count
+# while fitting inside it — the wide count is the one a cut-to-shape ratio compares.
+wide = kind.endswith("wide")
+if wide:
+    crop = image.crop((w * 5 // 100, h * 10 // 100, w * 95 // 100, h * 75 // 100))
+    kind = kind[: -len("wide")]
+else:
+    crop = image.crop((w * 3 // 10, h * 3 // 10, w * 7 // 10, h * 7 // 10))
 data = crop.tobytes()
 
 def gold(r, g, b):
@@ -178,6 +202,9 @@ expect_no_colour() { # file colour maximum message
     n=$(count_colour "$1" "$2")
     echo "  $2 pixels in $(basename "$1"): $n"
     [ "$n" -le "$3" ] || fail "$4 (expected at most $3 $2 pixels, saw $n)"
+}
+expect_colour_at_most() { # file colour maximum message (the cut-to-shape upper bound)
+    expect_no_colour "$1" "$2" "$3" "$4"
 }
 
 # The same scene with and without a state's property: the difference in `colour`
@@ -245,7 +272,13 @@ fill_grid() { # item slot...
     from=$(menu_slot "$item")
     [ "$from" -ge 0 ] || fail "$item never reached the crafting menu"
     ctl click-slot "$from" >/dev/null
-    for slot in "$@"; do ctl click-slot "$slot" right >/dev/null; done
+    # Under campaign load the menu settles slower than a click burst; give each click
+    # a few ticks to land or a six-slot fill silently places nothing.
+    ctl wait 3 >/dev/null
+    for slot in "$@"; do
+        ctl click-slot "$slot" right >/dev/null
+        ctl wait 3 >/dev/null
+    done
 }
 
 # The server processes the use packet after the ctl reply, so apply and then
@@ -351,6 +384,9 @@ fi
 AFTER=$SCRATCH/after.png
 shot "$AFTER"
 expect_colour "$AFTER" "$PRESENT" 3000 "the camo was not drawn in the frame's place"
+# The full cube's pixel count is the ruler the cut-to-shape phases measure against.
+CUBE_GOLD=$(count_colour "$AFTER" "$PRESENT")
+echo "  full-cube $PRESENT pixels: $CUBE_GOLD"
 
 echo "== 4. breaking the frame drops the frame and the camo item =="
 aim
@@ -486,8 +522,9 @@ ctl wait 10 >/dev/null
 fill_grid minecraft:stick 104 106
 ctl click-slot "$(menu_slot framedblocks:framed_cube)" >/dev/null
 for slot in 101 105; do ctl click-slot "$slot" right >/dev/null; done
-# Two frames are left on the cursor; the menu's free slot takes them back.
-ctl click-slot "$(free_menu_slot)" shift >/dev/null
+# Two frames are left on the cursor; a plain click on the menu's free slot puts them
+# back (a shift-click there quick-moves the empty slot and leaves them carried).
+ctl click-slot "$(free_menu_slot)" >/dev/null
 ctl wait 5 >/dev/null
 echo "  hammer grid result: $(result_stack)"
 [ "$(result_stack)" = "framedblocks:framed_hammer 1" ] || fail "the hammer recipe did not give a framed_hammer"
@@ -501,10 +538,204 @@ echo "  framed_hammer: $hammer_before -> $hammer_after; sticks left $(count_item
 [ "$(count_item minecraft:stick)" -eq "$sticks_before" ] || fail "the hammer recipe did not consume its sticks"
 [ "$(count_item framedblocks:framed_cube)" -eq $((frames_after - 2)) ] || fail "the hammer recipe did not consume two frames"
 
+echo "== 9. the four new shapes wear the camo cut to their own shape =="
+# Each shape: the block entity exists on the vanilla-shape template (the readout answers
+# `none`, not `no block entity`), a gold camo stores and draws — above a floor (the shape
+# is really drawn) and below a ceiling derived from the full cube's count in phase 3 (a
+# full-cube draw would exceed it) — and the break drops frame + camo.
+shape_phase() { # label state min-gold max-percent-of-cube frame-id
+    # The shape's gold count is measured against a full cube shot from the same aim
+    # immediately afterwards: the cube's count in phase 3 is no ruler, because the aim
+    # pitch follows the shape's own centre, so a bottom slab's top face fills the crop
+    # differently from a cube's front face. A shape drawn as a full cube fails here.
+    local label=$1 state=$2 min=$3 pct=$4 frame=$5
+    echo "  -- $label: $state --"
+    ctl command "setblock $FX $FY $FZ $state" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label frame has no block entity on its template"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label frame did not store the camo"
+    # Breaks knock the player about; the pixel counts are only comparable from the
+    # launch position, so return there before every measured shot.
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local shot_p=$SCRATCH/shape-$label.png
+    shot "$shot_p"
+    expect_colour "$shot_p" "${PRESENT}wide" "$min" "the $label frame did not draw its camo cut to shape"
+    local shape_gold
+    shape_gold=$(count_colour "$shot_p" "${PRESENT}wide")
+    local dropped fd cd
+    dropped=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r --arg i "$frame" '.drops[$i] // 0')
+    cd=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $label frame dropped no $frame"
+    [ "$cd" -ge 1 ] || fail "breaking the camo'd $label frame dropped no $CAMO"
+    # The full-cube reference, same position, same camo, same aim.
+    ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
+    ctl wait 20 >/dev/null
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local ref=$SCRATCH/shape-$label-cube-ref.png
+    shot "$ref"
+    local ref_gold
+    ref_gold=$(count_colour "$ref" "${PRESENT}wide")
+    echo "  $label gold: $shape_gold; full cube from the same aim: $ref_gold; allowed at most $pct%"
+    [ $((shape_gold * 100)) -le $((ref_gold * pct)) ] || \
+        fail "the $label frame drew a full cube, not its own shape ($shape_gold gold pixels against the cube's $ref_gold)"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+}
+shape_phase slab "framedblocks:framed_slab[type=bottom]" 1500 85 framedblocks:framed_slab
+shape_phase stairs "framedblocks:framed_stairs[facing=east,half=bottom,shape=straight]" 1500 90 framedblocks:framed_stairs
+shape_phase fence "framedblocks:framed_fence" 400 50 framedblocks:framed_fence
+shape_phase gate "framedblocks:framed_fence_gate[facing=south]" 800 75 framedblocks:framed_fence_gate
+# A double slab is two slabs' worth: its loot table doubles the count.
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slab[type=double]" >/dev/null
+ctl wait 20 >/dev/null
+# A slab entity a shape break left on the platform would be picked up inside this
+# break's window and counted as a third drop; clear the ground first.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl wait 10 >/dev/null
+aim
+double_drop=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  double slab break: $double_drop"
+double_count=$(echo "$double_drop" | jq -r '.drops["framedblocks:framed_slab"] // 0')
+[ "$double_count" -eq 2 ] || fail "a double framed slab dropped $double_count framed_slab, expected 2"
+
+echo "== 10. a camo whose model draws nothing (a chest) falls back to the frame =="
+ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:chest" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:chest" "the command did not store the chest camo"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 20 >/dev/null
+aim
+VANISH=$SCRATCH/vanish-chest.png
+shot "$VANISH"
+expect_colour "$VANISH" brown 1500 "a chest camo left the frame invisible instead of drawing the frame texture"
+if [ "$SELFTEST_VANISH" = 1 ]; then
+    echo "== SELFTEST_VANISH: a chest camo must draw no frame texture (it does) =="
+    expect_no_colour "$VANISH" brown 0 "selftest: a chest camo was asserted to draw no frame texture"
+fi
+chest_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $chest_break"
+chest_frame=$(echo "$chest_break" | jq -r '.drops["framedblocks:framed_cube"] // 0')
+chest_drop=$(echo "$chest_break" | jq -r '.drops["minecraft:chest"] // 0')
+[ "$chest_frame" -ge 1 ] || fail "breaking the chest-camo'd frame dropped no framed_cube"
+[ "$chest_drop" -ge 1 ] || fail "breaking the chest-camo'd frame dropped no minecraft:chest"
+
+echo "== 11. the four new carried recipes craft =="
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen its 3x3 grid"
+# Filling picks up the whole stack found (the `give` merges into frames the breaks left
+# behind), so the cursor remainder goes back to a free slot before the next fill, as the
+# hammer recipe in phase 8 does.
+return_cursor() {
+    # A plain click on an empty slot puts the carried stack down; a shift-click there
+    # quick-moves the (empty) slot and leaves the cursor stack where it was, which
+    # then merges into the next fill's pickup instead of placing from it.
+    local slot
+    slot=$(free_menu_slot)
+    [ "$slot" -ge 0 ] || fail "no free menu slot to return the cursor stack to"
+    ctl click-slot "$slot" >/dev/null || fail "returning the cursor stack to slot $slot failed"
+    ctl wait 5 >/dev/null
+}
+# Slab: FFF -> 6 framed slabs.
+slab_before=$(count_item framedblocks:framed_slab)
+frames_before_slab=$(count_item framedblocks:framed_cube)
+ctl give framedblocks:framed_cube 3 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_cube 100 101 102
+return_cursor
+echo "  slab grid result: $(result_stack)"
+if [ "$SELFTEST_SHAPE" = 1 ]; then
+    echo "== SELFTEST_SHAPE: the slab grid must give framed stairs (it does not) =="
+    [ "$(result_stack)" = "framedblocks:framed_stairs 4" ] || fail "selftest: the slab grid was asserted to give framed stairs"
+fi
+[ "$(result_stack)" = "framedblocks:framed_slab 6" ] || fail "the slab recipe did not give 6 framed_slab"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_slab)" -eq $((slab_before + 6)) ] || fail "crafting the slab recipe did not add 6 framed_slab"
+[ "$(count_item framedblocks:framed_cube)" -eq "$frames_before_slab" ] || fail "the slab recipe did not consume its 3 frames"
+# Stairs: F../FF./FFF -> 4 framed stairs.
+stairs_before=$(count_item framedblocks:framed_stairs)
+frames_before_stairs=$(count_item framedblocks:framed_cube)
+ctl give framedblocks:framed_cube 6 >/dev/null
+ctl wait 10 >/dev/null
+echo "  stairs pre-fill: menu_slot=$(menu_slot framedblocks:framed_cube) count=$(count_item framedblocks:framed_cube) screen=$(ctl screen | jq -c '{craft_size, slots:[.slots[] | select(.item != null) | "\(.slot)=\(.item)x\(.count)"] }')"
+# Manual fill with a dump after the pickup and after the first placement: the six-slot
+# fill via fill_grid silently placed nothing (every grid slot null), and the log must
+# show whether the pickup itself failed.
+stairs_from=$(menu_slot framedblocks:framed_cube)
+ctl click-slot "$stairs_from" >/dev/null
+ctl wait 5 >/dev/null
+echo "  stairs after pickup from=$stairs_from: $(ctl screen | jq -c '[.slots[] | select(.item != null) | "\(.slot)=\(.item)x\(.count)"]')"
+ctl click-slot 100 right >/dev/null
+ctl wait 5 >/dev/null
+echo "  stairs after placing slot 100: $(ctl screen | jq -c '[.slots[] | select(.item != null) | "\(.slot)=\(.item)x\(.count)"]')"
+for slot in 103 104 106 107 108; do
+    ctl click-slot "$slot" right >/dev/null
+    ctl wait 3 >/dev/null
+done
+echo "  stairs grid after fill: $(ctl screen | jq -c '[.slots[] | select(.slot >= 100 and .slot <= 108) | "\(.slot)=\(.item)x\(.count)"] | join(" ")')"
+return_cursor
+echo "  stairs grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_stairs 4" ] || fail "the stairs recipe did not give 4 framed_stairs"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_stairs)" -eq $((stairs_before + 4)) ] || fail "crafting the stairs recipe did not add 4 framed_stairs"
+[ "$(count_item framedblocks:framed_cube)" -eq "$frames_before_stairs" ] || fail "the stairs recipe did not consume its 6 frames"
+# Fence: FSF/FSF -> 3 framed fences.
+fence_before=$(count_item framedblocks:framed_fence)
+frames_before_fence=$(count_item framedblocks:framed_cube)
+sticks_before_fence=$(count_item minecraft:stick)
+ctl give framedblocks:framed_cube 4 >/dev/null
+ctl wait 10 >/dev/null
+ctl give minecraft:stick 2 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:stick 101 104
+fill_grid framedblocks:framed_cube 100 102 103 105
+return_cursor
+echo "  fence grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_fence 3" ] || fail "the fence recipe did not give 3 framed_fence"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_fence)" -eq $((fence_before + 3)) ] || fail "crafting the fence recipe did not add 3 framed_fence"
+[ "$(count_item framedblocks:framed_cube)" -eq "$frames_before_fence" ] || fail "the fence recipe did not consume its 4 frames"
+[ "$(count_item minecraft:stick)" -eq "$sticks_before_fence" ] || fail "the fence recipe did not consume its 2 sticks"
+# Fence gate: SFS/SFS -> 1 framed fence gate.
+gate_before=$(count_item framedblocks:framed_fence_gate)
+frames_before_gate=$(count_item framedblocks:framed_cube)
+sticks_before_gate=$(count_item minecraft:stick)
+ctl give framedblocks:framed_cube 2 >/dev/null
+ctl wait 10 >/dev/null
+ctl give minecraft:stick 4 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:stick 100 102 103 105
+fill_grid framedblocks:framed_cube 101 104
+return_cursor
+echo "  gate grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_fence_gate 1" ] || fail "the fence gate recipe did not give a framed_fence_gate"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_fence_gate)" -eq $((gate_before + 1)) ] || fail "crafting the gate recipe did not add a framed_fence_gate"
+[ "$(count_item framedblocks:framed_cube)" -eq "$frames_before_gate" ] || fail "the gate recipe did not consume its 2 frames"
+[ "$(count_item minecraft:stick)" -eq "$sticks_before_gate" ] || fail "the gate recipe did not consume its 4 sticks"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 9. the camo survives save and reopen =="
+    echo "== 12. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     apply_camo "$CAMO"
@@ -537,8 +768,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, and both carried recipes crafted"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, and the four new recipes crafted with their ingredients consumed"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, and the camo survived save/reopen"
 fi
 echo "EXIT:0"
