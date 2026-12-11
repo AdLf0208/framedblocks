@@ -283,22 +283,39 @@ pub fn camo_drop(camo_item: Option<&str>) -> Option<&str> {
 /// How a frame broke, for the camo item its break returns. Upstream appends
 /// the camo as a loot dynamic drop whenever the broken block's block entity
 /// is in the loot context (`IFramedBlock.getCamoDrops`), so every break that
-/// rolls the frame's loot — a player's hand or a blast — returns it; a frame
-/// with no camo returns nothing either way.
+/// rolls the frame's loot — a player's hand, a blast, or the level itself
+/// (`/setblock … destroy`, a removed support) — returns it; a frame with no
+/// camo returns nothing either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BreakSource {
     /// Broken by a player (`destroy_block`).
     Player,
     /// Broken by an explosion (the `explosion_detonate` pre-capture).
     Explosion,
+    /// Broken level-side, with no breaker: the `block_drops` event, which a
+    /// level-side break reaches without ever being asked `loot_drops`.
+    LevelSide,
 }
 
 /// The camo item a break of a kind returns: the stored item, only when one
 /// was applied. The frame's own loot is unchanged by the source.
 pub fn break_camo_drop(source: BreakSource, camo_item: Option<&str>) -> Option<&str> {
     match source {
-        BreakSource::Player | BreakSource::Explosion => camo_drop(camo_item),
+        BreakSource::Player | BreakSource::Explosion | BreakSource::LevelSide => {
+            camo_drop(camo_item)
+        }
     }
+}
+
+/// Whether a `block_drops` event is a level-side break whose camo return this
+/// path owns: the block entity is present (an explosion's blocks are already
+/// gone, so its event carries none), and neither breaker is named — a player
+/// break names its breaker, a mob's break names the mob entity, and both of
+/// those pass through `loot_drops` first, which owns the camo there (the
+/// one-tick stash). A level-side break names neither and is never asked
+/// `loot_drops`, so nothing else can return its camo.
+pub fn level_side_break(breaker: bool, breaker_entity: bool, block_entity: bool) -> bool {
+    !breaker && !breaker_entity && block_entity
 }
 
 /// Whether applying or removing a camo takes one from the player: upstream
@@ -430,6 +447,28 @@ mod tests {
         );
         assert_eq!(break_camo_drop(BreakSource::Explosion, Some("")), None);
         assert_eq!(break_camo_drop(BreakSource::Explosion, None), None);
+    }
+
+    #[test]
+    fn a_level_side_break_returns_the_camo_item_only_when_camoed() {
+        assert_eq!(
+            break_camo_drop(BreakSource::LevelSide, Some("minecraft:gold_block")),
+            Some("minecraft:gold_block")
+        );
+        assert_eq!(break_camo_drop(BreakSource::LevelSide, Some("")), None);
+        assert_eq!(break_camo_drop(BreakSource::LevelSide, None), None);
+    }
+
+    #[test]
+    fn only_a_breakerless_break_with_a_block_entity_is_level_side() {
+        // /setblock destroy: no breaker, no breaker entity, block entity live.
+        assert!(level_side_break(false, false, true));
+        // A player's break names its breaker (loot_drops owns the camo there).
+        assert!(!level_side_break(true, true, true));
+        // A mob's break names the mob entity (loot_drops hears it, without a stash).
+        assert!(!level_side_break(false, true, true));
+        // An explosion's blocks are gone before block_drops (explosion_detonate owns it).
+        assert!(!level_side_break(false, false, false));
     }
 
     #[test]

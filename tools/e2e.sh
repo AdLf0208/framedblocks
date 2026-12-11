@@ -96,6 +96,8 @@
 # the phase-14 gate-open region assertion can fail.
 # SELFTEST_CAMOEXPLOSION=1 asserts the explosion dropped no camo item, so
 # the run must FAIL: the proof the phase-15 explosion-drop assertion can fail.
+# SELFTEST_LEVELBREAK=1 asserts the /setblock destroy dropped no camo item,
+# so the run must FAIL: the proof the phase-16 level-break assertion can fail.
 #
 # The screenshot check is fail-capable: a block entity renderer that never runs
 # leaves the frame invisible (no brown), and one that draws nothing for a camo
@@ -143,6 +145,9 @@ SELFTEST_FENCEGATE=${SELFTEST_FENCEGATE:-0}
 # SELFTEST_CAMOEXPLOSION=1 asserts the explosion dropped no camo item, so the
 # run must FAIL: the proof the phase-15 explosion-drop assertion can fail.
 SELFTEST_CAMOEXPLOSION=${SELFTEST_CAMOEXPLOSION:-0}
+# SELFTEST_LEVELBREAK=1 asserts the setblock-destroy dropped no camo item, so
+# the run must FAIL: the proof the phase-16 level-break assertion can fail.
+SELFTEST_LEVELBREAK=${SELFTEST_LEVELBREAK:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -1477,10 +1482,65 @@ ctl wait 20 >/dev/null
 ctl command "gamemode survival @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 16. a level-side break (/setblock destroy) returns the camo beside the frame =="
+# A level-side break is never asked loot_drops (the pin's loot_drops hears only
+# player, explosion and mob breaks), so upstream's dynamic drop is mirrored in
+# block_drops instead: no breaker, no breaker entity, block entity present.
+# Collection method as phase 15: ground item entities parsed from
+# `ctl entities` before anything is picked up, from a vantage outside pickup
+# range. Exactly one gold proves no double-add (the player and explosion
+# phases of this same run stay green).
+levelbreak_leg() { # label camoed
+    local label=$1 camoed=$2 ground_frame ground_camo
+    echo "  -- levelbreak $label (camoed=$camoed) --"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label level-break frame has no block entity"
+    if [ "$camoed" = 1 ]; then
+        ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+        ctl wait 10 >/dev/null
+        expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label level-break frame did not store the camo"
+    fi
+    ctl command "gamemode creative @s" >/dev/null
+    ctl command "teleport @s 100 200 118" >/dev/null
+    ctl wait 10 >/dev/null
+    echo "  setblock destroy: $(ctl command "setblock $FX $FY $FZ air destroy")"
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= no block entity" "the $label frame survived setblock destroy"
+    ctl command "teleport @s 100 200 108" >/dev/null
+    ctl wait 10 >/dev/null
+    echo "  ground items near the break: $(ctl entities 16 minecraft:item 2>/dev/null | jq -c '[.entities[] | select(.kind == "item") | {item: .item.item, count: .item.count, pos: .pos}]')"
+    ground_frame=$(ground_count framedblocks:framed_cube)
+    ground_camo=$(ground_count "$CAMO")
+    echo "  level-break drops on the ground: framedblocks:framed_cube $ground_frame, $CAMO $ground_camo"
+    [ "$ground_frame" -eq 1 ] || fail "the $label setblock destroy dropped $ground_frame framed_cube on the ground, expected 1"
+    if [ "$camoed" = 1 ]; then
+        [ "$ground_camo" -eq 1 ] || fail "the $label setblock destroy dropped $ground_camo $CAMO on the ground, expected 1 (the camo was lost or doubled)"
+        if [ "$SELFTEST_LEVELBREAK" = 1 ]; then
+            echo "== SELFTEST_LEVELBREAK: the setblock destroy must drop no $CAMO (it does) =="
+            [ "$ground_camo" -eq 0 ] || fail "selftest: the setblock destroy was asserted to lose the $CAMO"
+        fi
+    else
+        [ "$ground_camo" -eq 0 ] || fail "the uncamo'd $label setblock destroy dropped $ground_camo $CAMO on the ground, expected 0"
+    fi
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+}
+levelbreak_leg camoed 1
+levelbreak_leg uncamoed 0
+ctl command "teleport @s $PX $PY $PZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl command "gamemode survival @s" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 16. the camo survives save and reopen =="
+    echo "== 17. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     apply_camo "$CAMO"
@@ -1513,8 +1573,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame)"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame)"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
 fi
 echo "EXIT:0"

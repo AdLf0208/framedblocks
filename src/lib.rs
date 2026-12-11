@@ -17,13 +17,14 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use mod_api::{
-    self, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart, BlockEntitySubmitEvent,
-    BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites, BlockState, ClientHost, Command,
-    CommandArgument, CommandArgumentValue, Compound, CubeFace, Direction, ExplosionDetonateEvent,
-    Flow, Hand, Hooks, Identifier, InteractionResult, ItemPart, ItemStack, LevelRef, LevelSide,
-    LivingRef, LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
-    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
-    ServerTickEvent, ServerTickPhase, Tag, Text, UseItemOnEvent,
+    self, BlockDropsEvent, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart,
+    BlockEntitySubmitEvent, BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites,
+    BlockState, ClientHost, Command, CommandArgument, CommandArgumentValue, Compound, CubeFace,
+    Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, Identifier, InteractionResult, ItemDrop,
+    ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent,
+    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent, Registrar,
+    RegistrationContext, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase, Tag,
+    Text, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -71,7 +72,10 @@ impl Hooks for Mod {
     /// player use to see what the frame's block entity really stores; with one, the way a command
     /// or a blueprint puts a **state-specific** camo on a frame (a stair's facing, a log's axis)
     /// that a block item cannot supply.
-    fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+    fn register_commands(&self, host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+        // Prime the level-side drop cache while a full ServerHost is at hand
+        // (block_drops gets only a LevelHost, which cannot name an item).
+        prime_item_keys(&*host);
         // One usage with an optional trailing state: the readout, and the write that a state
         // after the position turns it into (an optional argument is what the tree takes last).
         event.commands.push(Command::new(
@@ -143,12 +147,25 @@ impl Hooks for Mod {
         }
     }
 
+    /// A level-side break (`/setblock … destroy`, a removed support): the level
+    /// rolls the frame's loot without asking `loot_drops`, so the camo return
+    /// upstream appends as a dynamic drop happens here instead — only where
+    /// `level_side_break` says this path owns it (block entity present, no
+    /// breaker named), which keeps the player and explosion returns single.
+    fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+        levelbreak_camo(level, event);
+        Flow::Continue
+    }
+
     /// A break that rolled no loot (creative) leaves its camo stashed; forget it at the tick's
     /// end so it can never attach to a later break at the same position.
-    fn server_tick(&self, _host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         let ServerTickPhase::ServerTickEnd { .. } = event.phase else {
             return;
         };
+        // Registration may run before the item table completes (item_keys is
+        // empty until then); retry until the level-side cache is primed.
+        prime_item_keys(&*host);
         broken_frames()
             .lock()
             .expect("the broken-frame stash lock is held for one map clear")
@@ -711,6 +728,84 @@ fn explosion_camo_stack(
     let item = runtime::break_camo_drop(BreakSource::Explosion, camo_item.as_deref())?;
     let key = host.item_key(&Identifier::parse(item).ok()?)?;
     Some(ItemStack::of(key))
+}
+
+/// Appends the camo item to a level-side break's drops. The block entity's
+/// saved data is still readable through the level host at this point (for a
+/// level-side break the removal has not happened yet), and the frame's own
+/// loot is already in the list.
+fn levelbreak_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) {
+    let Some(entity) = event.block_entity else {
+        return;
+    };
+    if !runtime::level_side_break(
+        event.breaker.is_some(),
+        event.breaker_entity.is_some(),
+        true,
+    ) {
+        return;
+    }
+    if !level.state_block(event.state).is_some_and(is_frame_block) {
+        return;
+    }
+    let Some(data) = level.block_entity_data(entity) else {
+        return;
+    };
+    let (_, camo_item) = read_camo(&data);
+    let Some(item) = runtime::break_camo_drop(BreakSource::LevelSide, camo_item.as_deref()) else {
+        return;
+    };
+    let Some(key) = cached_item_key(item) else {
+        return;
+    };
+    let [x, y, z] = [event.pos.x, event.pos.y, event.pos.z];
+    let (position, velocity, pickup_delay) = event.drops.first().map_or_else(
+        || {
+            (
+                [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5],
+                [0.0, 0.0, 0.0],
+                10,
+            )
+        },
+        |first| (first.position, first.velocity, first.pickup_delay),
+    );
+    event.drops.push(ItemDrop::new(
+        ItemStack::of(key),
+        position,
+        velocity,
+        pickup_delay,
+    ));
+}
+
+/// Item identities by registry id, resolved from a `ServerHost` — the only
+/// host that can name an item. `block_drops` runs with a read-only
+/// `LevelHost`, which has no `item_key` (only the hidden
+/// `mod_api::__private` resolver exists there), so every item id is primed
+/// once, at command registration and retried at the tick's end until the
+/// item table is complete; the level-side path then reads its camo item's
+/// key back. Keys are load-owned slots, stable for the life of the process.
+static ITEM_KEYS: Mutex<BTreeMap<String, ItemKey>> = Mutex::new(BTreeMap::new());
+
+/// Fills [`ITEM_KEYS`] from `host` if it is still empty.
+fn prime_item_keys(host: &dyn ServerHost) {
+    let mut keys = ITEM_KEYS
+        .lock()
+        .expect("the item-key cache lock is held for one prime pass");
+    if !keys.is_empty() {
+        return;
+    }
+    for key in host.item_keys() {
+        keys.insert(key.id(host), key);
+    }
+}
+
+/// The primed key for item `id`, if the prime pass has named it.
+fn cached_item_key(id: &str) -> Option<ItemKey> {
+    ITEM_KEYS
+        .lock()
+        .expect("the item-key cache lock is held for one lookup")
+        .get(id)
+        .copied()
 }
 
 /// The frames broken this tick — by a player or by a blast — by position, with the camo item

@@ -185,17 +185,26 @@ answered true, which made a removed camo draw `Camo("")`).
    item that carries a state), and the wrench/applicator that would rotate one
    are not ported, so a non-default state is set by
    `/framedblocks camo <x> <y> <z> <state>` (a command or a blueprint).
-3. **The camo returns on a player break and on an explosion break.** The player
-   path reads the block entity in `on_destroyed_by_player`; the explosion path
-   pre-captures it in `explosion_detonate` (before any block is hit) into the
-   same one-tick stash, and the blast's loot roll hands it back beside the
-   frame (0.2.4, below). A mob or piston break still drops the frame from its
-   loot table but loses the camo: piston/level-side breaks are not asked
-   `loot_drops`, and `block_drops` hands over only a `LevelHost`, which cannot
-   resolve an arbitrary camo item to an `ItemKey` (a `piston_pre` destroy-list
-   pre-capture feeding a stashed stack into `block_drops` is the untested
-   route). Upstream returns the camo for any break (a loot dynamic drop,
-   `IFramedBlock.getCamoDrops`).
+3. **The camo returns on a player break, on an explosion break, and on a
+   level-side break.** The player path reads the block entity in
+   `on_destroyed_by_player`; the explosion path pre-captures it in
+   `explosion_detonate` (before any block is hit) into the same one-tick
+   stash, and the blast's loot roll hands it back beside the frame (0.2.4,
+   below). A level-side break (`/setblock … destroy`, a removed support) is
+   never asked `loot_drops`, so its camo returns in `block_drops` instead
+   (0.2.5, below): block entity present and no breaker named, with the camo
+   item's key from a cache primed on a `ServerHost` — a `LevelHost` has no
+   `item_key` (direct resolution is `blocked(LevelHost::item_key)`; the only
+   resolver at that host is the hidden `mod_api::__private` re-export, which
+   this port does not use). A mob break still loses the camo
+   (`blocked(mob loot_drops stash)`): a mob's break passes `loot_drops`
+   without a stash and names `breaker_entity`, so the level-side
+   discriminator excludes it by design. A piston break does not exist for
+   these frames at all: the cube's PushPull reaction plus the block-entity
+   rule mean a piston refuses the structure and destroys nothing
+   (`blocked(PushReaction::Popped)`, measured in the camopiston slice
+   below). Upstream returns the camo for any break that rolls its loot (a loot
+   dynamic drop, `IFramedBlock.getCamoDrops`).
 4. **No frame overlay around a camo.** The frame texture is drawn only when no
    camo is set; upstream draws a frame border over the camo too.
 5. **No apply/remove sound or particle.**
@@ -1412,25 +1421,251 @@ slice does not publish.
 > `BreakSource`/`break_camo_drop` (2 tests, 40 total); the package is 55,845 B, sha256
 > `553fccf8…a34fc3`.
 
+## Slice: camo return on piston break — gated `blocked(PushReaction::Popped)` (2026-12-11, no package change)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.4** —
+no package byte changed (delivered `framedblocks.hmod` still 55,845 B, sha256
+`553fccf899dc522dd030b0ab8c23bbce77d4cf09dab1007ea0afafc047b34fc3`), so there is no new
+version to publish. Class **content**, tier **deep** (unchanged). Licence LGPL-3.0-only
+(rank 1). Evidence: `ports/_shared/evidence/framedblocks/camopiston/` (`gate.log`,
+`probe.log`); report `var/migration/slice-framedblocks-camopiston.md`.
+
+### Gate verdicts (file:line, SDK mirror + pin)
+
+- **`piston_pre` destroy list exists but is unreachable for a frame.**
+  `crates/horizon-mod-vocab/src/hooks/piston_post.rs:21-29` (contract `cancel`,
+  NeoForge `PistonEvent.Pre`); generated dispatch hands it a `&dyn LevelHost`
+  (`generated/mod_api_generated.rs:2324`). Membership is decided by the pin
+  resolver: only `Popped` blocks enter `destroy`
+  (`crates/horizon-world/src/level/pistons.rs:360`, `:475-476`, `:563-565`), and a
+  refused structure moves/destroys nothing (`:472-480`, `:640`).
+- **The frame's reaction is PushPull, and the BE rule refuses it anyway.**
+  `data/framedblocks/horizon/block/framed_cube.json:2` (spawner template, no
+  `push_reaction`); prepared facts list `minecraft:spawner` with no push
+  override; the pin defaults absent push text to PushPull
+  (`crates/horizon-world/src/level/data.rs:878-883`). Then
+  `pistons.rs:367-374`: a block-entity block is pushable only if
+  `piston_carries_block_entity` answers true — this port does not implement it,
+  so the frame is not pushable and the piston does nothing.
+- **`block_drops` drops list is usable, but there is no event to use it on.**
+  `block_drops.rs:4,17-28` (fires for piston breaks; `drops: &mut Vec<ItemDrop>`;
+  `ItemDrop::new` at `item/types.rs:214-232`); for a piston destroy the BE is
+  still live at drop time (`pistons.rs:706` before `:721`; pin refs via
+  `exp_drop.rs:41-76`). Neither `piston_pre` nor `block_drops` gets a
+  `ServerHost`: `LevelHost` (`world/types.rs:1437-1542`) has no `block_entity(pos)`
+  and no `item_key` (that is `ItemsHost`, `host/items.rs:22`); the only
+  host-free resolver is the hidden `mod_api::__private` re-export
+  (`exports/registry_keys.rs:18-22`). Double-add on the player path would also
+  need a discriminator (`breaker`/`breaker_entity` none + BE present), which
+  exists on paper but is moot: no destroy, no event.
+- **Upstream agrees — no piston behaviour to port.** Re-read at
+  `XFactHD/FramedBlocks` `d048526f` (branch `26.1`; the clone was deleted after
+  these findings): `PushReaction.DESTROY` appears only on the torch, button,
+  gate and lever frames (`FramedTorchBlock.java:42`, `FramedWallTorchBlock.java:40`,
+  `FramedRedstoneTorchBlock.java:36`, `FramedRedstoneWallTorchBlock.java:35`,
+  `FramedLanternBlock.java:43`, `FramedLeverBlock.java:34`,
+  `FramedButtonBlock.java:50`, `FramedGateBlock.java:44`) — none of them shipped
+  here. `FramedCubeBlock.java:11-19` and `IFramedBlock.applyDefaultProperties`
+  (`:92-107`) set no reaction; a repo search for pushable/piston-moving finds
+  nothing. Upstream's camo return is the loot dynamic drop
+  (`IFramedBlock.java:215-224`), which fires only when a loot roll drops the
+  block — a piston never rolls it for a cube.
+
+Making the frames `Popped` (destroy-on-push) or carryable (move-with-camo)
+would invent piston behaviour upstream does not have, so per the brief's gate
+this stops at `blocked(PushReaction::Popped)` with no TDD red (nothing
+expressible to test) and no 0.2.5 bump.
+
+### Empirical check (0.2.4 binary, headless probe)
+
+`camopiston/probe.log`: the stone control extended the piston and pushed stone
+99 → 100 (`extended=true`, `piston_head` at 99). Against a camo'd frame the
+same piston did not extend at all — frame intact at 99 with the gold camo
+readout unchanged and zero ground items — in open space, backed by bedrock
+(the brief's "crushed" leg: there is no destroy, so there is nothing to drop),
+and uncamo'd. Probe ran under `build-slot.sh e2e` with `BUILD_LOCAL=1` scoped
+to that leg only (exact launcher binary on this box); no compile/package step
+ran in this slice.
+
+### Gates (fresh, this slice)
+
+| Check | Result |
+|---|---|
+| `python3 ports/tools/check-slice.py framedblocks --strict` | exit 0 |
+| `python3 ports/tools/check-e2e-logs.py framedblocks --strict` | `logs=9 ok=9`, exit 0 |
+| `python3 ports/tools/check-e2e-logs.py framedblocks-e2e --strict` | `logs=18 ok=18`, exit 0 |
+| `python3 ports/tools/check-skills.py --notes ports/framedblocks` | PASS, exit 0 |
+| package | unchanged 0.2.4, 55,845 B, sha256 `553fccf8…a34fc3` |
+
+Publishable as a new version: **no** (nothing changed; the 0.2.4 bytes already
+on PR #1946 stand).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| camo on piston break | `blocked(PushReaction::Popped)` | gate.log §§1–4 (resolver + reaction + upstream) and probe.log (stone control pushes; camo'd/uncamo'd/bedrock-backed frames intact, 0 drops) |
+| camo on mob / level-side break | `blocked(block_drops ItemKey resolution from LevelHost untested)` | deviation 3 remainder; next slice below |
+| player + explosion camo return | unchanged, green | existing 0.2.4 logs re-gated above (both forms exit 0) |
+
+## Slice 0.2.5 — camo return on a level-side break (2026-12-11)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.5**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/camolevelbreak/` (`gate.log`, `red.log`,
+`unit-lint.log`, `lint.log`, `package.log`); report
+`var/migration/slice-framedblocks-camolevelbreak.md`.
+
+### Gate first — verdicts with citations (`camolevelbreak/gate.log`)
+
+- **Direct `LevelHost::item_key` resolution: absent.** `block_drops` gets
+  `&dyn LevelHost` (`hooks/block_drops.rs:17-28`; generated dispatch
+  `mod_api_generated.rs:15233-15250`); `LevelHost` (`world/types.rs:1437-1542`)
+  has `block_entity_data` (`:1440`) and `state_block` (`:1453`) but no
+  `item_key`/`block_key`. `ItemsHost::item_key` (`host/items.rs:22`) is a
+  `ServerHost` surface. The only resolver at a `LevelHost` is the hidden
+  `mod_api::__private::item_key` (`exports/registry_keys.rs:18-22`) — not used.
+  **Public route used instead:** prime every item id → key from a `ServerHost`
+  (`KeysHost::item_keys`, `host/keys.rs:56-60`; `ItemKey::id`, generated host
+  `:1611-1614`) at command registration, retried at each tick's end until the
+  item table completes — the `rftoolsstorage` precedent (`support.rs:175-178`,
+  `:209-210`: "block_drops runs with a read-only level host, which cannot name
+  an item"). Direct resolution stays `blocked(LevelHost::item_key)`; the
+  primed cache is public API only.
+- **`block_drops` firing per source: confirmed.** One funnel
+  (`spill.rs:812-864` `block_drops_ready`, via `block_dropped:744-792`):
+  player (`exp_drop.rs:177-197`, breaker=Some, BE held), `/setblock destroy`
+  (`commands/mod.rs:2693-2704` → `level/update.rs:491-507` drops at `:497-499`
+  before replacement at `:502` → `level_access.rs:1052-1054` →
+  `spill.rs:644-675`, breaker/breaker_entity none, BE live), mob with drops
+  (`creatures/mod.rs:3264-3270` → `exp_drop.rs:120-142`), explosion
+  (`explosion.rs:1896` loot, `:1992-2004` `block_drops_ready(None, None)`),
+  piston-generic (`pistons.rs:706` before `:721`).
+- **Discriminator (no double-add): BE present + `breaker` none +
+  `breaker_entity` none.** `drop_event_refs` (`exp_drop.rs:41-76`) gives the
+  BE from the live generation or the player-held broken generation;
+  `loot_drops` hears only player/explosion/mob breaks (`base.rs:4059-4062`)
+  and runs before `block_drops` on those paths. Player excluded by breaker,
+  explosion by BE-absent (its blocks are gone; `explosion_detonate` owns it),
+  mob by `breaker_entity` (piece stays `blocked(mob loot_drops stash)`),
+  piston frames never destroyed (`blocked(PushReaction::Popped)` stands).
+  Level-side breaks (setblock destroy, removed support, water) are the only
+  both-none + BE-present family, and are never asked `loot_drops` — exactly
+  upstream's dynamic drop (`IFramedBlock.getCamoDrops`, camoexplosion slice).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `BreakSource::LevelSide` + `level_side_break(breaker, breaker_entity, block_entity)` — the pure discriminator both paths share the drop rule through. 2 tests. |
+| `src/lib.rs` | `Hooks::block_drops`: level-side only — frame state check (`LevelHost::state_block`), BE data via `LevelHost::block_entity_data`, `break_camo_drop(LevelSide, …)`, key from the primed cache, `ItemDrop` appended at the first drop's position/velocity (block centre when the roll is empty). `prime_item_keys` fills the cache from `ServerHost::item_keys` at registration and retries each tick end while empty. Player/explosion paths untouched. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.5; description now says the camo drops "by hand, by blast, or when the level itself breaks it (/setblock destroy)". |
+| `tools/e2e.sh` | phase 16 (setblock-destroy legs, ground-item parsing as phase 15), `SELFTEST_LEVELBREAK`, reload renumbered 17. |
+
+### TDD red → green
+
+Red first (`camolevelbreak/red.log`): the two tests against the missing API —
+7 errors (`BreakSource::LevelSide` variant and `level_side_break` not found),
+`UNIT_EXIT:101`. Green after the rule + glue: **42 passed** (40 carried + 2),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`lint.log`; one
+`borrow_deref_ref` on the prime loop fixed by dropping the reborrow).
+
+### In game (phase 16, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-camolevelbreak.log`: **PASS**, `EXIT:0`, phases 1–17 in
+one run (phases 4/15 player + explosion readbacks green in the same run:
+player break `drops:{framed_cube:1, gold_block:1}`; explosion ground
+`framed_cube 1, gold 1`, uncamo'd `gold 0`). Verbatim phase-16 readbacks —
+destroy source is **`/setblock … air destroy`** (mob harness not driven):
+
+```
+== 16. a level-side break (/setblock destroy) returns the camo beside the frame ==
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  setblock destroy: {"chat":["Changed the block at 100, 200, 100"],"ok":true}
+  read: framedblocks camo 100 200 100 = no block entity
+  ground items near the break: [{"item":"minecraft:gold_block","count":1,...},{"item":"framedblocks:framed_cube","count":1,...}]
+  level-break drops on the ground: framedblocks:framed_cube 1, minecraft:gold_block 1
+  -- levelbreak uncamoed (camoed=0) --
+  level-break drops on the ground: framedblocks:framed_cube 1, minecraft:gold_block 0
+```
+
+Exactly one gold on the ground: no double-add on the level-side path, and the
+player/explosion single-gold readbacks in the same run prove the discriminator
+leaks nowhere. Counterfactual: `SELFTEST_LEVELBREAK=1`
+(`e2e-selftest-levelbreak.log`) asserts the destroy dropped no gold → **FAIL**,
+`EXIT:1`. No screenshot is taken in phase 16 (headless parsed assertions, as
+phase 15); phases 1–15/17 screenshots in the same run are its visual controls —
+no new visual claim is made here.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **42 passed**, 0 failed (`camolevelbreak/lint.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **58,246 B**, sha256 `cc8110ecbcb6ebd8e87f568841398001fbdf69fc6d2cc8b37dab4e0d82bbebd7` both times, `BUILD2_IDENTICAL` (`package.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-camolevelbreak.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_LEVELBREAK=1` (`e2e-selftest-levelbreak.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.5 code); scoped
+compile/package steps used `BUILD_LOCAL=1` because the SDK lives in-tree beside
+the port. Package sha256 **changed**: publishable **yes** — the orchestrator
+appends 0.2.5 to PR #1946; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| camo returned on `/setblock destroy` (level-side) | `tested` | phase 16: gold-camo'd `framed_cube` → ground `framedblocks:framed_cube` 1 + `minecraft:gold_block` 1, readout `no block entity` |
+| uncamo'd level-side control | `tested` | phase 16: frame 1, gold 0 |
+| player-break camo return, no double | `tested` | phases 4, 6, 7, 9–14 same run (exactly one gold per break) |
+| explosion-break camo return, no double | `tested` | phase 15 same run (exactly one gold), discriminator excludes it in `block_drops` (BE none) |
+| camo on mob break | `blocked(mob loot_drops stash)` | deviation 3; gate.log §3 (breaker_entity names the mob; loot_drops fires without a stash) |
+| camo on piston break | `blocked(PushReaction::Popped)` | camopiston slice, unchanged |
+| direct item resolution at a `LevelHost` | `blocked(LevelHost::item_key)` | gate.log §1; worked around by the public primed cache, no `__private` used |
+| everything from 0.2.4 / camopiston tables | unchanged | phases 1–15, 17 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.5 (supersedes 0.2.4). The camo now also returns on a **level-side**
+> break (`/setblock … destroy`, a removed support): `block_drops` appends it
+> when the block entity is present and no breaker is named — the one break
+> family never asked `loot_drops` — with the item key primed from a full
+> server host (a level host cannot name an item; no hidden resolver is used).
+> Player and explosion returns are unchanged and still single (exactly one
+> gold per break, proved in game). A mob break still loses the camo.
+> `src/runtime.rs` gains `BreakSource::LevelSide`/`level_side_break` (2 tests,
+> 42 total); the package is 58,246 B, sha256 `cc8110ec…bbebd7`.
+
 ## Next slice
 
-The camo return on a **piston** break (same deep tier), from deviation 3's remainder: *"a mob
-or piston break still drops the frame from its loot table but loses the camo … a `piston_pre`
-destroy-list pre-capture feeding a stashed stack into `block_drops` is the untested route"*.
-Gate first on the two surfaces, both measured present at `11cd443`:
-`piston_pre`'s `destroy` list (`crates/horizon-mod-vocab/src/hooks/piston_post.rs:21-29`,
-NeoForge `PistonEvent.Pre`, before anything moves) and `block_drops`, which fires for piston
-breaks while level-side breaks are not asked `loot_drops`
-(`crates/horizon-mod-vocab/src/hooks/block_drops.rs:4-7`) — stop `blocked(<symbol>)` if a
-piston-destroyed frame's `block_drops` event carries no usable drops list to append a stashed
-`ItemStack` to, or if it would double-add on the player/explosion paths (there `loot_drops`
-consumes the stash first; the piston branch must only fire on a stash no loot roll took).
-Why it fits the tier: same block-entity/drop surface as player + explosion breaks (deep: BE
-data + loot), no new shape; the mob-break remainder has no pre-capture hook named yet and
-stays behind the piston leg. The in-game assertion that would prove it: a gold-camo'd
-`framed_cube` crushed by a piston (pushed against bedrock so it lands in `piston_pre`'s
-destroy list, lever-activated from a surviving position) drops `framedblocks:framed_cube` 1
-**and** `minecraft:gold_block` 1 parsed from the ground item entities, with the uncamo'd
-piston control dropping only the frame, the player/explosion legs unchanged, and a
-`SELFTEST_PISTON`-style inverted leg → `FAIL`/`EXIT:1`. Behaviour change again: TDD red first,
-patch bump, its own counterfactual.
+The camo return on a **mob break** (same deep tier), from deviation 3's mob
+remainder: *"a mob break still loses the camo (`blocked(mob loot_drops stash)`,
+gate.log §3)"* — mob breaks do pass `loot_drops` (`creatures/mod.rs:3267`)
+before `block_drops`, but no pre-capture fills the stash and the event names
+`breaker_entity`, so the level-side discriminator excludes them. Gate first on
+a mob-break pre-capture with a `ServerHost` (the `living_destroy_block` hook's
+host and timing, or a `block_drops` discriminator widened to
+`breaker`-none-only now that player/explosion are proved single) — stop
+`blocked(<symbol>)` if neither exists without `__private`. Why it fits the
+tier: same BE/loot surface as the player, explosion and level-side legs
+already shipped (deep: BE data + loot), no new shape; upstream's dynamic drop
+fires for any loot roll carrying the BE (`IFramedBlock.java:215-224`), and a
+mob's roll carries it. The in-game assertion that would prove it: a
+gold-camo'd `framed_cube` destroyed by a mob break that drops loot (the
+harness mob named in the gate) drops `framedblocks:framed_cube` 1 **and**
+`minecraft:gold_block` 1 parsed from the ground item entities, the uncamo'd
+control drops only the frame, player/explosion/level-side legs stay green in
+the same run with exactly one gold each, and a `SELFTEST_MOBBREAK` inverted
+leg → `FAIL`/`EXIT:1`. Behaviour change again: TDD red first (pure mob-break
+drop rule), patch bump, its own counterfactual.
