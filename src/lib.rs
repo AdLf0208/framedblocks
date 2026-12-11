@@ -1,4 +1,4 @@
-//! FramedBlocks for Horizon — five frame shapes whose camo is a real block.
+//! FramedBlocks for Horizon — seven frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
@@ -23,8 +23,8 @@ use mod_api::{
     Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, Identifier, InteractionResult, ItemDrop,
     ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent,
     OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase, Tag,
-    Text, UseItemOnEvent,
+    RegistrationContext, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+    SettingSpec, Tag, Text, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -32,8 +32,9 @@ pub mod runtime;
 
 use camo_state::CamoState;
 use runtime::{
-    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_CUBE,
-    FRAMED_HAMMER, FRAMES, Held, Render, frame_boxes, is_frame_block,
+    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_BOUNCY_CUBE,
+    FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMES, Held, MARKED_OVERLAY_BOX, Render,
+    SHOW_SPECIAL_CUBE_OVERLAY_SETTING, frame_boxes, is_frame_block, is_marked_cube, marked_overlay,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -57,11 +58,24 @@ impl Hooks for Mod {
                 "framed_stairs",
                 "framed_fence",
                 "framed_fence_gate",
+                FRAMED_BOUNCY_CUBE,
+                FRAMED_REDSTONE_BLOCK,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
         r.block_entity_part(&kind, Frame)
             .expect("the frame's block entity type is declared just above");
+        // Upstream's `showSpecialCubeTypeOverlay` client config (spec default true):
+        // the marked cubes' aux frame over a camo, read back at draw time.
+        r.register_setting(
+            SettingSpec::toggle(
+                SHOW_SPECIAL_CUBE_OVERLAY_SETTING,
+                "config.framedblocks.client.showSpecialCubeTypeOverlay",
+                true,
+            )
+            .tooltip("config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip"),
+        )
+        .expect("the special-cube overlay setting key and label are well-formed");
         for frame in FRAMES {
             let frame_item = r.item_key(frame);
             r.item_part(frame_item, FrameItem);
@@ -307,7 +321,7 @@ impl BlockEntityPart for Frame {
         });
         match runtime::render(block) {
             Render::Camo(block) => {
-                let drawn = if event.block == FRAMED_CUBE {
+                let drawn = if event.block == FRAMED_CUBE || is_marked_cube(event.block) {
                     // `draw.block` answers true for a known block whose model draws
                     // nothing (a chest), so the empty-model check comes first here too:
                     // the frame, never nothing.
@@ -330,6 +344,18 @@ impl BlockEntityPart for Frame {
                 };
                 if !drawn {
                     draw_frame(event.draw, &boxes);
+                }
+                // The marked special cubes wear their aux frame model over the
+                // camo (`FramedMarkedCubeGeometry:40-42`): the slime/redstone
+                // corner ticks at the face edges, centre transparent. Like
+                // upstream's, it follows any camo, drawn or fallen back.
+                let enabled = host
+                    .setting_bool(SHOW_SPECIAL_CUBE_OVERLAY_SETTING)
+                    .unwrap_or(true);
+                if let Some(sprite) = marked_overlay(event.block, state.is_some(), enabled) {
+                    let (from, to) = MARKED_OVERLAY_BOX;
+                    let face = CubeFace::new(sprite);
+                    event.draw.cube(from, to, [Some(face); 6], 0x00FF_FFFF);
                 }
             }
             Render::Frame => draw_frame(event.draw, &boxes),

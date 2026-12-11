@@ -7,8 +7,9 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This slice ships five frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate}`), each of which
+// `AbstractFramedBlock.getAppearance`). This slice ships seven frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block}`),
+// each of which
 // wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -37,14 +38,32 @@ pub const FRAMED_STAIRS: &str = "framedblocks:framed_stairs";
 pub const FRAMED_FENCE: &str = "framedblocks:framed_fence";
 /// The fence gate frame (`FBContent.BLOCK_FRAMED_FENCE_GATE`).
 pub const FRAMED_FENCE_GATE: &str = "framedblocks:framed_fence_gate";
+/// The bouncy special cube (`FBContent.BLOCK_FRAMED_BOUNCY_CUBE`, a slime block).
+pub const FRAMED_BOUNCY_CUBE: &str = "framedblocks:framed_bouncy_cube";
+/// The redstone special cube (`FBContent.BLOCK_FRAMED_REDSTONE_BLOCK`, powered).
+pub const FRAMED_REDSTONE_BLOCK: &str = "framedblocks:framed_redstone_block";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 5] = [
+pub const FRAMES: [&str; 7] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
     FRAMED_FENCE,
     FRAMED_FENCE_GATE,
+    FRAMED_BOUNCY_CUBE,
+    FRAMED_REDSTONE_BLOCK,
 ];
+/// The marked special cubes: the only shapes upstream registers with
+/// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
+pub const MARKED_CUBES: [&str; 2] = [FRAMED_BOUNCY_CUBE, FRAMED_REDSTONE_BLOCK];
+/// The aux frame texture drawn over a camo'd bouncy cube
+/// (`FramedMarkedCubeGeometry.SLIME_FRAME_LOCATION`).
+pub const SLIME_FRAME_SPRITE: &str = "framedblocks:block/slime_frame";
+/// The aux frame texture drawn over a camo'd redstone cube
+/// (`FramedMarkedCubeGeometry.REDSTONE_FRAME_LOCATION`).
+pub const REDSTONE_FRAME_SPRITE: &str = "framedblocks:block/redstone_frame";
+/// The client setting key for the special-cube overlay (upstream's
+/// `showSpecialCubeTypeOverlay`, spec default `true`).
+pub const SHOW_SPECIAL_CUBE_OVERLAY_SETTING: &str = "show_special_cube_overlay";
 /// The hammer that removes a camo (`FBContent.ITEM_FRAMED_HAMMER`).
 pub const FRAMED_HAMMER: &str = "framedblocks:framed_hammer";
 /// Air is never a camo (`AbstractBlockCamoContainerFactory.validateCamo`).
@@ -83,6 +102,35 @@ pub enum CamoAction<'a> {
 pub fn is_frame_block(block: &str) -> bool {
     FRAMES.contains(&block)
 }
+
+/// Whether `block` is a marked special cube (bouncy or redstone): the only
+/// shapes whose camo carries the aux frame overlay.
+pub fn is_marked_cube(block: &str) -> bool {
+    MARKED_CUBES.contains(&block)
+}
+
+/// The aux frame sprite a block wears over its camo, if any: a marked cube
+/// with a camo set while the client setting is on
+/// (`FramedMarkedCubeGeometry.java:40-57` — drawn only when the camo is
+/// non-empty, and the marked geometry only exists when the setting is on).
+/// The sprite is the aux model's whole texture: twelve corner texels at the
+/// face edges and a transparent centre, so the camo shows through the middle
+/// and only the border corners carry the slime/redstone mark.
+pub fn marked_overlay(block: &str, has_camo: bool, enabled: bool) -> Option<&'static str> {
+    if !has_camo || !enabled {
+        return None;
+    }
+    match block {
+        FRAMED_BOUNCY_CUBE => Some(SLIME_FRAME_SPRITE),
+        FRAMED_REDSTONE_BLOCK => Some(REDSTONE_FRAME_SPRITE),
+        _ => None,
+    }
+}
+
+/// The aux model's box: a full cube scaled 1.002 about its centre (the aux
+/// models' `transform`), in texels — half extent `8 x 1.002 = 8.016` about 8,
+/// strictly outside the camo cube so its corner ticks sit over the camo.
+pub const MARKED_OVERLAY_BOX: Cuboid = ([-0.016; 3], [16.016; 3]);
 
 /// Whether `block` can be a camo: a block item's block, never air and never
 /// another framed block (`findCamoFactory` returns null for an `IFramedBlock`
@@ -708,6 +756,71 @@ mod tests {
             &props(&[("facing", "south"), ("open", "true")]),
         );
         assert_eq!(open.len(), 8);
+    }
+
+    #[test]
+    fn a_camoed_marked_cube_wears_its_frame_sprite() {
+        // `FramedMarkedCubeGeometry.collectAdditionalPartsUncached` (:40-42): the aux
+        // slime/redstone frame model over a camo'd special cube, and nothing else.
+        assert_eq!(
+            marked_overlay(FRAMED_BOUNCY_CUBE, true, true),
+            Some(SLIME_FRAME_SPRITE)
+        );
+        assert_eq!(
+            marked_overlay(FRAMED_REDSTONE_BLOCK, true, true),
+            Some(REDSTONE_FRAME_SPRITE)
+        );
+    }
+
+    #[test]
+    fn no_other_frame_wears_a_marked_overlay() {
+        // `FBClient.java:390-391` registers the marked geometry only for the two
+        // special cubes; the plain cube and the shaped frames draw no border band.
+        for frame in [
+            FRAMED_CUBE,
+            FRAMED_SLAB,
+            FRAMED_STAIRS,
+            FRAMED_FENCE,
+            FRAMED_FENCE_GATE,
+        ] {
+            assert_eq!(marked_overlay(frame, true, true), None, "{frame}");
+        }
+        assert_eq!(marked_overlay("minecraft:stone", true, true), None);
+    }
+
+    #[test]
+    fn an_uncamoed_or_disabled_marked_cube_wears_no_overlay() {
+        // Upstream draws the aux model only when the camo is non-empty (:40), and
+        // the geometry itself only exists when the client setting is on (:46,:53).
+        assert_eq!(marked_overlay(FRAMED_BOUNCY_CUBE, false, true), None);
+        assert_eq!(marked_overlay(FRAMED_REDSTONE_BLOCK, false, true), None);
+        assert_eq!(marked_overlay(FRAMED_BOUNCY_CUBE, true, false), None);
+        assert_eq!(marked_overlay(FRAMED_REDSTONE_BLOCK, true, false), None);
+    }
+
+    #[test]
+    fn the_marked_overlay_box_is_the_full_cube_scaled_about_its_centre() {
+        // The aux models are `cube_all` scaled 1.002 about the centre: in texels
+        // (half extent 8 x 1.002 = 8.016 about 8), strictly outside the camo cube
+        // on every side so the corner ticks sit over the camo, never z-fighting it.
+        let (from, to) = MARKED_OVERLAY_BOX;
+        assert_eq!(from, [-0.016, -0.016, -0.016]);
+        assert_eq!(to, [16.016, 16.016, 16.016]);
+        for axis in 0..3 {
+            assert!(from[axis] < 0.0 && to[axis] > 16.0, "axis {axis}");
+            assert_eq!(from[axis] + to[axis], 16.0, "axis {axis} stays centred");
+        }
+    }
+
+    #[test]
+    fn the_marked_cubes_are_frames_and_never_camos() {
+        for frame in [FRAMED_BOUNCY_CUBE, FRAMED_REDSTONE_BLOCK] {
+            assert!(is_frame_block(frame), "{frame}");
+            assert!(!is_camo_block(frame), "{frame}");
+            assert!(is_marked_cube(frame), "{frame}");
+        }
+        assert!(!is_marked_cube(FRAMED_CUBE));
+        assert!(!is_marked_cube(FRAMED_SLAB));
     }
 
     #[test]

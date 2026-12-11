@@ -212,8 +212,17 @@ answered true, which made a removed camo draw `Camo("")`).
    (`blocked(PushReaction::Popped)`, measured in the camopiston slice
    below). Upstream returns the camo for any break that rolls its loot (a loot
    dynamic drop, `IFramedBlock.getCamoDrops`).
-4. **No frame overlay around a camo.** The frame texture is drawn only when no
-   camo is set; upstream draws a frame border over the camo too.
+4. ~~**No frame overlay around a camo.**~~ **Corrected premise (overlay slice,
+   2026-12-11): `blocked(Geometry::generateOverlayParts for
+   FramedCubeGeometry/FramedSlabGeometry)`.** Upstream draws no frame border
+   over a camo for any shipped shape (cube, slab, stairs, fence, fence gate),
+   so there is no overlay to port: the frame texture is drawn only when no
+   camo is set, exactly as upstream's camo model replaces the base model.
+   The overlay mechanisms upstream does have belong to shapes this port does
+   not ship (marked slime/redstone cubes, stone-button / marked-pressure-plate
+   / shelf generated overlays, carpet `BlockOverlay`s) — **except the marked
+   cubes, shipped in slice 0.2.7 below**. See the overlay slice
+   at the end of this file.
 5. **No apply/remove sound or particle.**
 6. **A camo block with its own block entity** (a chest) is drawn as its baked
    block model, without the block entity animation (`draw.block` draws the
@@ -1844,3 +1853,363 @@ reads unchanged, a shaped frame (slab) shows the border on its own boxes,
 and a `SELFTEST_OVERLAY` inverted leg (border asserted gold-only) →
 `FAIL`/`EXIT:1`. Behaviour change again: TDD red first (pure overlay-band
 rule over the frame boxes), patch bump, its own counterfactual.
+
+## Slice: frame overlay around the camo — gated `blocked(Geometry::generateOverlayParts for FramedCubeGeometry/FramedSlabGeometry)` (2026-12-11, no package change)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version
+stays 0.2.6** — no package byte changed (delivered `framedblocks.hmod` still
+58,780 B, sha256 `271763f52b27ef33e73449c25578f53f170907ffaafc89771e0972c554f85c44`),
+so there is no new version to publish. Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/overlay/` (`gate.log` from the first
+attempt, `gate-reverify.log` re-checked this session, `unit-fresh.log`,
+`lint-fresh.log`, `package-fresh.log`, `check-fits-fresh.log`, `screens/`);
+report `var/migration/slice-framedblocks-overlay.md`. A predecessor attempt
+had run the gate and the ladder but written no report or notes section; its
+gate verdict was re-checked against the on-disk clone before adoption, and
+its ladder legs were re-run fresh below.
+
+### Gate first — verdicts with citations (re-verified, `overlay/gate-reverify.log`)
+
+Upstream re-read at `XFactHD/FramedBlocks` branch `26.1`, commit
+`d048526f4d9ea96857155017c9c48a1f0476334a` (the clone at
+`ports/_shared/upstream/framedblocks` was left in place, unmodified; a
+predecessor `1.21` clone check in `gate.log` was not re-adopted — the 26.1
+line is the branch `notes.md` has always analysed):
+
+- **The generated-overlay default produces nothing, and no shipped shape
+  overrides it.** `api/model/geometry/Geometry.java:97-99`
+  `hasGeneratedOverlay() { return false; }`, `:104-108`
+  `generateOverlayParts(...) { }`. `client/model/geometry/cube/FramedCubeGeometry.java:10-20`
+  overrides only `transformQuad` (no-op) and `forceUngeneratedBaseModel()=true`.
+  `client/model/baked/FramedBlockStateModel.java:122-146` builds camo'd parts
+  from the camo model only, and `:305-310` adds generated overlay parts only
+  when `geometry.hasGeneratedOverlay(...)` is true.
+- **Templated shapes (slab/stairs/fence/gate) have no overlay provider.**
+  `client/model/geometry/templated/TemplateSpecs.java:34` (`SLAB`), `:39`
+  (`STAIRS`), `:44` (`FENCE`), `:45` (`FENCE_GATE`) never call `.overlay(...)`;
+  the only `.overlay(...)` calls in the file are `:229` (marked pressure
+  plate), `:264` (stone button) and `:500` (shelf) — shapes this port does not
+  ship. `client/model/template/BasicTemplatedGeometry.java:45-52` forwards to
+  its overlay field, which is null for the shipped four, so the default
+  `false` stands. Registration agrees: `client/FBClient.java:250` registers
+  `BLOCK_FRAMED_CUBE` with `FramedCubeGeometry` and `:283` registers
+  `BLOCK_FRAMED_SLAB` with `TemplateSpecs.SLAB`, not a marked variant.
+- **The frame-over-camo mechanism upstream has is for other shapes.**
+  `client/model/geometry/cube/FramedMarkedCubeGeometry.java:17-43` adds the
+  aux slime/redstone frame model over a camo'd special cube when
+  `ClientConfig` `showSpecialCubeOverlay` is enabled
+  (`common/config/ClientConfig.java:203-209`, spec default `true`);
+  `client/FBClient.java:390-391` registers it only for
+  `BLOCK_FRAMED_BOUNCY_CUBE` and `BLOCK_FRAMED_REDSTONE_BLOCK` — neither is
+  shipped. `BlockOverlay` (`api/block/overlay/BlockOverlay.java:26-35`) is a
+  separate data-driven carpet/moss/path overlay family, also not shipped.
+- **Pin surface: present, but nothing to express.**
+  `crates/horizon-mod-vocab/src/host/draw.rs:403` `quad(...)`, `:412-420`
+  `cube(...)`, `:427-429` `block(...)` on `BlockEntityDrawContext` (SDK mirror
+  in `ports/framedblocks/.horizon/sdk/api`). A border could be submitted over
+  the camo; the blocker is upstream behaviour — for cube/slab/stairs/fence/
+  gate there is no overlay quad, band width or colour to reproduce. Drawing
+  the `framed_block` lattice over a gold camo would invent bordered
+  copycat-style behaviour this mod does not have (deviation 4's premise was
+  wrong for the shipped shapes).
+
+Per the brief's gate (`blocked(<symbol>)` when absent, no package change),
+this stops with no TDD red (nothing expressible as upstream behaviour to
+test), no `SELFTEST_OVERLAY` leg (there is no overlay assertion to invert —
+the 0.2.6 draw is the upstream draw, proved below), and no 0.2.7 bump.
+
+### In game — 0.2.6 legs green, and the camo draw has no lattice (phase 1/3/9)
+
+Fresh main leg `e2e-launcher-0.2.6` bytes via
+`ports/tools/launcher-game.sh run framedblocks --rebuild` with `BUILD_LOCAL`
+unset (game leg; scoped compile/package steps this slice used
+`BUILD_LOCAL=1` because the SDK lives in-tree beside the port):
+`ports/_shared/evidence/framedblocks-e2e/e2e-launcher-overlay.log` —
+**PASS**, `EXIT:0`, phases 1–18 in one run (player/explosion/level-side/mob
+camo returns green in the same run, exactly one gold each). Verbatim anchor
+counts:
+
+```
+== 1. the frame draws its own texture ==
+  brown pixels in before.png: 72938
+  gold pixels in before.png: 0
+== 3. a right click with minecraft:gold_block applies the camo ==
+  gold pixels in after.png: 67194
+  full-cube gold pixels: 67194
+  slab gold: 64579; full cube from the same aim: 106679; allowed at most 85%
+```
+
+Vision and parsed pixels were compared on the kept shots
+(`overlay/screens/`, copied from the `KEEP=1` scratch before it was dropped;
+recount in `overlay/screens/pixel-counts.log`, same predicates as
+`tools/e2e.sh`):
+
+- `before.png` (uncamo'd cube): the image shows the hollow brown wooden
+  lattice frame (border + diagonal braces, see-through centre). Parsed:
+  centre-40% brown 72,938, gold 0 — agrees.
+- `after.png` (gold camo from the phase-3 aim): the image shows a solid
+  vanilla gold block on all visible faces (top, front, side), with only the
+  gold model's own thin dark-gold inset edge — no brown lattice, no braces,
+  no border band. Parsed: centre-40% gold 67,194, brown-predicate 6,269.
+  The residual brown-predicate pixels are the gold model's dark edge pixels
+  falling inside the brown predicate's range (the same predicate counts
+  72,938 on the lattice), not frame texture: vision and the −91% drop agree
+  there is no lattice over the camo.
+- `shape-slab.png` (gold camo slab, phase 9): the image shows a half-height
+  solid gold slab and no lattice on it (the small brown lattice at the left
+  edge of the wide crop is a dropped frame item entity on the platform, with
+  the readout lines naming the slab's gold camo). Parsed: wide gold 64,579,
+  matching the log — agrees.
+
+No discrepancy between image and count on any of the three. No new visual
+behaviour is claimed: this is the shipped 0.2.6 draw, re-proved.
+
+### Ladder (11cd443, fresh this slice)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **44 passed**, 0 failed (`overlay/unit-fresh.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings (`overlay/lint-fresh.log`) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **58,780 B**, sha256 `271763f52b27ef33e73449c25578f53f170907ffaafc89771e0972c554f85c44` both times, `BUILD2_IDENTICAL`, `cmp`-identical to the delivered 0.2.6 bytes (`package-fresh.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (`HORIZON_SDK_BASE=.../sdk/11cd443/channel`) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`check-fits-fresh.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-overlay.log`) | **PASS**, `EXIT:0` (phases 1–18) |
+| `check-slice.py framedblocks --strict` | exit 0 |
+| `check-e2e-logs.py framedblocks --strict` / `framedblocks-e2e` | exit 0 / exit 0 |
+
+Publishable as a new version: **no** (nothing changed; the 0.2.6 bytes on
+PR #1946 stand, and the orchestrator appends this evidence there).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| frame border over a camo (cube/slab/stairs/fence/gate) | `blocked(Geometry::generateOverlayParts for FramedCubeGeometry/FramedSlabGeometry)` | gate-reverify.log §§upstream+pin (defaults, no override, templated specs, marked-cube registration) and phase 1/3/9 screenshots: lattice only when uncamo'd (72,938 brown), solid gold when camo'd (67,194 gold centre, no lattice by vision) |
+| marked slime/redstone cube overlay (`FramedMarkedCubeGeometry`) | `not ported` (shapes not shipped) | gate citations above; next-slice candidate below |
+| carpet/moss `BlockOverlay` applicator family | `not ported` | deviation 1's not-ported list; gate citation above |
+| player/explosion/level-side/mob camo return | unchanged, green | phases 4/15/16/17 in the same run (exactly one gold per break) |
+| everything from the 0.2.6 tables | unchanged | phases 1–18 green in the same run |
+
+## Next slice
+
+The **marked special cubes** (same deep tier): the framed bouncy cube and the
+framed redstone block — the two shapes upstream's
+`FramedMarkedCubeGeometry` actually draws a frame over (`client/FBClient.java:390-391`,
+`FramedMarkedCubeGeometry.java:17-43`, config `showSpecialCubeOverlay` spec
+default `true` at `ClientConfig.java:203-209`). Gap line: deviation 4 as
+corrected above — the overlay-over-camo mechanism exists only for shapes this
+port does not ship, so porting the shapes is the honest way to ship the
+behaviour. Why it fits the tier: same block-entity renderer surface
+(`block_entity_submit` + `draw.block` for the camo + `draw.cube` for the aux
+slime/redstone frame model over it), one new cube shape at a time; gate first
+on the aux models' textures/geometry and on whether the bouncy cube's bounce
+physics is in scope or recorded as a deviation (appearance-only first is
+acceptable if stated). The in-game assertion that would prove it: a
+gold-camo'd framed bouncy/redstone cube from the phase-3 aim shows the
+slime-green/redstone frame pixels in the border band of the block while the
+centre stays gold, the uncamo'd cube draws its own frame texture, a plain
+`framed_cube` gold control still shows no border (this slice's finding), and
+a `SELFTEST_MARKED` inverted leg (border asserted gold-only) → `FAIL`/`EXIT:1`.
+TDD red first (pure marked-overlay band rule over the cube box), patch bump,
+its own counterfactual.
+
+## Slice 0.2.7 — marked special cubes wear their aux frame over a camo (2026-12-12)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.7**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1; upstream `LICENSE` is the LGPLv3 text —
+the dispatch brief's "MIT rank 0" context line does not survive that read, and the
+ledger/notes licence stands). Evidence:
+`ports/_shared/evidence/framedblocks/markedcubes/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `package.log`, `package2.log`, `e2e-main.log`, `e2e-selftest.log`,
+`screens/`); report `var/migration/slice-framedblocks-markedcubes.md`.
+
+### Gate first — verdicts with citations (`markedcubes/gate.log`)
+
+- **Registration:** `client/FBClient.java:390-391` wraps only
+  `BLOCK_FRAMED_BOUNCY_CUBE` (`FramedMarkedCubeGeometry::slime`) and
+  `BLOCK_FRAMED_REDSTONE_BLOCK` (`::redstone`); ids at `common/FBContent.java:285-286`.
+- **Geometry:** `client/model/geometry/cube/FramedMarkedCubeGeometry.java:17-43` —
+  aux model from `ctx.auxModels().getModel("frame")` (`:29`), drawn over the camo
+  only when the camo is non-empty (`:40-42`); `:45-57` the marked geometry exists
+  only when `ClientConfig.VIEW.showSpecialCubeOverlay()`.
+- **Aux models/textures:** generated `models/block/slime_frame.json` /
+  `redstone_frame.json` are `cube_all` of `framedblocks:block/slime_frame` /
+  `redstone_frame`, transform scale 1.002 about the centre. Both textures (jar
+  10.6.3 and the 26.1 clone, byte-identical) are exactly 12 opaque corner texels
+  on a transparent centre — the "border band" is those corner ticks; the camo
+  centre shows through by construction.
+- **Config:** `common/config/ClientConfig.java:203-209` defines
+  `showSpecialCubeTypeOverlay` with spec default **true** (`:30` key).
+- **Classes/camo application:** `FramedBouncyCubeBlock.java:34-36` extends
+  `SlimeBlock` (friction .8), `FramedRedstoneBlock.java:35-37` extends
+  `PoweredBlock`; both route `useItemOn` → `handleUse` (`:46-48` / `:47-49`) and
+  `setPlacedBy` → `tryApplyCamoImmediately` — the standard framed-cube camo path.
+  Recipes/loot/lang re-derived from the pack jar
+  (`ports/_shared/licence-cache/FramedBlocks-10.6.3.jar`): cross of slime balls
+  around a framed cube; ring of redstone around a framed cube.
+- **Pin surfaces:** `draw.rs:403` `quad`, `:412-420` `cube`, `:427-429` `block` on
+  `BlockEntityDrawContext` — the aux `cube_all` is exactly `draw.cube` with one
+  sprite on six faces, no aux-model registration surface needed. The config is
+  expressible as a Horizon setting (`parts/settings.rs:21` `register_setting`,
+  `content/mod_settings.rs:127-129` `SettingSpec::toggle`,
+  `host/config.rs:223` `setting_bool`). Templates: prepared facts give
+  `minecraft:slime_block` = `SlimeBlock` and `minecraft:redstone_block` =
+  `PoweredBlock` — upstream's own superclasses.
+- **No `blocked(<symbol>)` piece:** every piece is expressible; implemented.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_BOUNCY_CUBE`/`FRAMED_REDSTONE_BLOCK` join `FRAMES` (7); `is_marked_cube`; `SLIME_FRAME_SPRITE`/`REDSTONE_FRAME_SPRITE`; `SHOW_SPECIAL_CUBE_OVERLAY_SETTING`; pure `marked_overlay(block, has_camo, enabled)` (marked + camo + enabled only) and `MARKED_OVERLAY_BOX` (`[-0.016]–[16.016]` texels, the 1.002 centre scale). 5 tests. |
+| `src/lib.rs` | BE type covers both marked cubes; `register_setting` toggle (default true, upstream label/tooltip keys); cube-shaped camo draw (`draw.block`) extended to marked cubes; after the camo draw (or its frame fallback, mirroring upstream's camo-non-empty condition) the aux `draw.cube` at `MARKED_OVERLAY_BOX` when `marked_overlay` says so, gated on `host.setting_bool(...).unwrap_or(true)`. |
+| content | Two block facts on the `slime_block`/`redstone_block` templates (hardness 2/resistance 3/wood/axe as the other frames; redstone also `"occludes": false` — see defects below), empty blockstate models, item definitions/models, loot, the two jar recipes (concrete `minecraft:slime_ball`/`minecraft:redstone` for the jar's `#c:` tags), mineable/axe tag, creative tab, en/pt lang incl. the config label/tooltip, and the two aux textures (upstream bytes, LGPL). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.7; description names the seven frames and the overlay setting. |
+| `tools/e2e.sh` | phase 18 (marked legs + plain-cube/slab controls + both recipes), `SELFTEST_MARKED`, `slime`/`red` colour predicates, reload renumbered 19. |
+
+### Upstream defects fixed / template defect found
+
+1. **A BER-drawn block on an occluding template renders black.** The redstone
+   frame on the `minecraft:redstone_block` template first drew its lattice and
+   would draw its camo at light 0 (`world.light(pos)` inside an occluding cell),
+   while the slime template (half-transparent) and the spawner template (plain
+   cube) pass light. Fix in the port's own fact: `"occludes": false` on
+   `framed_redstone_block` (the content docs' own pattern for a block-entity-drawn
+   block on a full-cube template; light then passes dampened by 1). What a user
+   would notice: none versus upstream — the fix makes the redstone frame visible
+   at all. Recorded here rather than silently keeping the darker template.
+2. No upstream defect was reproduced: the aux overlay's camo-only condition, the
+   setting default, and the corner-tick textures are upstream's as written.
+
+### TDD red → green
+
+Red first (`markedcubes/red.log`): the five tests against the missing API —
+22 errors (`marked_overlay`/`is_marked_cube`/`MARKED_OVERLAY_BOX`/constants not
+found), `UNIT_EXIT:101`. Green: **49 passed** (44 carried + 5),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`unit.log`, `lint.log`).
+
+### In game (phase 18, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-markedcubes.log`: **PASS**, `EXIT:0`, phases 1–19 in one
+run (player phase 4, explosion 15, level-side 16, mob 17 green in the same run —
+exactly one gold per break). Verbatim phase-18 counts:
+
+```
+== 18. the marked special cubes wear their aux frame over a camo ==
+  uncamo'd bouncy slime pixels in marked-bouncy-plain.png: 0 (expected at most 50)
+  camo'd bouncy: slime wide=6473, red wide=0, gold centre-40%=64058, slime front-centre box=0
+  uncamo'd redstone red pixels in marked-redstone-plain.png: 0 (expected at most 50)
+  camo'd redstone: red wide=6834, slime wide=0, gold centre-40%=64058, red front-centre box=0
+  plaincube control: slime wide=0, red wide=0, gold centre-40%=67749
+  slab control: slime wide=0, red wide=0, gold centre-40%=66564
+  bouncy grid result: framedblocks:framed_bouncy_cube 1
+  redstone-frame grid result: framedblocks:framed_redstone_block 1
+```
+
+Vision (phase-3 aim screenshots opened with `read`, kept in
+`markedcubes/screens/`; independent recount in `screens/pixel-counts.log` with
+the harness predicates reproduces 6473/6834/64058 exactly):
+
+- `marked-bouncy-camo.png`: solid gold cube with a green tick at every visible
+  corner (top face corners, front-face corners), gold centre. Parsed slime
+  wide 6,473, front-centre box 0. Agrees.
+- `marked-redstone-camo.png`: the same gold cube with red corner ticks.
+  Parsed red wide 6,834, front-centre 0. Agrees.
+- `marked-control-plaincube.png`: solid gold cube, no ticks anywhere
+  (slime 0, red 0). Agrees.
+- `marked-control-slab.png`: half-height solid gold slab, no ticks
+  (slime 0, red 0). Agrees.
+- Both uncamo'd marked shots: the brown frame lattice, no ticks (0/0). Agrees.
+
+No vision/parsed disagreement on any shot. Counterfactual:
+`SELFTEST_MARKED=1` (`e2e-selftest-marked.log`) asserts the bouncy camo wore no
+slime ticks → **FAIL**, `EXIT:1` (`wide=6473`).
+
+Harness defects found and fixed (no production change beyond the fact above):
+/tmp filled by 29 stale `framedblocks-home.*` KEEP scratches from earlier slices
+(3.9 GB of the 7.5 GB tmpfs) — the first main run died silently at phase 9 with
+`No space left on device` in the game log; this port's stale scratches were
+removed (kept screenshots already in evidence) and the leg re-ran clean. The
+phase-18 recipe leg first tried to place a crafting table by hand and failed
+against a full hotbar (the phase-8 table did not survive the phase-15 blast);
+it now places the table by console `setblock` and verifies it. The first
+red-predicate draft also counted 1,341 pixels of red chat text at the wide
+crop's bottom edge; the predicate's g/b bounds were tightened to the aux
+texture's shaded range (the failure is recorded in the predicate comment).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **49 passed**, 0 failed (`markedcubes/unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings (`markedcubes/lint.log`) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **70,979 B**, sha256 `ef75a959bedd04d469fff2687e88b9ec727f70eb6ad6198619fb24cc5c673751` both times, `BUILD2_IDENTICAL` (`markedcubes/package2.log`; the earlier `package.log` build at 70,970 B predates the `occludes` fact fix) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-markedcubes.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_MARKED=1` (`e2e-selftest-marked.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first marked leg `--rebuild` for the 0.2.7 code; scoped
+compile/package steps used `BUILD_LOCAL=1` because the SDK lives in-tree beside
+the port). Package sha256 **changed**: publishable **yes** — the orchestrator
+appends 0.2.7 to PR #1946; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| framed bouncy cube + BE + camo storage | `tested` | phase 18: readout `none` → gold stored; break drops `framed_bouncy_cube` 1 + gold 1 |
+| framed redstone block + BE + camo storage | `tested` | phase 18: same readbacks on the PoweredBlock template |
+| aux slime overlay over a camo (corner ticks, gold centre) | `tested` | phase 18: slime wide 6,473, gold centre-40% 64,058, front-centre 0; screenshot read; `SELFTEST_MARKED` fails |
+| aux redstone overlay over a camo | `tested` | phase 18: red wide 6,834, gold centre 64,058, front-centre 0; screenshot read |
+| overlay off when uncamo'd | `tested` | phase 18: both plain shots slime/red 0 wide, brown lattice by vision |
+| plain cube / slab gold controls wear no ticks | `tested` | phase 18: slime 0/red 0 on both; screenshots read |
+| `showSpecialCubeOverlay` setting (default true) | `tested (default path)` | registered toggle + `setting_bool().unwrap_or(true)`; the off path is unit-tested (`marked_overlay(..., false)`) but not exercised in game (no settings-UI drive in the harness) |
+| bouncy/redstone recipes | `tested` | phase 18: grid results `framed_bouncy_cube 1` / `framed_redstone_block 1`, slime balls 4 and redstone 8 consumed (counts asserted) |
+| camo application by right click / hammer / off-hand on the marked cubes | `unit-tested only` (same `Frame` part as the shipped frames; phases 18 applies by command like the shape phases) | `runtime.rs` camo matrix; no separate in-game click leg for the new blocks |
+| bounce physics / constant redstone power | `template-carried, not asserted` | `SlimeBlock`/`PoweredBlock` template classes per upstream superclasses; no fall-bounce or signal assertion in this slice |
+| item models show the plain frame (no camo preview / no corner ticks) | `not ported` | deviation 7 as before; upstream item models use the framed-cube base model |
+| everything from the 0.2.6 / overlay tables | unchanged | phases 1–17, 19 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.7 (supersedes 0.2.6). The two marked special cubes ship: the framed
+> bouncy cube (on the slime-block template) and the framed redstone block
+> (on the redstone-block template), each a full cube frame with the same camo block entity,
+> hammer removal, off-hand application and break returns as the other frames,
+> crafted by surrounding a framed cube with slime balls (cross) or redstone
+> (ring). Over a camo they wear their aux frame model — the slime-green /
+> redstone-red corner ticks at the face edges over a transparent centre, so the
+> camo (proved with gold) shows through the middle — gated by a client setting
+> (`showSpecialCubeTypeOverlay`, on by default, as upstream). The plain cube,
+> slab, stairs, fence and gate still draw no border over a camo, exactly as
+> upstream. `src/runtime.rs` gains `marked_overlay`/`MARKED_OVERLAY_BOX` (5
+> tests, 49 total); the package is 70,979 B, sha256 `ef75a959…751`.
+
+## Next slice
+
+The **item-model camo preview** (same deep tier), from deviation 7: *"The item
+model does not preview a camo (no item component in this slice)"* — carried
+framed items (cube, slab, stairs, fence, gate and now the two marked cubes)
+draw a plain frame texture in the inventory/hand. Gap line: deviation 7.
+Why it fits the tier: same block-entity/item-component surface the camo state
+already uses — the gated question is whether an item stack can carry the camo
+state to the client item renderer at this pin (`ItemPart` item-model submit /
+stack components), gate first on that surface with file:line verdicts and
+`blocked(<symbol>)` if absent. The in-game assertion that would prove it: a
+framed cube item whose stored camo is gold renders gold (not the brown frame
+texture) in the hotbar/inventory screenshot from the plain-cube control aim,
+an uncamo'd framed item still draws the frame, and a `SELFTEST_ITEMCAMO`
+inverted leg (gold item asserted to draw the frame) → `FAIL`/`EXIT:1`. TDD red
+first (pure item-camo preview rule), patch bump, its own counterfactual.
+Appearance-only fallback if the surface is absent: record `blocked(...)` and
+keep the package unchanged.

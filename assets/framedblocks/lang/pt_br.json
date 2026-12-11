@@ -9,5 +9,11 @@
   "block.framedblocks.framed_fence": "Cerca Emoldurada",
   "item.framedblocks.framed_fence": "Cerca Emoldurada",
   "block.framedblocks.framed_fence_gate": "Port\u00e3o de Cerca Emoldurado",
-  "item.framedblocks.framed_fence_gate": "Port\u00e3o de Cerca Emoldurado"
+  "item.framedblocks.framed_fence_gate": "Port\u00e3o de Cerca Emoldurado",
+  "block.framedblocks.framed_bouncy_cube": "Cubo Saltitante Emoldurado",
+  "item.framedblocks.framed_bouncy_cube": "Cubo Saltitante Emoldurado",
+  "block.framedblocks.framed_redstone_block": "Bloco de Redstone Emoldurado",
+  "item.framedblocks.framed_redstone_block": "Bloco de Redstone Emoldurado",
+  "config.framedblocks.client.showSpecialCubeTypeOverlay": "Mostrar sobreposição de tipo de cubo especial",
+  "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "Se ativado, blocos de cubo especiais mostrarão uma sobreposição de tipo quando uma camuflagem for aplicada.\nRequer recarregamento de recursos para ter efeito."
 }

@@ -5,6 +5,8 @@
     "framedblocks:framed_slab",
     "framedblocks:framed_stairs",
     "framedblocks:framed_fence",
-    "framedblocks:framed_fence_gate"
+    "framedblocks:framed_fence_gate",
+    "framedblocks:framed_bouncy_cube",
+    "framedblocks:framed_redstone_block"
   ]
 }

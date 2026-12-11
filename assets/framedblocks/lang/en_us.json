@@ -9,5 +9,11 @@
   "block.framedblocks.framed_fence": "Framed Fence",
   "item.framedblocks.framed_fence": "Framed Fence",
   "block.framedblocks.framed_fence_gate": "Framed Fence Gate",
-  "item.framedblocks.framed_fence_gate": "Framed Fence Gate"
+  "item.framedblocks.framed_fence_gate": "Framed Fence Gate",
+  "block.framedblocks.framed_bouncy_cube": "Framed Bouncy Cube",
+  "item.framedblocks.framed_bouncy_cube": "Framed Bouncy Cube",
+  "block.framedblocks.framed_redstone_block": "Framed Redstone Block",
+  "item.framedblocks.framed_redstone_block": "Framed Redstone Block",
+  "config.framedblocks.client.showSpecialCubeTypeOverlay": "Show special cube type overlay",
+  "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "If enabled, special cube blocks will show a type overlay when a camo is applied.\nRequires resource reload to take effect."
 }

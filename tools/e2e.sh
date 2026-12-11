@@ -77,7 +77,13 @@
 #      already return the camo on 0.2.5) inside a bedrock enclosure, and the
 #      ground drops are the frame and the camo item; an uncamo'd frame drops
 #      only the frame.
-#  18. Save, quit, reopen: the block entity still reads the camo and draws it.
+#  18. The marked special cubes (framed bouncy cube, framed redstone block): each
+#      carries a block entity, stores a gold camo, and draws the camo with its aux
+#      frame model over it — slime-green (bouncy) or redstone-red corner ticks at
+#      the face edges in the wide crop while the centre stays gold, and no ticks
+#      on the uncamo'd cube. The plain framed_cube and the slab gold controls from
+#      the same aim show no such ticks. Both new recipes craft in the grid.
+#  19. Save, quit, reopen: the block entity still reads the camo and draws it.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -107,6 +113,9 @@
 # so the run must FAIL: the proof the phase-16 level-break assertion can fail.
 # SELFTEST_MOBBREAK=1 asserts the wither's block break dropped no camo item,
 # so the run must FAIL: the proof the phase-17 mob-break assertion can fail.
+# SELFTEST_MARKED=1 asserts the bouncy cube's gold camo wore no slime corner
+# ticks, so the run must FAIL: the proof the phase-18 marked-overlay assertion
+# can fail.
 #
 # The screenshot check is fail-capable: a block entity renderer that never runs
 # leaves the frame invisible (no brown), and one that draws nothing for a camo
@@ -160,6 +169,9 @@ SELFTEST_LEVELBREAK=${SELFTEST_LEVELBREAK:-0}
 # SELFTEST_MOBBREAK=1 asserts the wither's block break dropped no camo item, so
 # the run must FAIL: the proof the phase-17 mob-break assertion can fail.
 SELFTEST_MOBBREAK=${SELFTEST_MOBBREAK:-0}
+# SELFTEST_MARKED=1 asserts the bouncy cube's camo wore no slime corner ticks,
+# so the run must FAIL: the proof the phase-18 marked-overlay assertion can fail.
+SELFTEST_MARKED=${SELFTEST_MARKED:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -253,7 +265,20 @@ def brown(r, g, b):
 def snow(r, g, b):
     return b >= r and g >= r + 5 and g > 165 and b > 165
 
-match = {"gold": gold, "cyan": cyan, "brown": brown, "snow": snow}[kind]
+# The marked cubes' aux frame textures: slime_frame is (115,194,98)/(123,206,106),
+# redstone_frame is (230,32,8), each shaded by face. Gold (r>g>b) matches neither:
+# on the plain gold control both predicates read 0.
+def slime(r, g, b):
+    return g > 90 and g > r + 25 and g > b + 25 and b < 170 and r < 210
+
+def red(r, g, b):
+    # Tight g/b bounds: the wide crop's bottom edge holds red chat text
+    # (255,85,85) on failure lines (the first marked run read 1,341 "red
+    # pixels" that were words at the crop edge); shaded redstone ticks are
+    # (230,32,8) scaled down, so g<=32, b<=8.
+    return r > 90 and r - g > 70 and g < 80 and b < 60
+
+match = {"gold": gold, "cyan": cyan, "brown": brown, "snow": snow, "slime": slime, "red": red}[kind]
 count = 0
 for i in range(0, len(data), 3):
     if match(data[i], data[i + 1], data[i + 2]):
@@ -831,7 +856,20 @@ def brown(r, g, b):
 def snow(r, g, b):
     return b >= r and g >= r + 5 and g > 165 and b > 165
 
-match = {"gold": gold, "cyan": cyan, "brown": brown, "snow": snow}[kind]
+# The marked cubes' aux frame textures: slime_frame is (115,194,98)/(123,206,106),
+# redstone_frame is (230,32,8), each shaded by face. Gold (r>g>b) matches neither:
+# on the plain gold control both predicates read 0.
+def slime(r, g, b):
+    return g > 90 and g > r + 25 and g > b + 25 and b < 170 and r < 210
+
+def red(r, g, b):
+    # Tight g/b bounds: the wide crop's bottom edge holds red chat text
+    # (255,85,85) on failure lines (the first marked run read 1,341 "red
+    # pixels" that were words at the crop edge); shaded redstone ticks are
+    # (230,32,8) scaled down, so g<=32, b<=8.
+    return r > 90 and r - g > 70 and g < 80 and b < 60
+
+match = {"gold": gold, "cyan": cyan, "brown": brown, "snow": snow, "slime": slime, "red": red}[kind]
 count = 0
 for i in range(0, len(data), 3):
     if match(data[i], data[i + 1], data[i + 2]):
@@ -1640,10 +1678,152 @@ ctl wait 20 >/dev/null
 ctl command "gamemode survival @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 18. the marked special cubes wear their aux frame over a camo =="
+# Geometry this phase is derived from (upstream `FramedMarkedCubeGeometry` +
+# the aux models): the aux model is a `cube_all` of slime_frame/redstone_frame
+# scaled 1.002 about the centre, drawn over the camo only (never uncamo'd).
+# Each aux texture is 12 opaque corner texels on a fully transparent centre,
+# so from the phase-3 aim the wide crop must carry hundreds of slime/red
+# pixels at the face corners while the front-face centre box carries none and
+# stays gold. The plain cube and slab gold controls from the same aim carry
+# neither colour (both predicates read 0 on the 0.2.6 plain-gold shot).
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "time set 6000" >/dev/null
+ctl wait 10 >/dev/null
+marked_centre_overlay=0
+marked_leg() { # label frame-id colour other-colour
+    local label=$1 frame=$2 colour=$3 other=$4
+    echo "  -- marked $label: $frame --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $frame" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label frame has no block entity"
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local plain_p=$SCRATCH/marked-$label-plain.png
+    shot "$plain_p"
+    local plain_n
+    plain_n=$(count_colour "$plain_p" "${colour}wide")
+    echo "  uncamo'd $label $colour pixels in $(basename "$plain_p"): $plain_n (expected at most 50)"
+    [ "$plain_n" -le 50 ] || fail "the uncamo'd $label frame already wore its $colour overlay ($plain_n pixels)"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label frame did not store the camo"
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local p=$SCRATCH/marked-$label-camo.png
+    shot "$p"
+    local wide_n other_n centre_gold centre_overlay
+    wide_n=$(count_colour "$p" "${colour}wide")
+    other_n=$(count_colour "$p" "${other}wide")
+    centre_gold=$(count_colour "$p" "$PRESENT")
+    centre_overlay=$(count_in_box "$p" "$colour" 0.47 0.45 0.53 0.60)
+    echo "  camo'd $label: $colour wide=$wide_n, $other wide=$other_n, $PRESENT centre-40%=$centre_gold, $colour front-centre box=$centre_overlay in $(basename "$p")"
+    [ "$centre_gold" -ge 3000 ] || fail "the camo'd $label frame drew almost no $PRESENT in the centre ($centre_gold)"
+    [ "$wide_n" -ge 400 ] || fail "the camo'd $label frame wore no $colour corner ticks in the wide crop ($wide_n, expected at least 400)"
+    [ "$other_n" -le 50 ] || fail "the camo'd $label frame wore the wrong marked colour ($other wide=$other_n)"
+    [ "$centre_overlay" -le 50 ] || fail "the $label overlay covered the front-face centre ($centre_overlay $colour pixels; the aux texture is transparent there)"
+    MARKED_WIDE=$wide_n
+    dropped=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r --arg i "$frame" '.drops[$i] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $label frame dropped no $frame"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $label frame dropped no $CAMO"
+}
+marked_leg bouncy framedblocks:framed_bouncy_cube slime red
+BOUNCY_SLIME=$MARKED_WIDE
+marked_leg redstone framedblocks:framed_redstone_block red slime
+REDSTONE_RED=$MARKED_WIDE
+if [ "$SELFTEST_MARKED" = 1 ]; then
+    echo "== SELFTEST_MARKED: the bouncy cube's camo must wear no slime ticks (it does) =="
+    [ "$BOUNCY_SLIME" -le 50 ] || fail "selftest: the bouncy cube was asserted to wear no slime overlay (wide=$BOUNCY_SLIME)"
+fi
+# Controls from the same aim: a gold plain cube and a gold slab wear neither mark.
+marked_control() { # label state
+    echo "  -- marked control $1: $2 --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $2" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $1 control frame has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $1 control frame did not store the camo"
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local p=$SCRATCH/marked-control-$1.png
+    shot "$p"
+    local s_n r_n g_n
+    s_n=$(count_colour "$p" slimewide)
+    r_n=$(count_colour "$p" redwide)
+    g_n=$(count_colour "$p" "$PRESENT")
+    echo "  $1 control: slime wide=$s_n, red wide=$r_n, $PRESENT centre-40%=$g_n in $(basename "$p") (expected both marks at most 50)"
+    [ "$g_n" -ge 1500 ] || fail "the $1 control drew almost no $PRESENT ($g_n)"
+    [ "$s_n" -le 50 ] || fail "the $1 control wore slime ticks it must not wear ($s_n)"
+    [ "$r_n" -le 50 ] || fail "the $1 control wore redstone ticks it must not wear ($r_n)"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+}
+marked_control plaincube "framedblocks:framed_cube"
+marked_control slab "framedblocks:framed_slab[type=bottom]"
+# The two new carried recipes craft: slime balls in a cross around a frame,
+# redstone dust in a ring around a frame, each consuming its ingredients.
+if [ "$(ctl block 101 200 102 2>/dev/null | jq -r .block 2>/dev/null || echo none)" != "minecraft:crafting_table" ]; then
+    # The phase-8 table did not survive the phase-15 blast, and by now the
+    # hotbar is full (select only searches it): place the table by console
+    # instead of by hand, as the phase-15/16 legs place their blocks.
+    ctl command "setblock 101 200 102 minecraft:crafting_table" >/dev/null
+    ctl wait 10 >/dev/null
+    [ "$(ctl block 101 200 102 2>/dev/null | jq -r .block 2>/dev/null || echo none)" = "minecraft:crafting_table" ] || \
+        fail "the crafting table could not be placed for the marked recipes"
+fi
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen its 3x3 grid for the marked recipes"
+slime_before=$(count_item minecraft:slime_ball)
+ctl give minecraft:slime_ball 4 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:slime_ball 101 103 105 107
+return_cursor
+ctl give framedblocks:framed_cube 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_cube 104
+return_cursor
+echo "  bouncy grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_bouncy_cube 1" ] || fail "the bouncy recipe did not give 1 framed_bouncy_cube"
+[ "$(count_item minecraft:slime_ball)" -eq "$slime_before" ] || fail "the bouncy recipe did not consume its 4 slime balls"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+redstone_before=$(count_item minecraft:redstone)
+ctl give minecraft:redstone 8 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:redstone 100 101 102 103 105 106 107 108
+return_cursor
+ctl give framedblocks:framed_cube 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_cube 104
+return_cursor
+echo "  redstone-frame grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_redstone_block 1" ] || fail "the redstone recipe did not give 1 framed_redstone_block"
+[ "$(count_item minecraft:redstone)" -eq "$redstone_before" ] || fail "the redstone recipe did not consume its 8 redstone"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 18. the camo survives save and reopen =="
+    echo "== 19. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     apply_camo "$CAMO"
@@ -1676,8 +1856,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame)"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, and both marked recipes crafted with their ingredients consumed"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none and both marked recipes crafted with their ingredients consumed, and the camo survived save/reopen"
 fi
 echo "EXIT:0"
