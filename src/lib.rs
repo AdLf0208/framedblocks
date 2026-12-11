@@ -147,13 +147,30 @@ impl Hooks for Mod {
         }
     }
 
-    /// A level-side break (`/setblock … destroy`, a removed support): the level
-    /// rolls the frame's loot without asking `loot_drops`, so the camo return
-    /// upstream appends as a dynamic drop happens here instead — only where
-    /// `level_side_break` says this path owns it (block entity present, no
-    /// breaker named), which keeps the player and explosion returns single.
+    /// A level-side break (`/setblock … destroy`, a removed support) or a mob
+    /// break that drops loot: neither fills the one-tick stash (a level-side
+    /// break is never asked `loot_drops`; a mob's break passes it without a
+    /// stash), so the camo return upstream appends as a dynamic drop happens
+    /// here instead — only where `level_side_break` / `mob_break` say this
+    /// path owns it, which keeps the player and explosion returns single.
     fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
-        levelbreak_camo(level, event);
+        let present = event.block_entity.is_some();
+        let source = if runtime::mob_break(
+            event.breaker.is_some(),
+            event.breaker_entity.is_some(),
+            present,
+        ) {
+            BreakSource::Mob
+        } else if runtime::level_side_break(
+            event.breaker.is_some(),
+            event.breaker_entity.is_some(),
+            present,
+        ) {
+            BreakSource::LevelSide
+        } else {
+            return Flow::Continue;
+        };
+        block_drops_camo(level, event, source);
         Flow::Continue
     }
 
@@ -730,21 +747,15 @@ fn explosion_camo_stack(
     Some(ItemStack::of(key))
 }
 
-/// Appends the camo item to a level-side break's drops. The block entity's
-/// saved data is still readable through the level host at this point (for a
-/// level-side break the removal has not happened yet), and the frame's own
-/// loot is already in the list.
-fn levelbreak_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) {
+/// Appends the camo item to a level-side or mob break's drops. The block
+/// entity's saved data is still readable through the level host at this
+/// point (for both breaks the removal has not happened yet — a mob's block
+/// is set to air only after its drops spawn), and the frame's own loot is
+/// already in the list.
+fn block_drops_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, source: BreakSource) {
     let Some(entity) = event.block_entity else {
         return;
     };
-    if !runtime::level_side_break(
-        event.breaker.is_some(),
-        event.breaker_entity.is_some(),
-        true,
-    ) {
-        return;
-    }
     if !level.state_block(event.state).is_some_and(is_frame_block) {
         return;
     }
@@ -752,7 +763,7 @@ fn levelbreak_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) {
         return;
     };
     let (_, camo_item) = read_camo(&data);
-    let Some(item) = runtime::break_camo_drop(BreakSource::LevelSide, camo_item.as_deref()) else {
+    let Some(item) = runtime::break_camo_drop(source, camo_item.as_deref()) else {
         return;
     };
     let Some(key) = cached_item_key(item) else {

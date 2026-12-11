@@ -70,7 +70,14 @@
 #      cube detonated by primed TNT drops the frame and the camo item (parsed
 #      from the ground item entities), an uncamo'd frame drops only the frame,
 #      and the player-break return proven above is unchanged.
-#  16. Save, quit, reopen: the block entity still reads the camo and draws it.
+#  16. A level-side break (/setblock destroy) returns the camo beside the frame.
+#  17. A mob break returns the camo beside the frame: a hurt summoned wither
+#      breaks the camo'd framed cube through its block-break (not a skull or
+#      charge blast -- a summoned wither never charges, and an explosion would
+#      already return the camo on 0.2.5) inside a bedrock enclosure, and the
+#      ground drops are the frame and the camo item; an uncamo'd frame drops
+#      only the frame.
+#  18. Save, quit, reopen: the block entity still reads the camo and draws it.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -98,6 +105,8 @@
 # the run must FAIL: the proof the phase-15 explosion-drop assertion can fail.
 # SELFTEST_LEVELBREAK=1 asserts the /setblock destroy dropped no camo item,
 # so the run must FAIL: the proof the phase-16 level-break assertion can fail.
+# SELFTEST_MOBBREAK=1 asserts the wither's block break dropped no camo item,
+# so the run must FAIL: the proof the phase-17 mob-break assertion can fail.
 #
 # The screenshot check is fail-capable: a block entity renderer that never runs
 # leaves the frame invisible (no brown), and one that draws nothing for a camo
@@ -148,6 +157,9 @@ SELFTEST_CAMOEXPLOSION=${SELFTEST_CAMOEXPLOSION:-0}
 # SELFTEST_LEVELBREAK=1 asserts the setblock-destroy dropped no camo item, so
 # the run must FAIL: the proof the phase-16 level-break assertion can fail.
 SELFTEST_LEVELBREAK=${SELFTEST_LEVELBREAK:-0}
+# SELFTEST_MOBBREAK=1 asserts the wither's block break dropped no camo item, so
+# the run must FAIL: the proof the phase-17 mob-break assertion can fail.
+SELFTEST_MOBBREAK=${SELFTEST_MOBBREAK:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -1537,10 +1549,101 @@ ctl wait 20 >/dev/null
 ctl command "gamemode survival @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 17. a mob break (a hurt wither's block break) returns the camo beside the frame =="
+# A mob's loot break passes loot_drops without a stash, so the camo returns in
+# block_drops (no player breaker, the mob named as breaker entity, block
+# entity still live: the block is set to air only after its drops spawn).
+# The mob is a summoned wither -- the only mob that breaks arbitrary blocks
+# with drops (a ravager tramples only leaves/crops) -- hurt once so its
+# block-break clock starts; a summoned wither never charges, and no skull is
+# fired at the boxed-in frame in this window, so the break is the wither's
+# block break, not an explosion (an explosion already returned the camo on
+# 0.2.5; the probe on that binary read ground frame 1, gold 0). The frame
+# stands alone inside a bedrock enclosure (wither-immune), so the wither can
+# break nothing else and cannot fly away. Collection as phases 15/16: parsed
+# ground item entities from a vantage outside pickup range, with the wither
+# killed first (its nether star is among the ground items but never counted).
+mobbreak_leg() { # label camoed
+    local label=$1 camoed=$2 ground_frame ground_camo dmg try broke
+    echo "  -- mobbreak $label (camoed=$camoed) --"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+    ctl command "fill 98 199 98 102 199 102 bedrock" >/dev/null
+    ctl command "fill 98 200 98 102 205 102 bedrock" >/dev/null
+    ctl command "fill 99 200 99 101 204 101 air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label mob-break frame has no block entity"
+    if [ "$camoed" = 1 ]; then
+        ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+        ctl wait 10 >/dev/null
+        expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label mob-break frame did not store the camo"
+    fi
+    echo "  griefing: $(ctl command 'gamerule mob_griefing true')"
+    ctl command "gamemode creative @s" >/dev/null
+    ctl command "teleport @s 100 200 108" >/dev/null
+    ctl wait 10 >/dev/null
+    echo "  summon: $(ctl command 'summon minecraft:wither 100.5 200 100.5')"
+    ctl wait 10 >/dev/null
+    dmg=$(ctl command 'damage @e[type=minecraft:wither,limit=1] 1')
+    echo "  damage (starts the wither's block-break clock): $dmg"
+    case "$dmg" in
+        *"Applied 1.0 damage"*) ;;
+        *) fail "the wither was not hurt, so its block-break clock never started ($dmg)" ;;
+    esac
+    broke=0
+    for try in 1 2 3 4 5 6 7 8; do
+        ctl wait 40 >/dev/null
+        if [ "$(ctl block "$FX" "$FY" "$FZ" | jq -r .block)" = "minecraft:air" ]; then
+            broke=1; break
+        fi
+    done
+    [ "$broke" = 1 ] || fail "the hurt wither did not break the $label frame"
+    # Re-teleport for every entities read: the vantage at z=108 has no floor
+    # under it, so the player falls during the waits above and an entities
+    # query from the fallen player sees nothing (first phase-17 run: frame
+    # broken, ground read empty).
+    ctl command "teleport @s 100 200 108" >/dev/null
+    ctl wait 5 >/dev/null
+    echo "  wither near the frame: $(ctl entities 16 minecraft:wither 2>/dev/null | jq -c '[.entities[] | {kind, pos}]')"
+    expect_camo "$FX" "$FY" "$FZ" "= no block entity" "the $label frame survived the wither's block break"
+    ctl command "kill @e[type=minecraft:wither]" >/dev/null || true
+    ctl wait 10 >/dev/null
+    ctl command "teleport @s 100 200 108" >/dev/null
+    ctl wait 5 >/dev/null
+    echo "  ground items near the break: $(ctl entities 16 minecraft:item 2>/dev/null | jq -c '[.entities[] | select(.kind == "item") | {item: .item.item, count: .item.count, pos: .pos}]')"
+    ground_frame=$(ground_count framedblocks:framed_cube)
+    ground_camo=$(ground_count "$CAMO")
+    echo "  mob-break drops on the ground: framedblocks:framed_cube $ground_frame, $CAMO $ground_camo"
+    [ "$ground_frame" -eq 1 ] || fail "the $label wither break dropped $ground_frame framed_cube on the ground, expected 1"
+    if [ "$camoed" = 1 ]; then
+        [ "$ground_camo" -eq 1 ] || fail "the $label wither break dropped $ground_camo $CAMO on the ground, expected 1 (the camo was lost or doubled)"
+        if [ "$SELFTEST_MOBBREAK" = 1 ]; then
+            echo "== SELFTEST_MOBBREAK: the wither break must drop no $CAMO (it does) =="
+            [ "$ground_camo" -eq 0 ] || fail "selftest: the wither break was asserted to lose the $CAMO"
+        fi
+    else
+        [ "$ground_camo" -eq 0 ] || fail "the uncamo'd $label wither break dropped $ground_camo $CAMO on the ground, expected 0"
+    fi
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+}
+mobbreak_leg camoed 1
+mobbreak_leg uncamoed 0
+# Dismantle the enclosure and restore the stone platform for the reload leg.
+ctl command "fill 98 200 98 102 205 102 air" >/dev/null
+ctl command "fill 98 199 98 102 199 102 stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "teleport @s $PX $PY $PZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl command "gamemode survival @s" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 17. the camo survives save and reopen =="
+    echo "== 18. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     apply_camo "$CAMO"
@@ -1573,8 +1676,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame)"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame)"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
 fi
 echo "EXIT:0"
