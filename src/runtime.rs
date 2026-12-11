@@ -280,6 +280,27 @@ pub fn camo_drop(camo_item: Option<&str>) -> Option<&str> {
     camo_item.filter(|item| !item.is_empty())
 }
 
+/// How a frame broke, for the camo item its break returns. Upstream appends
+/// the camo as a loot dynamic drop whenever the broken block's block entity
+/// is in the loot context (`IFramedBlock.getCamoDrops`), so every break that
+/// rolls the frame's loot — a player's hand or a blast — returns it; a frame
+/// with no camo returns nothing either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BreakSource {
+    /// Broken by a player (`destroy_block`).
+    Player,
+    /// Broken by an explosion (the `explosion_detonate` pre-capture).
+    Explosion,
+}
+
+/// The camo item a break of a kind returns: the stored item, only when one
+/// was applied. The frame's own loot is unchanged by the source.
+pub fn break_camo_drop(source: BreakSource, camo_item: Option<&str>) -> Option<&str> {
+    match source {
+        BreakSource::Player | BreakSource::Explosion => camo_drop(camo_item),
+    }
+}
+
 /// Whether applying or removing a camo takes one from the player: upstream
 /// does in survival and not in creative (`applyCamo`/`removeCamo`).
 pub fn consumes(creative: bool) -> bool {
@@ -399,6 +420,26 @@ mod tests {
         );
         assert_eq!(camo_drop(Some("")), None);
         assert_eq!(camo_drop(None), None);
+    }
+
+    #[test]
+    fn an_explosion_break_gains_the_camo_item_only_when_the_frame_is_camoed() {
+        assert_eq!(
+            break_camo_drop(BreakSource::Explosion, Some("minecraft:gold_block")),
+            Some("minecraft:gold_block")
+        );
+        assert_eq!(break_camo_drop(BreakSource::Explosion, Some("")), None);
+        assert_eq!(break_camo_drop(BreakSource::Explosion, None), None);
+    }
+
+    #[test]
+    fn a_player_break_still_returns_the_camo_item_only_when_camoed() {
+        assert_eq!(
+            break_camo_drop(BreakSource::Player, Some("minecraft:gold_block")),
+            Some("minecraft:gold_block")
+        );
+        assert_eq!(break_camo_drop(BreakSource::Player, Some("")), None);
+        assert_eq!(break_camo_drop(BreakSource::Player, None), None);
     }
 
     #[test]

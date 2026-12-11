@@ -185,11 +185,17 @@ answered true, which made a removed camo draw `Camo("")`).
    item that carries a state), and the wrench/applicator that would rotate one
    are not ported, so a non-default state is set by
    `/framedblocks camo <x> <y> <z> <state>` (a command or a blueprint).
-3. **The camo returns on a player break only.** `on_destroyed_by_player` is
-   player-only; an explosion, mob or piston break still drops the frame from
-   its loot table but loses the camo. Upstream returns the camo for any break.
-   (At the SDK `block_drops` would cover every break, but it hands over only a
-   `LevelHost`, which cannot resolve an arbitrary camo item to an `ItemKey`.)
+3. **The camo returns on a player break and on an explosion break.** The player
+   path reads the block entity in `on_destroyed_by_player`; the explosion path
+   pre-captures it in `explosion_detonate` (before any block is hit) into the
+   same one-tick stash, and the blast's loot roll hands it back beside the
+   frame (0.2.4, below). A mob or piston break still drops the frame from its
+   loot table but loses the camo: piston/level-side breaks are not asked
+   `loot_drops`, and `block_drops` hands over only a `LevelHost`, which cannot
+   resolve an arbitrary camo item to an `ItemKey` (a `piston_pre` destroy-list
+   pre-capture feeding a stashed stack into `block_drops` is the untested
+   route). Upstream returns the camo for any break (a loot dynamic drop,
+   `IFramedBlock.getCamoDrops`).
 4. **No frame overlay around a camo.** The frame texture is drawn only when no
    camo is set; upstream draws a frame border over the camo too.
 5. **No apply/remove sound or particle.**
@@ -901,7 +907,9 @@ entities before the double-slab count.
 | double slab drops 2 | `tested` | phase 9 (`drops: framed_slab 2`) |
 | model-less camo (chest) falls back to the frame | `tested` | phase 10 (69,473 brown px; `SELFTEST_VANISH` fails) |
 | slab/stairs/fence/gate recipes | `tested` | phase 11 (grid result + ingredient counts) |
-| fence connection bars, stair corners/top half, gate open/in-wall | `unit-tested only` | `runtime.rs` geometry tests; in game only post / straight-bottom-east / closed-south were drawn |
+| fence connection bars (north/east), outer stair corners | `tested` (2026-12-10 slice below) | phase 12: wide-crop bars vs post-only from south and east; NE-quadrant corner differential vs the mirror and the straight control |
+| fence south/west bars, inner_left/top-half stairs | `tested` (2026-12-11 slice below) | phase 13 (perpendicular bars +114%/+67%; inner NW 2100 vs outer 467; top-half NW 2103 vs bottom 467, NE parity 2399=2399) |
+| inner_right corner, gate open/in-wall | `unit-tested only` | `runtime.rs` geometry tests; not yet drawn in game |
 | tags (`slabs` etc.), creative tab | `in package, not asserted in game` | carried content, entries in the delivered `.hmod` |
 | refusal of a model-less camo at click time | `blocked(server has no sprite read)` | deviation 1 above |
 | everything from 0.2.2's table | unchanged | phases 1–8, 12 |
@@ -918,12 +926,511 @@ entities before the double-slab count.
 > double slab drops two framed slabs. `src/runtime.rs` gains the five-frame geometry
 > (`frame_boxes`, 10 tests); the package is 54,700 B, sha256 `e882a3b9…4bf8e`.
 
+## Slice: connected fence bars + outer corner stairs drawn in game (2026-12-10, evidence-only on 0.2.3)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.3** — no
+package byte changed (see below), so this is an evidence-only slice: the geometry was already
+correct and already shipped in 0.2.3; only its in-game proof was missing. Class **content**, tier
+**deep** (unchanged). Licence LGPL-3.0-only (rank 1).
+
+### The gap it comes from
+
+0.2.3's coverage row: *"fence connection bars, stair corners/top half, gate open/in-wall —
+unit-tested only; in game only post / straight-bottom-east / closed-south were drawn."* This slice
+closes the brief's two families — north+east connected fence bars and the outer corner stairs —
+in the same deep tier. Same-shape siblings drawn here too: each bar direction proven from its own
+viewpoint (south sees the east bars, east sees the north bars), the `outer_right` mirror and the
+straight stair as controls. Left unit-only: south/west bars, inner corners, top-half stairs,
+gate open/in-wall.
+
+### Geometry derivation (no guessed thresholds)
+
+Fence (`runtime.rs` `fence`): the post is 4×16×4 texels; each connection adds two bars of
+2×3×6. Seen square-on, the post's face toward the viewer is 4·16 = 64 texels² and two bars toward
+that viewer add their 6·3 end/side faces, 18 each — 36 more. Frontal-area prediction: a connected
+fence reads **+56%** over post-only from a connected side. The harness requires only **+25%**
+(under half the prediction), so a draw with the bars missing (100% of post) fails.
+
+Stairs (`runtime.rs` `stairs`): `outer_left` facing east puts its upper-layer step quarter in the
+north-east (`[8,8,0]–[16,16,8]`), `outer_right` in the south-east. From the elevated south
+viewpoint the aim centres the block on the crosshair; in the kept shots the block spans
+x 0.44–0.56, y 0.41–0.65, so the NE quadrant box (x 0.50–0.56, y 0.42–0.50) holds the step's top
+face for `outer_left` and only exposed base top for its mirror — the step quarter over the base
+quarter predicts roughly double the top-face gold; the harness requires **≥1.4×** the mirror.
+The SE quadrant (base front face, common to both) is printed but deliberately not asserted
+between the mirrors: its expected margin is small and the two measured runs read +6% and −10%
+under aim jitter.
+
+### In game (phase 12, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-connected.log`: **PASS**, `EXIT:0`. Verbatim counts:
+
+```
+== 12. connected fence bars and the corner stair step draw in place ==
+  post fence from the south: 16985 goldwide pixels in conn-fence-post-south.png
+  post fence from the east: 16985 goldwide pixels in conn-fence-post-east.png
+  connected fence from the south: 33853 goldwide pixels in conn-fence-connected-south.png
+  connected fence from the east: 33580 goldwide pixels in conn-fence-connected-east.png
+  connected vs post-only, south: 33853 vs 16985; east: 33580 vs 16985 (+99% / +98%, required +25%)
+  outer_left regions in conn-stair-outer_left.png: NE=2252 SE=4892 NW=866 SW=4735
+  outer_right regions in conn-stair-outer_right.png: NE=707 SE=4375 NW=689 SW=4017
+  straight regions in conn-stair-straight.png: NE=2399 SE=4375 NW=945 SW=3917
+  (outer_left NE 2252 vs mirror NE 707 = 3.2×, required 1.4×; straight NE 2399 at/above outer_left)
+```
+
+The fence bars read above the frontal-only prediction (+99%/+98% vs +56%) because the bars'
+side and top faces also project from the slightly elevated aim; the +25% requirement is the
+geometry-derived floor, and post-only controls read 16,985 from both viewpoints. Every phase-12
+screenshot was opened with `read` and compared with the counts: from the south the connected
+fence shows the post with two bars running screen-right (east); from the east the bars run
+screen-right again (north from that viewpoint); the post-only shots show a lone post.
+`outer_left` shows the raised gold cube at the far-right (north-east) of the base, `outer_right`
+at the near-right (south-east), and the straight stair's tall half over the whole east side.
+Vision and parsed counts agree on all five shots; no discrepancy. Screenshots:
+`ports/_shared/evidence/framedblocks-e2e/connected-screens/` (7 PNGs).
+
+Counterfactual: `SELFTEST_CONNECTED=1` (`e2e-selftest-connected.log`) asserts the connected
+fence stayed at the post-only count from the south → **FAIL**, `EXIT:1`, at that assertion.
+Controls at baseline: post-only fence 16,985 goldwide from both viewpoints; straight stair NE
+2,399 (above outer_left's 2,252, as a whole-east-half step requires).
+
+### Harness fix this slice needed (no production change)
+
+The first phase-12 draft asserted `outer_left` NE ≥ 1.6× its own SE with wide region boxes
+(x 0.50–0.80). That failed on a correct drawing (NE=2257, SE=4892): the wide SE box mostly
+captures the base slab's front face, which every stair has, and the block only spans
+x 0.44–0.56 in the elevated shot. The regions were re-derived from the kept screenshots' block
+bbox (above) and the assertion changed to the cross-shape NE differential. This was a harness
+defect, not a geometry defect — `runtime.rs`/`lib.rs` are untouched, no TDD red was needed
+because no production code changed, and the package did not bump.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **38 passed**, 0 failed |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **54,700 B**, sha256 `e882a3b92164be1d1622779248edc750a214503a6741cc707bf5c3988ee4bf8e` both times, `cmp`-identical to the delivered 0.2.3 bytes |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+| in game, main (`e2e-launcher-connected.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_CONNECTED=1` (`e2e-selftest-connected.log`) | **FAIL**, `EXIT:1` |
+
+Evidence-only: the package is byte-identical to 0.2.3, so there is no new version to publish; the
+orchestrator appends this evidence to PR #1946. Publishable as a new version: **no** (nothing to
+publish — the 0.2.3 bytes on PR #1946 already carry this geometry).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| fence north+east connection bars | `tested` | phase 12: +99% (south) / +98% (east) wide gold over post-only 16,985; screenshots read |
+| outer_left / outer_right corner steps (east, bottom) | `tested` | phase 12: NE 2252 vs mirror 707 (3.2×); straight control NE 2399; screenshots read |
+| fence south/west bars, inner corners, top-half stairs, gate open/in-wall | `unit-tested only` | `runtime.rs` geometry tests (unchanged) |
+| everything from 0.2.3's table | unchanged | phases 1–11, 13 on the same bytes |
+
+## Slice: inner-corner + top-half stairs, south/west fence bars drawn in game (2026-12-11, evidence-only on 0.2.3)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.3** — no
+package byte changed (build ×2 `cmp`-identical to the delivered bytes), so this is an
+evidence-only slice: the geometry was already correct and already shipped in 0.2.3. Class
+**content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1).
+
+### The gap it comes from
+
+The connected slice's `## Next slice`, verbatim in substance: *"`inner_left` east bottom stair
+raises the NW quadrant over `outer_left`'s NW (866) by the added north-west quarter's top-face
+share; a top-half straight east stair moves east gold from the top band to the lower front band
+(NE falls toward base-top-only, SE/SW front rises over bottom-half straight's) at the same
+viewpoint; `framed_fence[south=true]` from the north and `[west=true]` from the east beat
+post-only wide gold by the same +25%-floor derivation; one inverted quadrant assertion via a
+`SELFTEST_SHAPE2`-style leg."* Two of those expectations do not survive the box geometry and are
+corrected below with the measured numbers; the shapes themselves draw correctly.
+
+### Geometry derivation (corrected where the brief's parenthetical was wrong)
+
+Stairs (`runtime.rs` `stairs`), east bottom: `inner_left` = base `[0,0,0]-[16,8,16]` + east step
+`[8,8,0]-[16,16,16]` + NW corner `[0,8,0]-[8,16,8]`; `outer_left` = base + NE `[8,8,0]-[16,16,8]`.
+In the NW quadrant box (phase 12's boxes, same elevated south viewpoint) `outer_left` shows the
+exposed base top (y=8) alone; `inner_left` shows the NW step's top (y=16). Phase 12's mirror
+measured a step quarter over base-top-only at 3.2×; this phase requires 1.4×.
+
+Top-half straight east = base `[0,8,0]-[16,16,16]` + east-low step `[8,0,0]-[16,8,16]`. Its east
+top face (y=16, east half, full depth) is **identical** to the bottom-half straight's east step
+top, so NE parity (≥70% of the bottom control, the phase-12 jitter floor) is the derived
+expectation — a fall toward base-top-only (~707 in phase 12) would mean the top slab's east top
+face was missing. Measured NE is **parity, 2399 = 2399**, in three separate runs. The west top
+face moves from base top (y=8) to the full top slab (y=16), so NW must rise by the same 1.4×
+derivation. SE/SW carry no threshold: the front faces move up-image for the top half (vision
+shows the top slab's front band higher, the east-low strip below it), and measured SE/SW are
+−14%/−22% against the bottom control, not a rise.
+
+Fence: phase 12's derivation (post face 64 texels², two bar faces 18 each toward a side viewer,
++56% frontal, +25% floor). A bar is proven from a **perpendicular** viewpoint (south bar from the
+east, west bar from the south), asserted at +25%. From the **opposite** viewpoint (south from
+north, west from east) the 2-texel bar sits centred behind the 4-texel post — frontal share
+zero — so those counts are printed against same-viewpoint post-only baselines, not asserted:
+measured +2.1% (south from north) and +12% (west from east, top-face sliver over the post).
+
+### In game (phase 13, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-connected2.log`: **PASS**, `EXIT:0`. Verbatim phase-13 counts:
+
+```
+post-only (phase 13): south=13001 east=1794 north=12796
+south bar: from-east 3841 vs post-east 1794 (+114%, required +25%); from-north 13070 vs post-north 12796 (+2%, opposite, printed)
+west bar:  from-south 21707 vs post-south 13001 (+67%, required +25%); from-east 2014 vs post-east 1794 (+12%, opposite, printed)
+outer_left (phase 13, re-shot): NE=2252 SE=3939 NW=467 SW=3636
+inner_left:                      NE=2399 SE=4375 NW=2100 SW=3652   (NW 2100 vs outer 467 = 4.5x, required 1.4x)
+straight bottom (control):       NE=2399 SE=5208 NW=467 SW=4562
+straight top:                    NE=2399 SE=4487 NW=2103 SW=3573   (NE parity 2399=2399; NW 2103 vs 467 = 4.5x, required 1.4x)
+```
+
+East-viewpoint post counts are low (1794) because the post's east face is dim at the centre-landing
+pitch (visible in the shot); the bar ratios compare same-viewpoint, same-landing baselines.
+Every phase-13 screenshot (11) was opened with `read` and compared with the counts: south bar
+sideways-left from the east and west bar sideways-left from the south; both bars occluded behind
+the post from the opposite views (a top sliver only); `inner_left`'s raised step across the whole
+back with NW filled; top-half's full-width top slab with the east-low front strip below-right.
+Vision and parsed counts agree on all eleven; no discrepancy. Screenshots:
+`ports/_shared/evidence/framedblocks-e2e/connected2-screens/` (11 PNGs).
+
+Counterfactual: `SELFTEST_SHAPE2=1` (`e2e-selftest-shape2-connected2.log`) asserts the inner_left
+NW stayed below 1.4× outer_left's → **FAIL**, `EXIT:1`. Controls at baseline: post-only south
+13,001 / east 1,794 / north 12,796 (phase-13 landings); bottom-half straight NW 467, NE 2399.
+
+### Harness defects found and fixed (no production change)
+
+1. **Phase-12 straight control flaked** (NE 2097 vs outer_left 2399, required ≥90%): the straight
+   shot was taken at dusk after a long run and dimmer gold faces lose pixels to the predicate.
+   `stair_shot` now sets noon (`time set 6000`) before every measured shot, and the control floor
+   is 70% (measured +6% one run, −13% the next; still >2× the base-top-only mirror's ~30%).
+2. **Fence viewpoints were not taken as labelled** in the first phase-13 drafts: teleports inside
+   a `$()` capture and direct-`tp` landings intermittently left the player at the previous
+   viewpoint (logged south for an east view), and ground gold drops fell inside the wide crop.
+   `fence13_view` now runs in the main shell, teleports by console (`teleport @s`, one centre
+   landing for baselines and bars alike), verifies `state`'s `block_pos` before shooting
+   (retrying, failing loudly), aims twice, and item entities are cleared before measured shots.
+   (`state`'s crosshair `target` is null from these viewpoints even with correct yaw/pitch, so
+   position is the gate and the screenshot is the aim evidence.)
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **38 passed**, 0 failed |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **54,700 B**, sha256 `e882a3b92164be1d1622779248edc750a214503a6741cc707bf5c3988ee4bf8e` both times, `cmp`-identical to the delivered 0.2.3 bytes |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+| in game, main (`e2e-launcher-connected2.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_SHAPE2=1` (`e2e-selftest-shape2-connected2.log`) | **FAIL**, `EXIT:1` |
+
+Evidence-only: the package is byte-identical to 0.2.3, so there is no new version to publish; the
+orchestrator appends this evidence to PR #1946. Publishable as a new version: **no** (nothing to
+publish — the 0.2.3 bytes on PR #1946 already carry this geometry).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| inner_left NW quarter (east bottom) | `tested` | phase 13: NW 2100 vs outer_left NW 467 (4.5×, required 1.4×); NE 2399 = straight control; screenshots read |
+| top-half straight east | `tested` | phase 13: NE parity 2399 = bottom 2399 (identical east top face, asserted ≥70%); NW 2103 vs bottom 467 (4.5×); SE/SW printed (−14%/−22%, front faces shift up-image); screenshots read |
+| fence south bar | `tested` | phase 13: from east (perpendicular) 3841 vs post-east 1794 (+114%, required +25%); from north (opposite) +2% printed — occluded behind post, as derived |
+| fence west bar | `tested` | phase 13: from south (perpendicular) 21707 vs post-south 13001 (+67%, required +25%); from east (opposite) +12% printed — occluded, as derived |
+| inner_right corner, gate open/in-wall | `unit-tested only` | `runtime.rs` geometry tests (unchanged) |
+| everything from 0.2.3's and the connected slice's tables | unchanged | phases 1–12, 14 on the same bytes |
+
+## Slice: inner_right SW quarter + fence gate open/in-wall drawn in game (2026-12-11, evidence-only on 0.2.3)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.3** — no
+package byte changed (build ×2 `cmp`-identical to the delivered bytes), so this is an
+evidence-only slice: the geometry was already correct and already shipped in 0.2.3. Class
+**content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1).
+
+### The gap it comes from
+
+The connected2 slice's `## Next slice`, verbatim in substance: *"`inner_right` east bottom stair
+raises the SW quadrant over `outer_right`'s SW by the same 1.4× derivation; `framed_fence_gate
+[facing=south,open=true]` from the south shows the two open leaves against the closed gate's bars,
+and `[in_wall=true]` sinks the gate by 3 texels, with one inverted region assertion."* The shapes
+draw correctly; one parenthetical does not survive the box geometry and is corrected below with
+the measured numbers.
+
+### Geometry derivation (corrected where the brief's parenthetical was wrong)
+
+Stairs (`runtime.rs` `stairs`), east bottom: `inner_right` = base `[0,0,0]-[16,8,16]` + east step
+`[8,8,0]-[16,16,16]` + added SW quarter `[0,8,8]-[8,16,16]`; `outer_right` = base + SE quarter
+`[8,8,8]-[16,16,16]` only. From the elevated **south** viewpoint that added quarter is the near
+one: raising it moves gold rather than adding it (its new front face takes the screen place of
+the exposed base top it covers — gold on gold). Measured: south SW 4538 vs 3717 and the SW-top
+sub-box 2903 vs 2783 (+4%) — no 1.4× count differential exists in the south SW boxes, and none
+can. From the **north** the same quarter is the far quarter, exactly phase 13's NW situation
+mirrored: its top face (y=16) fills the image NE box (x 0.50–0.56, y 0.42–0.50) where
+`outer_right` shows exposed base top alone. The asserted SW differential is therefore that
+far-box count from the north, floored at the same 1.4× (phase 13 measured the mirror at
+2100 vs 467 = 4.5×). From the south, `inner_right`'s full east step must still raise NE over
+`outer_right`'s base-top-only NE by the same floor; the south SW counts are printed only.
+
+Gate (`runtime.rs` `gate`), facing south: closed = posts `[0,5,7]-[2,16,9]` / `[14,5,7]-[16,16,9]`
+plus centre bars `[2,6,7]-[14,9,9]`, `[2,12,7]-[14,15,9]` and the middle `[6,9,7]-[10,12,9]`.
+`open=true` folds those bars away to side leaves (bars extending south + end planks at x0–2 and
+x14–16), so from the south the centre band (x≈0.47–0.53 of the image) holds the closed bars'
+front faces but is empty when open, while the side bands keep the posts. Asserted: closed centre
+≥ 1.4× open centre, open side ≥ 50% of closed side. `in_wall=true` drops every box by 3 texels
+(posts y5–16 → y2–13), so the topmost gold row at the same verified south viewpoint must sit
+≥ 12 px below the closed control's (3 texels is several dozen px at this aim; identical shots
+coincide to the row).
+
+### In game (phase 14, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-fencegate.log`: **PASS**, `EXIT:0` (phases 12–13 green in the same run).
+Verbatim phase-14 counts:
+
+```
+shape3_outer_right (south): NE=707 SE=4375 NW=355 SW=3717
+shape3_inner_right (south): NE=2399 SE=5580 NW=467 SW=4538   (NE 2399 vs 707 = 3.4x, required 1.4x; SW-top 2903 vs 2783 printed)
+shape3n_outer_right (north): NE=1842 SE=2956 NW=2924 SW=3282   (far box = image NE)
+shape3n_inner_right (north): NE=2766 SE=2676 NW=3032 SW=3087   (far-box 2766 vs 1842 = 1.5x, required 1.4x)
+closed gate from the south: wide=29224 centre=5798 side=7009 top_row=182
+open gate from the south:   wide=13930 centre=0    side=6125 top_row=182   (closed centre >= 1.4x open; open side 87% of closed, required 50%)
+in-wall gate from the south: wide=26305 centre=8302 side=10296 top_row=227  (top 45 px below closed, required >= 12 px)
+```
+
+Every phase-14 screenshot (7) was opened with `read` and compared with the counts: from the
+south `outer_right` shows the raised SE quarter with NE low and `inner_right` the raised east
+step across the back; from the north `outer_right`'s far-west quarter is low base top while
+`inner_right`'s far quarter is raised and fuller; the closed gate shows posts and centre bars
+with its two gaps, the open gate shows only the two side leaves/posts with an empty centre, and
+the in-wall gate shows the closed bars sitting visibly lower. Vision and parsed counts agree on
+all seven; no discrepancy. An independent recount from the kept PNGs reproduced every region
+count and top row above exactly. Screenshots:
+`ports/_shared/evidence/framedblocks-e2e/fencegate-screens/` (7 PNGs).
+
+Counterfactual: `SELFTEST_FENCEGATE=1` (`e2e-selftest-fencegate.log`) asserts the open gate's
+centre band stayed at or above 1.4× the closed gate's → **FAIL**, `EXIT:1`. Controls at
+baseline in the same run: phase-12 fence +70%/+70% over post, phase-13 inner_left NW 2100 vs
+467 and south/west bars +114%/+67% over their post-only baselines.
+
+### Harness fixes this slice needed (no production change)
+
+1. The north stair viewpoint uses a console teleport to the pillar at (100,203,97) verified by
+   `state` `block_pos`, and an explicit look (yaw 0, pitch 54° down the 3-block/4.12-drop
+   geometry) gated on `state`'s reported yaw/pitch: `look-at block` does not land from that
+   pillar, and `state`'s crosshair target is null from these viewpoints even when aimed
+   correctly (phase 13's fence13 note), so position + reported rotation + the screenshot's gold
+   count are the gates.
+2. Gate shots reuse the phase-13 `fence13_view` pattern: one console centre landing verified by
+   `block_pos` [100,200,102] for closed/open/in-wall alike, double aim, noon reset, and item
+   entities cleared before the measured shot.
+
+No production fix was needed, so no TDD red and no 0.2.4 bump: in every case the drawn shape
+matches the unit-tested `frame_boxes` geometry; only the expected *viewpoint* derivation for
+the SW quarter in the brief was wrong (near quarter from the south is gold-on-gold; the
+differential is the far quarter from the north).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **38 passed**, 0 failed (`fencegate-unit-package.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **54,700 B**, sha256 `e882a3b92164be1d1622779248edc750a214503a6741cc707bf5c3988ee4bf8e` both times, `cmp`-identical to the delivered 0.2.3 bytes |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+| in game, main (`e2e-launcher-fencegate.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_FENCEGATE=1` (`e2e-selftest-fencegate.log`) | **FAIL**, `EXIT:1` |
+
+Evidence-only: the package is byte-identical to 0.2.3, so there is no new version to publish; the
+orchestrator appends this evidence to PR #1946. Publishable as a new version: **no** (nothing to
+publish — the 0.2.3 bytes on PR #1946 already carry this geometry).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| inner_right SW quarter (east bottom) | `tested` | phase 14: north far-box 2766 vs outer_right 1842 (1.5×, required 1.4×); south NE 2399 vs 707 (3.4×); south SW printed (+22% whole box, +4% SW-top — near quarter is gold-on-gold from the south, as derived); screenshots read, recount exact |
+| fence gate open=true (facing south) | `tested` | phase 14: centre 5798 (closed) vs 0 (open); open side 6125 ≥ 50% of closed 7009; `SELFTEST_FENCEGATE` fails; screenshots read |
+| fence gate in_wall=true (facing south) | `tested` | phase 14: top_row 227 vs closed 182 (45 px sink, required ≥ 12 px for the 3-texel drop); screenshots read |
+| gate facings east/west/north, open+in_wall combined, top-half inner corners | `unit-tested only` | `runtime.rs` geometry tests (unchanged) |
+| everything from 0.2.3's, connected and connected2 tables | unchanged | phases 1–13, 15 on the same bytes |
+
+## Slice 0.2.4 — camo return on explosion break (2026-12-11)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.4** (real
+behaviour change: the package bytes changed). Class **content**, tier **deep** (unchanged).
+Licence LGPL-3.0-only (rank 1).
+
+### Gate first — catalog verdicts at `11cd443` (file:line in the SDK mirror)
+
+- **`explosion_detonate` exists and is the route**: `surface.json` `hook:explosion_detonate`
+  and `method:Hooks::explosion_detonate`; declaration
+  `crates/horizon-mod-vocab/src/hooks/explosion_detonate.rs:21-28` (contract `collect`,
+  out `blocks`, version 2, NeoForge `ExplosionEvent.Detonate`), doc `:5-7` — told about the
+  blocks *before any block or entity is hit*, so the frame's block entity is still readable
+  and the host is a full `ServerHost` (an arbitrary camo item resolves to an `ItemKey`).
+  Event fields `dimension/center/entities/blocks` (`generated/mod_api_generated.rs:11379`).
+- **`loot_drops` fires for explosion loot**: `hooks/block_drops.rs:4` ("Player, explosion and
+  mob block loot passes through `loot_drops` first"); pin implementation
+  `crates/horizon-client/src/game/entities/explosion.rs:1896` (`native_block_loot` after the
+  roll, `:1878-1895`). So a stash fed in `explosion_detonate` is consumed by the same hook
+  the player path already uses.
+- **`block_drops` rejected as the primary route**: it fires for explosions, but its
+  `block_entity` is none for explosions (`block_drops.rs:4,7`; pin `explosion.rs:1993-1999`
+  passes `None, None`) and its `LevelHost` has no `item_key`
+  (`host/items.rs:22` is the `ItemsHost` surface; `world/types.rs:1437` `LevelHost`) —
+  deviation 3's original finding, still true at this pin.
+- **`on_block_exploded` rejected**: listen-only per-block notice with no drops list
+  (`hooks/on_block_exploded.rs:3-13`); spawning an item entity from it would bypass loot
+  merging. **`can_drop_from_explosion` rejected**: it only gates whether loot runs
+  (`hooks/can_drop_from_explosion.rs:4-12`), it adds nothing.
+
+Decay note: the blast's loot roll decays only under `DestroyWithDecay`
+(pin `explosion.rs:1874-1891`), and `tnt_explosion_drop_decay` defaults **false**
+(`horizon-client-core/src/gamerules.rs:161`), so a primed-TNT blast rolls in full
+(`entities/tnt.rs:262-264`). Under that rule set to true the camo handed back by
+`loot_drops` would not decay with the frame's roll — recorded difference, not tested.
+
+### Player-break mechanism re-read, and upstream semantics
+
+Today's player break (`src/lib.rs` `Frame::on_destroyed_by_player`): while the block entity
+exists, read `CamoItem`, resolve `runtime::camo_drop` to an `ItemKey` on the `ServerHost`,
+stash by position; `Hooks::loot_drops` pushes that stack beside the frame's loot; the tick's
+end (`server_tick` `ServerTickEnd`) forgets a stash whose loot never rolled (creative).
+Upstream (repo `XFactHD/FramedBlocks` commit `4f74728e`, re-read for this slice):
+`IFramedBlock.getCamoDrops` appends a dynamic drop whenever the loot context's
+`BLOCK_ENTITY` is a framed block entity, and `FramedBlockEntity.addAdditionalDrops`/
+`dropCamo` accepts the camo stack into the same drops consumer when the camo is non-empty —
+so *any* loot roll carrying the block entity (player, mob, explosion) returns the camo beside
+the frame's own loot. That is exactly the surface mirrored here; upstream's retain-camo-tool
+exception (`DC_TYPE_RETAIN_CAMO`) stays unported, as it already was on the player path.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `BreakSource::{Player, Explosion}` + `break_camo_drop(source, camo_item)` — the pure drop rule both paths now share (the stored camo item, only when one was applied). 2 tests: explosion gains the camo only when camo'd; player unchanged. |
+| `src/lib.rs` | `Hooks::explosion_detonate`: for each block in the blast list, `explosion_camo_stack` (frame block-entity kind check, `read_camo`, `break_camo_drop(Explosion, …)`, `ItemKey` on the `ServerHost`) stashes the camo item by position; `loot_drops` is unchanged. `on_destroyed_by_player` now calls `break_camo_drop(Player, …)` with identical semantics. A frame a later listener spares keeps its camo (no loot rolls; stash forgotten at tick end). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.4; description now says the camo drops beside the frame "by hand or by blast". |
+
+### TDD red → green
+
+Red first (`evidence/framedblocks/camoexplosion/red.log`): the two tests against the missing
+API — 12 errors `E0425 cannot find function 'break_camo_drop'` / `E0433 cannot find type
+'BreakSource'`, `UNIT_EXIT:101`. Green after the rule + glue: **40 passed** (38 carried + 2),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`unit-lint.log`, `fmt.log`).
+
+### In game (phase 15, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Collection method: ground item entities at the blast site parsed from
+`ctl entities 16 minecraft:item` (`.item.item`/`.item.count`) from a vantage outside pickup
+range, before anything is picked up. The pad under the frame is bedrock for these legs so the
+blast cannot take the floor from under the drops; a TNT block beside the frame is primed by a
+redstone signal with the player teleported clear (creative) while it burns. Main leg
+`e2e-launcher-camoexplosion.log`: **PASS**, `EXIT:0` (phases 12–14 green in the same run —
+connected fence 33601 vs 17003 south, inner_left NW 2100 vs 467, inner_right north far-box
+2766 vs 1842, gate centre 5798 vs 0). Verbatim phase-15 readbacks:
+
+```
+read: framedblocks camo 100 200 100 = no block entity
+ground items near the blast: [{...crafting_table...},{"item":"minecraft:redstone_block","count":1,...},{"item":"framedblocks:framed_cube","count":1,...},{"item":"minecraft:gold_block","count":1,...}]
+explosion drops on the ground: framedblocks:framed_cube 1, minecraft:gold_block 1
+-- explosion uncamoed (camoed=0) --
+explosion drops on the ground: framedblocks:framed_cube 1, minecraft:gold_block 0
+```
+
+Counterfactual: `SELFTEST_CAMOEXPLOSION=1` (`e2e-selftest-camoexplosion.log`) asserts the
+explosion dropped **no** gold → **FAIL**, `EXIT:1` at that assertion (the log tail also
+carries a `build-slot.sh:791` syntax-error line from the wrapper on the non-zero path and
+`LAUNCHER_EXIT:2`; the e2e's own `FAIL`/`EXIT:1` verdict lines are intact above it).
+Player-break camo return is re-proven unchanged by phases 4, 6, 7 and 9–14 of the same run.
+No screenshot is taken in phase 15 (headless parsed assertions, per the brief); phases 12–14
+screenshots in the same run are this slice's visual controls and were read in the fencegate
+slice — no new visual claim is made here.
+
+Harness traps found with standalone probes (`evidence/framedblocks/camoexplosion/probe*.log`,
+probe script deleted after use):
+
+1. **`summon minecraft:primed_tnt` is refused**: *"Can't find element
+   'minecraft:primed_tnt' of type 'minecraft:entity_type'"* — primed TNT cannot be summoned
+   at this pin, so the leg places a TNT block and primes it instead.
+2. **Flint-and-steel ignition works but is flaky here**: it primes reliably (probe4), yet
+   `ctl select <item>` only searches the hotbar and the hotbar is full by phase 15 (one leg
+   died with "the hotbar never held minecraft:flint_and_steel"). A redstone block beside the
+   TNT primes it with no held item (probe5) — that is the shipped method.
+3. **A survival teleport into open air is a fatal fall** (probe3's player died and dropped
+   the flint): all clearance teleports are creative console teleports, and survival is only
+   restored standing on the pad.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped) | **40 passed**, 0 failed (`camoexplosion/unit-lint.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings (`unit-lint.log`, `fmt.log`) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **55,845 B**, sha256 `553fccf899dc522dd030b0ab8c23bbce77d4cf09dab1007ea0afafc047b34fc3` both times, `cmp`-identical (`camoexplosion/package.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1 |
+| in game, main (`e2e-launcher-camoexplosion.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_CAMOEXPLOSION=1` (`e2e-selftest-camoexplosion.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with `BUILD_LOCAL`
+unset (the first leg with `--rebuild` for the 0.2.4 code); scoped compile/package steps used
+`BUILD_LOCAL=1` because the SDK lives in-tree beside the port. Package sha256 **changed**
+(behaviour change): publishable **yes** — the orchestrator appends 0.2.4 to PR #1946; this
+slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| camo returned on explosion break | `tested` | phase 15: gold-camo'd `framed_cube` redstone-primed TNT explosion → ground `framedblocks:framed_cube` 1 + `minecraft:gold_block` 1, readout `no block entity` |
+| uncamo'd explosion control | `tested` | phase 15: frame 1, gold 0 on the ground |
+| player-break camo return (unchanged) | `tested` | phases 4, 6, 7, 9–14 same run (`break_camo_drop(Player)` is the old `camo_drop`) |
+| camo on mob/piston break | `blocked(piston_pre destroy-list pre-capture + block_drops ItemDrop untested; level-side breaks not asked loot_drops)` | deviation 3 remainder; next slice below |
+| explosion under `tnt_explosion_drop_decay=true` | `not tested` | recorded difference above (default false at this pin) |
+| everything from 0.2.3 / connected / fencegate tables | unchanged | phases 1–14, 16 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.4 (supersedes 0.2.3). The camo now also returns on an **explosion** break: the
+> blast pre-captures each destroyed frame's camo in `explosion_detonate` and the blast's loot
+> roll hands it back beside the frame, exactly like a player's break (upstream's loot dynamic
+> drop). A mob or piston break still loses the camo. `src/runtime.rs` gains
+> `BreakSource`/`break_camo_drop` (2 tests, 40 total); the package is 55,845 B, sha256
+> `553fccf8…a34fc3`.
+
 ## Next slice
 
-Connected fence bars and corner/top-half stairs drawn in game: the geometry is unit-tested
-but only the unconnected fence post, a straight bottom-east stair and a closed south gate
-were exercised in game. The assertion: `setblock … framed_fence[north=true,east=true]` with
-a gold camo reads back the state and its wide-crop gold count beats the post-only count from
-phase 9 by the bars' share, and an `outer_left` east stair's gold lands in the north-east
-corner the blockstate names. That closes the last shape-state families this slice computed
-but did not draw in game, within the same deep tier.
+The camo return on a **piston** break (same deep tier), from deviation 3's remainder: *"a mob
+or piston break still drops the frame from its loot table but loses the camo … a `piston_pre`
+destroy-list pre-capture feeding a stashed stack into `block_drops` is the untested route"*.
+Gate first on the two surfaces, both measured present at `11cd443`:
+`piston_pre`'s `destroy` list (`crates/horizon-mod-vocab/src/hooks/piston_post.rs:21-29`,
+NeoForge `PistonEvent.Pre`, before anything moves) and `block_drops`, which fires for piston
+breaks while level-side breaks are not asked `loot_drops`
+(`crates/horizon-mod-vocab/src/hooks/block_drops.rs:4-7`) — stop `blocked(<symbol>)` if a
+piston-destroyed frame's `block_drops` event carries no usable drops list to append a stashed
+`ItemStack` to, or if it would double-add on the player/explosion paths (there `loot_drops`
+consumes the stash first; the piston branch must only fire on a stash no loot roll took).
+Why it fits the tier: same block-entity/drop surface as player + explosion breaks (deep: BE
+data + loot), no new shape; the mob-break remainder has no pre-capture hook named yet and
+stays behind the piston leg. The in-game assertion that would prove it: a gold-camo'd
+`framed_cube` crushed by a piston (pushed against bedrock so it lands in `piston_pre`'s
+destroy list, lever-activated from a surviving position) drops `framedblocks:framed_cube` 1
+**and** `minecraft:gold_block` 1 parsed from the ground item entities, with the uncamo'd
+piston control dropping only the frame, the player/explosion legs unchanged, and a
+`SELFTEST_PISTON`-style inverted leg → `FAIL`/`EXIT:1`. Behaviour change again: TDD red first,
+patch bump, its own counterfactual.

@@ -41,7 +41,36 @@
 #  10. A camo whose block model draws nothing (a chest: its block entity draws it) falls
 #      back to the frame's own texture instead of vanishing.
 #  11. The four new carried recipes craft with their declared patterns and counts.
-#  12. Save, quit, reopen: the block entity still reads the camo and draws it.
+#  12. Connected fence bars and the corner stair step draw where the state names:
+#      a fence with north+east connections (two bars each, from `frame_boxes`)
+#      beats the post-only wide-crop gold count from the south AND from the east
+#      (so each bar direction is proven, not just their sum), and an outer_left
+#      east stair's step lands in the north-east part of the block while its
+#      mirror (outer_right) lands south-east and a straight stair fills both.
+#  13. The remaining drawn shapes draw where their states name: an inner_left
+#      east bottom stair's added north-west quarter raises the NW quadrant over
+#      outer_left's base-top-only NW, a top-half straight east stair's full-width
+#      top slab raises the NW quadrant over the bottom-half straight's (its east
+#      top/front geometry is identical in both halves, so NE/SE are printed
+#      against the bottom-half control at the same viewpoint), and the fence's
+#      south and west bars beat post-only wide gold from the perpendicular
+#      viewpoints that see them sideways (the opposite viewpoints, where a
+#      2-texel bar sits centred behind the 4-texel post, are printed too).
+#  14. The last unit-tested-only shapes draw where their states name: an
+#      inner_right east bottom stair's added south-west quarter raises the
+#      far box over outer_right's from the north (the same 1.4x step-quarter
+#      derivation as phases 12-13, mirrored -- from the south the near
+#      quarter is gold-on-gold and carries no count differential), a
+#      fence gate facing south with open=true shows its leaves at the side
+#      posts instead of the closed gate's centre bars (centre-band region
+#      differential from the south), and in_wall=true sinks the gate's top
+#      edge by 3 texels against the closed non-wall control (measured
+#      topmost-gold pixel-row differential at the same verified viewpoint).
+#  15. An explosion break returns the camo beside the frame: a camo'd framed
+#      cube detonated by primed TNT drops the frame and the camo item (parsed
+#      from the ground item entities), an uncamo'd frame drops only the frame,
+#      and the player-break return proven above is unchanged.
+#  16. Save, quit, reopen: the block entity still reads the camo and draws it.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -56,6 +85,17 @@
 # SELFTEST_SHAPE=1 asserts the slab grid's result is framed stairs, so the run must FAIL.
 # SELFTEST_VANISH=1 asserts a chest camo drew no frame texture, so the run must FAIL:
 # the proof the vanish-fallback assertion can fail (the frame is drawn, not invisible).
+# SELFTEST_CONNECTED=1 asserts the north+east fence stayed at the post-only count
+# from the south, so the run must FAIL: the proof the phase-12 bar and corner
+# region assertions can fail.
+# SELFTEST_SHAPE2=1 asserts the inner_left stair's NW quadrant stayed below
+# 1.4x outer_left's NW, so the run must FAIL: the proof the phase-13
+# quadrant assertions can fail.
+# SELFTEST_FENCEGATE=1 asserts the open gate's centre band kept at least
+# 1.4x the closed gate's centre-band gold, so the run must FAIL: the proof
+# the phase-14 gate-open region assertion can fail.
+# SELFTEST_CAMOEXPLOSION=1 asserts the explosion dropped no camo item, so
+# the run must FAIL: the proof the phase-15 explosion-drop assertion can fail.
 #
 # The screenshot check is fail-capable: a block entity renderer that never runs
 # leaves the frame invisible (no brown), and one that draws nothing for a camo
@@ -88,6 +128,21 @@ SELFTEST_RECIPE=${SELFTEST_RECIPE:-0}
 SELFTEST_SHAPE=${SELFTEST_SHAPE:-0}
 # SELFTEST_VANISH=1 asserts a chest camo drew no frame texture, so the run must FAIL.
 SELFTEST_VANISH=${SELFTEST_VANISH:-0}
+# SELFTEST_CONNECTED=1 asserts the connected fence stayed at the post-only count
+# from the south, so the run must FAIL: the proof the connected-bar assertion
+# (and the corner-region one above it) can fail.
+SELFTEST_CONNECTED=${SELFTEST_CONNECTED:-0}
+# SELFTEST_SHAPE2=1 asserts the inner_left NW quadrant stayed under 1.4x
+# outer_left's NW, so the run must FAIL: the proof the phase-13 quadrant
+# assertions can fail.
+SELFTEST_SHAPE2=${SELFTEST_SHAPE2:-0}
+# SELFTEST_FENCEGATE=1 asserts the open gate's centre band stayed at or
+# above 1.4x the closed gate's, so the run must FAIL: the proof the
+# phase-14 gate-open region assertion can fail.
+SELFTEST_FENCEGATE=${SELFTEST_FENCEGATE:-0}
+# SELFTEST_CAMOEXPLOSION=1 asserts the explosion dropped no camo item, so the
+# run must FAIL: the proof the phase-15 explosion-drop assertion can fail.
+SELFTEST_CAMOEXPLOSION=${SELFTEST_CAMOEXPLOSION:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -732,10 +787,700 @@ ctl wait 10 >/dev/null
 ctl close >/dev/null
 ctl wait 5 >/dev/null
 
+echo "== 12. connected fence bars and the corner stair step draw in place =="
+# Pixel count restricted to a box of the frame (fractions of the whole image):
+# file colour x0 y0 x1 y1. The stair-corner proof below is a region count, not
+# a wide-crop total, so this is the counter it uses.
+count_in_box() { # file colour x0 y0 x1 y1
+    python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+import sys
+from PIL import Image
+path, kind = sys.argv[1], sys.argv[2]
+x0, y0, x1, y1 = (float(a) for a in sys.argv[3:7])
+image = Image.open(path).convert("RGB")
+w, h = image.size
+crop = image.crop((int(w * x0), int(h * y0), int(w * x1), int(h * y1)))
+data = crop.tobytes()
+
+def gold(r, g, b):
+    return r > 150 and g > 110 and b < 110 and r - b > 80 and g - b > 50
+
+def cyan(r, g, b):
+    return r < 140 and g > 120 and b > 120 and g >= b - 10 and b - r > 40 and g - r > 40
+
+def brown(r, g, b):
+    return 25 <= r <= 150 and 15 <= g <= 120 and b <= 90 and r >= g >= b and r - b >= 18
+
+def snow(r, g, b):
+    return b >= r and g >= r + 5 and g > 165 and b > 165
+
+match = {"gold": gold, "cyan": cyan, "brown": brown, "snow": snow}[kind]
+count = 0
+for i in range(0, len(data), 3):
+    if match(data[i], data[i + 1], data[i + 2]):
+        count += 1
+print(count)
+PY
+}
+# Geometry the assertions are derived from (runtime.rs `fence`/`stairs`,
+# texels, 16 to a block): the post is 4x16x4; each connection adds two bars of
+# 2x3x6. Seen square-on from a connected side, the post's face toward the
+# viewer is 4*16 = 64 texels^2 and the two bars toward that viewer add their
+# 6*3 faces, 36 more -- a connected fence should therefore show about 56%
+# more gold from the south (east bars, with the north bars behind the post)
+# and the same again from the east (north bars). The assertions below require
+# only 25% more than the post-only shot from the same viewpoint, under half
+# the frontal-area prediction, so perspective losses cannot pass a draw with
+# the bars missing (which would read 100%).
+# The platform is 98..102; the east viewpoint stands on its edge, and the
+# elevated stair viewpoint stands on a pillar two blocks south of the frame.
+ctl fill 100 199 103 100 202 103 stone >/dev/null
+ctl wait 10 >/dev/null
+fence_shot() { # label state -- sets FENCE_SOUTH / FENCE_EAST gold counts
+    local label=$1 state=$2
+    echo "  -- fence $label: $state --"
+    # Clearing first matters: setblock to another state of the same block
+    # keeps its block entity (and the camo on it), so the `none` readout
+    # below would read the previous shot's camo instead of a fresh frame.
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $state" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label fence has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label fence did not store the camo"
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local south=$SCRATCH/conn-fence-$label-south.png
+    shot "$south"
+    FENCE_SOUTH=$(count_colour "$south" "${PRESENT}wide")
+    echo "  $label fence from the south: $FENCE_SOUTH ${PRESENT}wide pixels in $(basename "$south")"
+    ctl tp 102 "$PY" 100 >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local east=$SCRATCH/conn-fence-$label-east.png
+    shot "$east"
+    FENCE_EAST=$(count_colour "$east" "${PRESENT}wide")
+    echo "  $label fence from the east: $FENCE_EAST ${PRESENT}wide pixels in $(basename "$east")"
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 10 >/dev/null
+    aim
+    dropped=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r '.drops["framedblocks:framed_fence"] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $label fence dropped no framed_fence"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $label fence dropped no $CAMO"
+}
+fence_shot post "framedblocks:framed_fence"
+POST_SOUTH=$FENCE_SOUTH
+POST_EAST=$FENCE_EAST
+fence_shot connected "framedblocks:framed_fence[north=true,east=true,south=false,west=false]"
+echo "  connected vs post-only, south: $FENCE_SOUTH vs $POST_SOUTH; east: $FENCE_EAST vs $POST_EAST (frontal-area prediction +56%, required +25%)"
+[ "$POST_SOUTH" -ge 300 ] || fail "the post-only fence drew almost no gold from the south ($POST_SOUTH)"
+[ "$POST_EAST" -ge 300 ] || fail "the post-only fence drew almost no gold from the east ($POST_EAST)"
+[ $((FENCE_SOUTH * 100)) -ge $((POST_SOUTH * 125)) ] || \
+    fail "the north+east fence did not beat the post from the south (connected $FENCE_SOUTH, post $POST_SOUTH; the east bars' frontal share predicts about +56%)"
+[ $((FENCE_EAST * 100)) -ge $((POST_EAST * 125)) ] || \
+    fail "the north+east fence did not beat the post from the east (connected $FENCE_EAST, post $POST_EAST; the north bars' frontal share predicts about +56%)"
+# Stair corners from an elevated viewpoint south of the frame, looking north
+# and down: screen right is east, and the aim centres the block on the
+# crosshair, so the block's own centre is the image centre. In the kept
+# elevated shots the block (hand and hotbar set aside) spans x 0.44-0.56,
+# y 0.41-0.65 of the frame; the quadrant boxes below are that span split at
+# the crosshair (0.50, 0.50). The north-east corner step (`outer_left`
+# facing east: runtime boxes [8,8,0]-[16,16,8], the upper layer's east-north
+# quarter) puts its top face in the NE quadrant, while the SE quadrant
+# carries the base slab's front face in every shape -- so NE alone cannot
+# beat SE within one shot. The proof is the cross-shape differential from
+# the same viewpoint: only the corner step moves between the shots, so
+# outer_left must beat outer_right in NE (its step's top face is there and
+# outer_right's is not), with the straight stair (step over the whole east
+# half) at or above outer_left in NE.
+stair_regions() { # label file -- sets STAIR_NE / STAIR_SE / STAIR_NW / STAIR_SW
+    STAIR_NE=$(count_in_box "$2" "$PRESENT" 0.50 0.42 0.56 0.50)
+    STAIR_SE=$(count_in_box "$2" "$PRESENT" 0.50 0.50 0.56 0.65)
+    STAIR_NW=$(count_in_box "$2" "$PRESENT" 0.44 0.42 0.50 0.50)
+    STAIR_SW=$(count_in_box "$2" "$PRESENT" 0.44 0.50 0.50 0.65)
+    echo "  $1 regions in $(basename "$2"): NE=$STAIR_NE SE=$STAIR_SE NW=$STAIR_NW SW=$STAIR_SW"
+}
+stair_shot() { # label state frame-id
+    local label=$1 state=$2 frame=$3
+    echo "  -- stairs $label: $state --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $state" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label stair has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label stair did not store the camo"
+    ctl tp "$FX" 203 103 >/dev/null
+    # Noon before every measured shot: a long run drifts toward dusk, and the
+    # dimmer gold faces then lose pixels to the colour predicate (the straight
+    # control read NE=2097/SE=1984 at dusk against 2399/4375 at noon).
+    ctl command "time set 6000" >/dev/null
+    ctl wait 20 >/dev/null
+    aim
+    local p=$SCRATCH/conn-stair-$label.png
+    shot "$p"
+    local wide
+    wide=$(count_colour "$p" "${PRESENT}wide")
+    echo "  $label stair wide: $wide ${PRESENT}wide pixels in $(basename "$p")"
+    [ "$wide" -ge 500 ] || fail "the $label stair drew almost no gold ($wide)"
+    stair_regions "$label" "$p"
+    dropped=$(ctl tp "$PX" "$PY" "$PZ" >/dev/null; ctl wait 10 >/dev/null; aim; ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r --arg i "$frame" '.drops[$i] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $label stair dropped no $frame"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $label stair dropped no $CAMO"
+}
+stair_shot outer_left "framedblocks:framed_stairs[facing=east,half=bottom,shape=outer_left]" framedblocks:framed_stairs
+OL_NE=$STAIR_NE; OL_SE=$STAIR_SE
+stair_shot outer_right "framedblocks:framed_stairs[facing=east,half=bottom,shape=outer_right]" framedblocks:framed_stairs
+OR_NE=$STAIR_NE; OR_SE=$STAIR_SE
+stair_shot straight "framedblocks:framed_stairs[facing=east,half=bottom,shape=straight]" framedblocks:framed_stairs
+ST_NE=$STAIR_NE; ST_SE=$STAIR_SE
+echo "  corner derivation: outer_left (NE step) NE=$OL_NE SE=$OL_SE; outer_right (SE step) NE=$OR_NE SE=$OR_SE; straight (both) NE=$ST_NE SE=$ST_SE"
+# Cross-shape differentials (same viewpoint, same base slab; only the corner
+# step moves). The NE quadrant holds the step's top face plus the exposed
+# base top behind the step: outer_left's step quarter fills it, outer_right
+# leaves base top only there, so outer_left must beat outer_right in NE by
+# at least 40% (the one-eighth step over the base's exposed quarter predicts
+# roughly double the top-face area; measured on the kept shots +66% and
+# +206% on a rerun). The SE quadrant (base front face, common to both
+# shots, plus outer_right's step front face) is printed but not asserted
+# between the mirrors: its expected margin is small and the two measured
+# runs read +6% and -10% under aim jitter, so it cannot carry the proof.
+# The straight control -- step over the whole east half -- must at least
+# match outer_left in NE. Its NE top face is the identical east-north quarter
+# at y=16, so the two should read equal; measured across runs they differ by
+# aim/lighting jitter (+6% one run, -13% the next), so the floor is 70% --
+# still more than twice the base-top-only mirror's ~30%.
+[ "$OL_NE" -ge 800 ] || fail "the outer_left east stair drew almost no gold in the NE region ($OL_NE)"
+[ $((OL_NE * 100)) -ge $((OR_NE * 140)) ] || \
+    fail "the outer_left east stair's step did not land in the NE region (OL NE=$OL_NE, OR NE=$OR_NE)"
+[ "$OR_SE" -ge 800 ] || fail "the outer_right east stair drew almost no gold in the SE region ($OR_SE)"
+[ "$OR_NE" -ge 300 ] || fail "the outer_right east stair (mirror) drew almost no gold in the NE region ($OR_NE)"
+[ "$ST_NE" -ge 800 ] || fail "the straight east stair (control) drew almost no gold in the NE region ($ST_NE)"
+[ "$ST_SE" -ge 800 ] || fail "the straight east stair (control) drew almost no gold in the SE region ($ST_SE)"
+[ $((ST_NE * 100)) -ge $((OL_NE * 70)) ] || \
+    fail "the straight east stair (control) fell below outer_left in the NE region (ST NE=$ST_NE, OL NE=$OL_NE)"
+if [ "${SELFTEST_CONNECTED:-0}" = 1 ]; then
+    echo "== SELFTEST_CONNECTED: the connected fence must NOT beat the post (it does) =="
+    [ $((FENCE_SOUTH * 100)) -lt $((POST_SOUTH * 125)) ] || \
+        fail "selftest: the connected fence was asserted to stay at the post-only count from the south"
+fi
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 13. inner-corner and top-half stairs, south/west fence bars draw in place =="
+# Geometry this phase is derived from (`runtime.rs` `stairs`/`fence`, texels,
+# 16 to a block), stated before any assertion:
+# - inner_left facing east, half=bottom: base [0,0,0]-[16,8,16], step east
+#   [8,8,0]-[16,16,16], added corner north-west [0,8,0]-[8,16,8]. outer_left
+#   is base plus north-east [8,8,0]-[16,16,8] only. In the NW quadrant box
+#   (phase 12's boxes, same elevated south viewpoint) outer_left shows the
+#   exposed base top (y=8) alone -- 866 in phase 12 -- while inner_left shows
+#   the NW step's top (y=16) in its place. Phase 12's mirror pair measured a
+#   step quarter over base-top-only at 2252 vs 707 (3.2x); this phase requires
+#   only 1.4x, under half that measured ratio. inner_left's east step is the
+#   whole east half, identical to the straight stair's, so its NE must stay
+#   near the straight control's (>=70%, the phase-12 jitter floor).
+# - straight facing east, half=top: base [0,8,0]-[16,16,16], step east-low
+#   [8,0,0]-[16,8,16], against half=bottom (base [0,0,0]-[16,8,16], step
+#   [8,8,0]-[16,16,16]) re-shot here at the same viewpoint. The east top face
+#   (y=16, east half, full depth) is identical in the two halves, so NE must
+#   stay near the bottom control's (>=70%, the phase-12 jitter floor) -- a
+#   fall toward base-top-only would mean the top slab's east top face was
+#   missing. SE/SW are printed against the bottom control (front-face
+#   placement in the fixed boxes moves with the half, so they carry no
+#   threshold). The west top face moves from the base top (y=8) to the full
+#   top slab (y=16), so NW must rise over the bottom-half NW by the same
+#   1.4x step-quarter derivation.
+# - fence south/west bars: phase 12's derivation (post face 4*16=64, two bars
+#   6*3 each toward a side viewer, +56% frontal, +25% floor). A bar is seen
+#   sideways from a perpendicular viewpoint (south bar from the east, west
+#   bar from the south) and asserted there. From the opposite viewpoint
+#   (south bar from the north, west bar from the east) the 2-texel-wide bar
+#   sits centred behind the 4-texel post, so its frontal share is zero;
+#   those counts are printed against same-viewpoint post-only baselines.
+# Ground gold drops from earlier breaks fall inside the wide crop, so item
+# entities are cleared before every measured fence shot.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl wait 10 >/dev/null
+fence13_state() { # label state
+    echo "  -- fence13 $1: $2 --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $2" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $1 fence has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $1 fence did not store the camo"
+}
+# Runs in the main shell and sets F13_N (phase 12's fence_shot pattern): a
+# version captured in $() did not move the player between viewpoints -- the
+# east/north shots came out identical to the south view they started from.
+fence13_view() { # label view -- sets F13_N
+    local label=$1 view=$2 tx ty tz
+    case "$view" in
+        south) tx=$PX; ty=$PY; tz=$PZ ;;
+        east) tx=102; ty=$PY; tz=100 ;;
+        north) tx=100; ty=$PY; tz=98 ;;
+        *) fail "unknown fence13 viewpoint $view" ;;
+    esac
+    # Teleport and aim are verified, not assumed: under campaign load both
+    # intermittently lag (probe runs logged the south position for an east
+    # view, and an east shot whose crosshair never reached the block). Retry
+    # until `state` reports the requested position and the crosshair target,
+    # and fail loudly instead of measuring the wrong view.
+    local attempt pos tgt want_pos want_tgt st
+    want_pos="[$tx,$ty,$tz]"
+    want_tgt="[$FX,$FY,$FZ]"
+    pos=""; tgt=""
+    ctl command "time set 6000" >/dev/null
+    # Position is the gate (a failed teleport silently measures the previous
+    # viewpoint). The crosshair target is logged but not gated: from the
+    # north viewpoint `state` reports target null even with the aim yaw/pitch
+    # on the post (probe: yaw -13.7, pitch 28.0 from (100,201.6,98) passes
+    # through the post), so the screenshot itself is the aim evidence.
+    for attempt in 1 2 3 4 5 6; do
+        # Console teleport for every fence13 view, baselines included: the
+        # direct tp intermittently never lands (probe: east-view attempts
+        # leaving the player at the south viewpoint), and mixing its corner
+        # landing with the console centre landing made post/bar ratios compare
+        # two different distances. One landing for all fence13 shots.
+        ctl command "teleport @s $tx $ty $tz" >/dev/null
+        ctl wait 30 >/dev/null
+        aim
+        ctl wait 10 >/dev/null
+        aim
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        tgt=$(ctl state 2>/dev/null | jq -c 'try (if (.target.pos|type) == "array" then .target.pos elif (.target.pos|type) == "object" then [.target.pos.x, .target.pos.y, .target.pos.z] else [] end | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "$want_pos" ] && break
+    done
+    if [ "$pos" != "$want_pos" ]; then
+        echo "  $label fence viewpoint $view raw state: $(ctl state 2>&1 | jq -c '{player: .player, target: .target}' 2>&1 | head -c 2000)"
+        fail "the $label fence viewpoint $view teleport never verified (pos $pos want $want_pos, target $tgt want $want_tgt)"
+    fi
+    echo "  $label fence viewpoint $view player: $pos target: $tgt"
+    local p=$SCRATCH/shape2-fence-$label-$view.png
+    shot "$p"
+    F13_N=$(count_colour "$p" "${PRESENT}wide")
+    echo "  $label fence from $view: $F13_N ${PRESENT}wide pixels in $(basename "$p")"
+}
+fence13_break() { # label
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 10 >/dev/null
+    aim
+    dropped=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r '.drops["framedblocks:framed_fence"] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $1 fence dropped no framed_fence"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $1 fence dropped no $CAMO"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+}
+fence13_state post "framedblocks:framed_fence"
+fence13_view post north; POST_NORTH=$F13_N
+fence13_view post east; POST_EAST13=$F13_N
+fence13_view post south; POST_SOUTH13=$F13_N
+fence13_break post
+echo "  post-only baselines (phase 13): south=$POST_SOUTH13 east=$POST_EAST13 north=$POST_NORTH (phase 12 south=$POST_SOUTH east=$POST_EAST)"
+[ "$POST_NORTH" -ge 300 ] || fail "the post-only fence drew almost no gold from the north ($POST_NORTH)"
+[ "$POST_EAST13" -ge 300 ] || fail "the post-only fence drew almost no gold from the east ($POST_EAST13)"
+[ "$POST_SOUTH13" -ge 300 ] || fail "the post-only fence drew almost no gold from the south ($POST_SOUTH13)"
+fence13_state southbar "framedblocks:framed_fence[north=false,east=false,south=true,west=false]"
+fence13_view southbar north; S2_SOUTH_NORTH=$F13_N
+fence13_view southbar east; S2_SOUTH_EAST=$F13_N
+fence13_break southbar
+echo "  south bar: from-east (perpendicular) $S2_SOUTH_EAST vs post-east $POST_EAST13, required +25%; from-north (opposite) $S2_SOUTH_NORTH vs post-north $POST_NORTH, printed"
+[ $((S2_SOUTH_EAST * 100)) -ge $((POST_EAST13 * 125)) ] || \
+    fail "the south fence bar did not beat the post from the east (south-bar $S2_SOUTH_EAST, post $POST_EAST13; the bar's side faces predict about +56%)"
+fence13_state westbar "framedblocks:framed_fence[north=false,east=false,south=false,west=true]"
+fence13_view westbar east; S2_WEST_EAST=$F13_N
+fence13_view westbar south; S2_WEST_SOUTH=$F13_N
+fence13_break westbar
+echo "  west bar: from-south (perpendicular) $S2_WEST_SOUTH vs post-south $POST_SOUTH13, required +25%; from-east (opposite) $S2_WEST_EAST vs post-east $POST_EAST13, printed"
+[ $((S2_WEST_SOUTH * 100)) -ge $((POST_SOUTH13 * 125)) ] || \
+    fail "the west fence bar did not beat the post from the south (west-bar $S2_WEST_SOUTH, post $POST_SOUTH13; the bar's side faces predict about +56%)"
+stair_shot shape2_outer_left "framedblocks:framed_stairs[facing=east,half=bottom,shape=outer_left]" framedblocks:framed_stairs
+OL2_NE=$STAIR_NE; OL2_SE=$STAIR_SE; OL2_NW=$STAIR_NW; OL2_SW=$STAIR_SW
+stair_shot shape2_inner_left "framedblocks:framed_stairs[facing=east,half=bottom,shape=inner_left]" framedblocks:framed_stairs
+IL_NE=$STAIR_NE; IL_SE=$STAIR_SE; IL_NW=$STAIR_NW; IL_SW=$STAIR_SW
+stair_shot shape2_straight_bottom "framedblocks:framed_stairs[facing=east,half=bottom,shape=straight]" framedblocks:framed_stairs
+BOT_NE=$STAIR_NE; BOT_SE=$STAIR_SE; BOT_NW=$STAIR_NW; BOT_SW=$STAIR_SW
+stair_shot shape2_straight_top "framedblocks:framed_stairs[facing=east,half=top,shape=straight]" framedblocks:framed_stairs
+TOP_NE=$STAIR_NE; TOP_SE=$STAIR_SE; TOP_NW=$STAIR_NW; TOP_SW=$STAIR_SW
+echo "  shape2 stair derivation: inner_left (NW added) NW=$IL_NW vs outer_left NW=$OL2_NW (required 1.4x); inner NE=$IL_NE vs straight-bottom NE=$BOT_NE (required 70%)"
+echo "  shape2 top-half vs bottom-half straight (same viewpoint): NE top=$TOP_NE bottom=$BOT_NE; SE top=$TOP_SE bottom=$BOT_SE; NW top=$TOP_NW bottom=$BOT_NW (required 1.4x); SW top=$TOP_SW bottom=$BOT_SW (printed)"
+[ "$OL2_NW" -ge 300 ] || fail "the outer_left control drew almost no gold in the NW region ($OL2_NW)"
+[ "$IL_NW" -ge 800 ] || fail "the inner_left east stair drew almost no gold in the NW region ($IL_NW)"
+[ $((IL_NW * 100)) -ge $((OL2_NW * 140)) ] || \
+    fail "the inner_left east stair's NW quarter did not raise the NW region over outer_left (IL NW=$IL_NW, OL NW=$OL2_NW; the step quarter over base top predicts roughly double or more, phase 12 measured 3.2x on the mirror)"
+[ $((IL_NE * 100)) -ge $((BOT_NE * 70)) ] || \
+    fail "the inner_left east stair's east step fell well below the straight control in NE (IL NE=$IL_NE, straight NE=$BOT_NE)"
+if [ "${SELFTEST_SHAPE2:-0}" = 1 ]; then
+    echo "== SELFTEST_SHAPE2: the inner_left NW must NOT beat 1.4x outer_left (it does) =="
+    [ $((IL_NW * 100)) -lt $((OL2_NW * 140)) ] || \
+        fail "selftest: the inner_left NW quadrant was asserted to stay below 1.4x outer_left NW"
+fi
+[ "$TOP_NW" -ge 800 ] || fail "the top-half straight east stair drew almost no gold in the NW region ($TOP_NW)"
+[ $((TOP_NW * 100)) -ge $((BOT_NW * 140)) ] || \
+    fail "the top-half straight east stair's full top slab did not raise the NW region over the bottom-half straight (TOP NW=$TOP_NW, BOT NW=$BOT_NW; the west top face moves from y=8 to y=16)"
+[ "$TOP_NE" -ge 800 ] || fail "the top-half straight east stair drew almost no gold in the NE region ($TOP_NE)"
+[ $((TOP_NE * 100)) -ge $((BOT_NE * 70)) ] || \
+    fail "the top-half straight east stair's NE fell well below the bottom-half control (TOP NE=$TOP_NE, BOT NE=$BOT_NE; the east top face at y=16 is identical in both halves, so NE parity -- not a fall to base-top-only -- is the geometry-derived expectation)"
+[ "$TOP_SE" -ge 800 ] || fail "the top-half straight east stair drew almost no gold in the SE region ($TOP_SE)"
+[ "$BOT_NW" -ge 300 ] || fail "the bottom-half straight control drew almost no gold in the NW region ($BOT_NW)"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 14. inner_right SW quarter and the fence gate open/in-wall states draw in place =="
+# Geometry this phase is derived from (`runtime.rs` `stairs`/`gate`, texels,
+# 16 to a block), stated before any assertion:
+# - inner_right facing east, half=bottom: base [0,0,0]-[16,8,16] + east step
+#   [8,8,0]-[16,16,16] + added south-west quarter [0,8,8]-[8,16,16].
+#   outer_right is base + south-east quarter [8,8,8]-[16,16,16] only, so in
+#   the west half the only difference is that SW quarter. From the elevated
+#   SOUTH viewpoint that quarter is the near one: raising it moves gold
+#   rather than adding it -- its new front face (z=16, y8-16 over the base
+#   front y0-8 west half) takes the screen place of the exposed base-top
+#   strip (y=8) it covers, gold on gold. Measured on the first phase-14 run:
+#   south SW 4691 vs 4641 (+1%) and SW-top sub-box 2903 vs 2783 (+4%) -- no
+#   1.4x count differential exists in the south SW boxes, and none can: the
+#   brief's parenthetical ("raises SW over outer_right's SW by the same 1.4x")
+#   is corrected here by the geometry and the measurement (recorded in
+#   notes.md). The same quarter from the NORTH is the far quarter, exactly
+#   phase 13's NW situation mirrored: its top face (y=16) fills the far box
+#   (image NE box from the north: far = south, screen right = west, so the
+#   SW quarter's top lands at x0.50-0.56, y0.42-0.50) where outer_right
+#   shows exposed base top alone -- the step-quarter-over-base-top derivation
+#   phase 13 measured at 2100 vs 467 (4.5x). The asserted SW differential is
+#   therefore that far-box count from the north, floored at the same 1.4x.
+#   From the south, inner_right's east step (the whole east half, straight's
+#   identical surface) must still raise NE over outer_right's base-top-only
+#   NE by the same floor; the south SW counts are printed for the record.
+# - gate facing south, closed: posts [0,5,7]-[2,16,9] and [14,5,7]-[16,16,9]
+#   plus centre bars [2,6,7]-[14,9,9], [2,12,7]-[14,15,9] and the middle
+#   [6,9,7]-[10,12,9]. open=true folds those bars away: each side gains leaf
+#   bars extending south ([0,6,9]-[2,9,13] and [0,12,9]-[2,15,13], mirrored at
+#   x14-16) and an end plank ([0,6,13]-[2,15,15], mirrored). From the south
+#   the centre band (x texels ~6-10, the middle bar's span) therefore holds
+#   the closed bars' front faces but is empty when open, while the side
+#   bands keep the posts (now fronted by the leaf end planks). Asserted as a
+#   centre-band differential at the same aim: closed centre >= 1.4x open
+#   centre, open side bands at least half the closed ones.
+# - in_wall=true drops every gate box by 3 texels (posts y5-16 -> y2-13), so
+#   at the same verified south viewpoint the topmost gold row of the gate
+#   sits lower by 3/16 of the block's screen height. Asserted as a measured
+#   pixel-row differential: the in-wall top row must sit at least 12 px
+#   below the closed control's (the aim jitter between identical shots is a
+#   few px; the phase-12/13 kept shots' gold tops coincide to the row).
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl wait 10 >/dev/null
+stair_shot shape3_outer_right "framedblocks:framed_stairs[facing=east,half=bottom,shape=outer_right]" framedblocks:framed_stairs
+OR3_NE=$STAIR_NE; OR3_SE=$STAIR_SE; OR3_NW=$STAIR_NW; OR3_SW=$STAIR_SW
+OR3_SWTOP=$(count_in_box "$SCRATCH/conn-stair-shape3_outer_right.png" "$PRESENT" 0.44 0.47 0.50 0.57)
+stair_shot shape3_inner_right "framedblocks:framed_stairs[facing=east,half=bottom,shape=inner_right]" framedblocks:framed_stairs
+IR3_NE=$STAIR_NE; IR3_SE=$STAIR_SE; IR3_NW=$STAIR_NW; IR3_SW=$STAIR_SW
+IR3_SWTOP=$(count_in_box "$SCRATCH/conn-stair-shape3_inner_right.png" "$PRESENT" 0.44 0.47 0.50 0.57)
+echo "  shape3 stair derivation (south): inner_right NE=$IR3_NE vs outer_right NE=$OR3_NE (required 1.4x, east step); SW inner=$IR3_SW outer=$OR3_SW and SW-top inner=$IR3_SWTOP outer=$OR3_SWTOP (near quarter is gold-on-gold from the south -- printed, not asserted; the SW quarter's differential is measured from the north below)"
+echo "  SW-top gold (south, printed): $IR3_SWTOP in conn-stair-shape3_inner_right.png, $OR3_SWTOP in conn-stair-shape3_outer_right.png"
+[ "$OR3_SWTOP" -ge 300 ] || fail "the outer_right control drew almost no gold in the SW-top region ($OR3_SWTOP)"
+[ "$IR3_SWTOP" -ge 800 ] || fail "the inner_right east stair drew almost no gold in the SW-top region ($IR3_SWTOP)"
+[ $((IR3_NE * 100)) -ge $((OR3_NE * 140)) ] || \
+    fail "the inner_right east stair's full east step did not raise NE over outer_right from the south (IR NE=$IR3_NE, OR NE=$OR3_NE)"
+# The SW quarter from the north (the far quarter there): same elevated
+# viewpoint mirrored -- pillar two blocks north of the frame, looking south
+# and down, so the added SW quarter [0,8,8]-[8,16,16] is far-west and its
+# top face lands in the image's NE box (x0.50-0.56, y0.42-0.50), where
+# outer_right shows exposed base top alone (phase 13's NW derivation,
+# 2100 vs 467 there). Ground items are cleared before the shot: a drop
+# south of the block would otherwise sit in the far box.
+ctl fill 100 199 97 100 202 97 stone >/dev/null
+ctl wait 10 >/dev/null
+aim_north() { # explicit look from the north pillar, yaw/pitch verified
+    # `look-at block` does not land from the north pillar (measured: the leg
+    # died under set -e on the direct-tp version, and with the aim masked it
+    # shot the sky, wide=6 -- a yaw-180 boundary harness defect, not a shape
+    # defect). The centre landing puts the eye at (100.5, 204.62, 97.5), the
+    # block centre at (100.5, 200.5, 100.5): yaw 0 faces south (+Z, the pin's
+    # convention), pitch atan(4.12/3) = 54 deg down. Gated on `state`'s
+    # reported yaw/pitch: its crosshair `target` is null from these
+    # viewpoints even when aimed correctly (phase 13's fence13 note), so the
+    # target cannot be the gate -- the screenshot's gold count is.
+    local attempt rot yaw pitch ok=0
+    for attempt in 1 2 3; do
+        ctl look 0 54 >/dev/null || fail "the north look failed"
+        ctl wait 10 >/dev/null
+        rot=$(ctl state 2>/dev/null | jq -c '[.player.yaw // .yaw // 999, .player.pitch // .pitch // 999]' 2>/dev/null || echo '[999,999]')
+        yaw=$(echo "$rot" | jq -r '.[0]'); pitch=$(echo "$rot" | jq -r '.[1]')
+        echo "  north aim attempt $attempt: yaw=$yaw pitch=$pitch"
+        if python3 -c "import sys; y=float(sys.argv[1]); sys.exit(0 if (abs(y)<=3 or abs(y-360)<=3 or abs(y+360)<=3) else 1)" "$yaw" 2>/dev/null && python3 -c "import sys; sys.exit(0 if 48 <= float(sys.argv[1]) <= 60 else 1)" "$pitch" 2>/dev/null; then
+            ok=1; break
+        fi
+    done
+    [ "$ok" = 1 ] || fail "the north aim never reported yaw~0 pitch~54 (last yaw=$yaw pitch=$pitch)"
+}
+stair_shot_north() { # label state frame-id
+    local label=$1 state=$2 frame=$3
+    echo "  -- stairs-north $label: $state --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $state" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label stair has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label stair did not store the camo"
+    # Console teleport with a verified landing (the fence13 pattern): the
+    # direct tp to the north pillar silently failed on the first north run
+    # (the leg died under set -e before any screenshot, no FAIL line), so
+    # position is gated on `state` and every step fails loudly by name.
+    local attempt pos want_pos="[$FX,203,97]"
+    pos=""
+    ctl command "time set 6000" >/dev/null || fail "the $label stair north shot: time set failed"
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s $FX 203 97" >/dev/null || fail "the $label stair north shot: console teleport failed"
+        ctl wait 30 >/dev/null
+        aim_north || fail "the $label stair north shot: aim failed"
+        ctl wait 10 >/dev/null
+        aim_north || fail "the $label stair north shot: second aim failed"
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "$want_pos" ] && break
+    done
+    [ "$pos" = "$want_pos" ] || fail "the $label stair north teleport never verified (pos $pos want $want_pos)"
+    echo "  $label stair north player: $pos"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    aim_north || fail "the $label stair north shot: aim after item clear failed"
+    local p=$SCRATCH/conn-stair-$label.png
+    shot "$p" || fail "the $label stair north screenshot failed"
+    local wide
+    wide=$(count_colour "$p" "${PRESENT}wide")
+    echo "  $label stair (north) wide: $wide ${PRESENT}wide pixels in $(basename "$p")"
+    [ "$wide" -ge 500 ] || fail "the $label stair drew almost no gold from the north ($wide)"
+    stair_regions "$label" "$p"
+    dropped=$(ctl tp "$PX" "$PY" "$PZ" >/dev/null; ctl wait 10 >/dev/null; aim; ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r --arg i "$frame" '.drops[$i] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $label stair dropped no $frame"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $label stair dropped no $CAMO"
+}
+stair_shot_north shape3n_outer_right "framedblocks:framed_stairs[facing=east,half=bottom,shape=outer_right]" framedblocks:framed_stairs
+ORN_NE=$STAIR_NE; ORN_SE=$STAIR_SE; ORN_NW=$STAIR_NW; ORN_SW=$STAIR_SW
+stair_shot_north shape3n_inner_right "framedblocks:framed_stairs[facing=east,half=bottom,shape=inner_right]" framedblocks:framed_stairs
+IRN_NE=$STAIR_NE; IRN_SE=$STAIR_SE; IRN_NW=$STAIR_NW; IRN_SW=$STAIR_SW
+echo "  shape3 stair derivation (north, SW quarter is the far-west quarter): inner_right far-box NE=$IRN_NE vs outer_right far-box NE=$ORN_NE (required 1.4x); full regions inner NE=$IRN_NE SE=$IRN_SE NW=$IRN_NW SW=$IRN_SW, outer NE=$ORN_NE SE=$ORN_SE NW=$ORN_NW SW=$ORN_SW"
+[ "$ORN_NE" -ge 300 ] || fail "the outer_right control drew almost no gold in the far box from the north ($ORN_NE)"
+[ "$IRN_NE" -ge 800 ] || fail "the inner_right east stair drew almost no gold in the far box from the north ($IRN_NE)"
+[ $((IRN_NE * 100)) -ge $((ORN_NE * 140)) ] || \
+    fail "the inner_right east stair's SW quarter did not raise the far box over outer_right from the north (IR far NE=$IRN_NE, OR far NE=$ORN_NE; the added quarter's top face over exposed base top is phase 13's NW derivation mirrored, 2100 vs 467 measured there, floored at 1.4x)"
+# The gate shots: south viewpoint only, the phase-13 fence13 pattern (console
+# centre landing, verified block_pos, double aim, noon), because one landing
+# must serve closed, open and in-wall alike for the region differentials.
+gold_top_row() { # file colour -- topmost matching row (px) in the centre band
+    python3 - "$1" "$2" <<'PY'
+import sys
+from PIL import Image
+path, kind = sys.argv[1], sys.argv[2]
+image = Image.open(path).convert("RGB")
+w, h = image.size
+
+def gold(r, g, b):
+    return r > 150 and g > 110 and b < 110 and r - b > 80 and g - b > 50
+
+def cyan(r, g, b):
+    return r < 140 and g > 120 and b > 120 and g >= b - 10 and b - r > 40 and g - r > 40
+
+match = {"gold": gold, "cyan": cyan}[kind]
+x0, x1 = int(w * 0.40), int(w * 0.60)
+top = -1
+for y in range(int(h * 0.08), int(h * 0.75)):
+    for x in range(x0, x1):
+        if match(*image.getpixel((x, y))):
+            top = y
+            break
+    if top >= 0:
+        break
+print(top)
+PY
+}
+gate14_state() { # label state
+    echo "  -- gate14 $1: $2 --"
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ $2" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $1 gate has no block entity"
+    ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+    ctl wait 10 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $1 gate did not store the camo"
+}
+gate14_view() { # label -- sets GATE_WIDE GATE_CENTRE GATE_SIDE GATE_TOP
+    local label=$1 attempt pos want_pos
+    want_pos="[$PX,$PY,$PZ]"
+    pos=""
+    ctl command "time set 6000" >/dev/null
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s $PX $PY $PZ" >/dev/null
+        ctl wait 30 >/dev/null
+        aim
+        ctl wait 10 >/dev/null
+        aim
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "$want_pos" ] && break
+    done
+    if [ "$pos" != "$want_pos" ]; then
+        echo "  $label gate viewpoint south raw state: $(ctl state 2>&1 | jq -c '{player: .player, target: .target}' 2>&1 | head -c 2000)"
+        fail "the $label gate viewpoint teleport never verified (pos $pos want $want_pos)"
+    fi
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    echo "  $label gate viewpoint south player: $pos"
+    local p=$SCRATCH/shape3-gate-$label-south.png
+    shot "$p"
+    GATE_WIDE=$(count_colour "$p" "${PRESENT}wide")
+    GATE_CENTRE=$(count_in_box "$p" "$PRESENT" 0.47 0.35 0.53 0.65)
+    local side_l side_r
+    side_l=$(count_in_box "$p" "$PRESENT" 0.40 0.35 0.45 0.65)
+    side_r=$(count_in_box "$p" "$PRESENT" 0.55 0.35 0.60 0.65)
+    GATE_SIDE=$((side_l + side_r))
+    GATE_TOP=$(gold_top_row "$p" "$PRESENT")
+    echo "  $label gate from the south: wide=$GATE_WIDE centre=$GATE_CENTRE side=$GATE_SIDE (L=$side_l R=$side_r) top_row=$GATE_TOP in $(basename "$p")"
+}
+gate14_break() { # label
+    ctl tp "$PX" "$PY" "$PZ" >/dev/null
+    ctl wait 10 >/dev/null
+    aim
+    dropped=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+    echo "  break: $dropped"
+    fd=$(echo "$dropped" | jq -r '.drops["framedblocks:framed_fence_gate"] // 0')
+    cd_=$(echo "$dropped" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+    [ "$fd" -ge 1 ] || fail "breaking the camo'd $1 gate dropped no framed_fence_gate"
+    [ "$cd_" -ge 1 ] || fail "breaking the camo'd $1 gate dropped no $CAMO"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+}
+gate14_state closed "framedblocks:framed_fence_gate[facing=south,open=false,in_wall=false]"
+gate14_view closed; GC_CENTRE=$GATE_CENTRE; GC_SIDE=$GATE_SIDE; GC_TOP=$GATE_TOP; GC_WIDE=$GATE_WIDE
+gate14_break closed
+gate14_state open "framedblocks:framed_fence_gate[facing=south,open=true,in_wall=false]"
+gate14_view open; GO_CENTRE=$GATE_CENTRE; GO_SIDE=$GATE_SIDE; GO_TOP=$GATE_TOP; GO_WIDE=$GATE_WIDE
+gate14_break open
+gate14_state wall "framedblocks:framed_fence_gate[facing=south,open=false,in_wall=true]"
+gate14_view wall; GW_CENTRE=$GATE_CENTRE; GW_SIDE=$GATE_SIDE; GW_TOP=$GATE_TOP; GW_WIDE=$GATE_WIDE
+gate14_break wall
+echo "  gate derivation: closed centre=$GC_CENTRE side=$GC_SIDE top=$GC_TOP; open centre=$GO_CENTRE side=$GO_SIDE top=$GO_TOP; in-wall centre=$GW_CENTRE side=$GW_SIDE top=$GW_TOP (required: closed centre >= 1.4x open centre, open side >= 50% closed side, in-wall top at least 12px below closed top)"
+[ "$GC_CENTRE" -ge 500 ] || fail "the closed gate drew almost no gold in the centre band ($GC_CENTRE)"
+[ "$GC_TOP" -ge 0 ] || fail "the closed gate drew no detectable gold in the centre band (top_row=$GC_TOP)"
+[ $((GC_CENTRE * 100)) -ge $((GO_CENTRE * 140)) ] || \
+    fail "the closed gate's centre bars did not beat the open gate's centre band (closed $GC_CENTRE, open $GO_CENTRE; open=true folds the bars to the side posts, leaving the centre empty)"
+[ $((GO_SIDE * 100)) -ge $((GC_SIDE * 50)) ] || \
+    fail "the open gate lost its side posts (open side $GO_SIDE vs closed side $GC_SIDE; the leaves front the posts, so the side bands must stay populated)"
+if [ "${SELFTEST_FENCEGATE:-0}" = 1 ]; then
+    echo "== SELFTEST_FENCEGATE: the open gate's centre band must NOT stay at or above 1.4x closed (it does not) =="
+    [ $((GO_CENTRE * 100)) -ge $((GC_CENTRE * 140)) ] || \
+        fail "selftest: the open gate's centre band was asserted to stay at or above 1.4x the closed gate's"
+fi
+[ "$GW_TOP" -gt "$GC_TOP" ] || fail "the in-wall gate's top edge did not sit below the closed control's (wall top=$GW_TOP, closed top=$GC_TOP)"
+[ $((GW_TOP - GC_TOP)) -ge 12 ] || \
+    fail "the in-wall gate did not sink by 3 texels against the closed control (wall top=$GW_TOP, closed top=$GC_TOP, differential $((GW_TOP - GC_TOP))px, required at least 12px; 3 texels at this viewpoint is several dozen px)"
+[ "$GW_WIDE" -ge 500 ] || fail "the in-wall gate drew almost no gold wide ($GW_WIDE)"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 15. an explosion break returns the camo beside the frame =="
+# Upstream appends the camo as a loot dynamic drop whenever the frame's block
+# entity is in the loot context (`IFramedBlock.getCamoDrops` ->
+# `FramedBlockEntity.addAdditionalDrops`), so a blast that rolls the frame's
+# loot returns it exactly like a player's break; this port pre-captures it in
+# `explosion_detonate`, while the block entity still exists, and the same
+# loot roll hands it back. Collection method: the ground item entities at the
+# blast site, parsed from `ctl entities` (.item.item / .item.count) before
+# anything is picked up, from a TNT block beside the frame primed by a
+# redstone signal (a summoned primed_tnt is refused at this pin: there is no
+# such entity type; flint and steel would need a free hotbar slot, which
+# phase 15 cannot promise) with the player teleported clear while it burns.
+# The pad under the frame is bedrock for these legs so the blast cannot take
+# the floor from under the drops (which would rain them
+# onto the terrain far below); the stone platform is restored afterwards.
+# The player-break return is the unchanged path proven in phases 4-14 of this
+# same run.
+ground_count() { # item
+    { ctl entities 16 minecraft:item 2>/dev/null | jq -r --arg i "$1" '[.entities[] | select(.kind == "item") | select(.item.item == $i) | .item.count] | add // 0'; } || echo 0
+}
+explosion_leg() { # label camoed
+    local label=$1 camoed=$2 ground_frame ground_camo
+    echo "  -- explosion $label (camoed=$camoed) --"
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+    ctl command "fill 97 199 97 103 199 103 bedrock" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ air" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+    ctl wait 20 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= none" "the $label explosion frame has no block entity"
+    if [ "$camoed" = 1 ]; then
+        ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+        ctl wait 10 >/dev/null
+        expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label explosion frame did not store the camo"
+    fi
+    # Prime the TNT with a redstone signal: a redstone block placed beside
+    # it primes it at this pin, with no held item involved. The player is
+    # teleported clear (creative, well south of the blast) before the signal
+    # block is placed, so no fall or blast can reach them.
+    ctl command "setblock 100 200 101 minecraft:tnt" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "gamemode creative @s" >/dev/null
+    ctl command "teleport @s 100 205 118" >/dev/null
+    echo "  redstone signal: $(ctl command "setblock 100 200 102 minecraft:redstone_block")"
+    ctl wait 20 >/dev/null
+    [ "$(ctl block 100 200 101 | jq -r .block)" = "minecraft:air" ] || \
+        fail "the redstone signal did not prime the TNT beside the $label frame"
+    ctl wait 160 >/dev/null
+    expect_camo "$FX" "$FY" "$FZ" "= no block entity" "the $label frame survived the explosion"
+    # Read the drops from the ground before picking anything up: a vantage
+    # inside the entities radius but outside pickup range.
+    ctl command "teleport @s 100 200 108" >/dev/null
+    ctl wait 10 >/dev/null
+    echo "  ground items near the blast: $(ctl entities 16 minecraft:item 2>/dev/null | jq -c '[.entities[] | select(.kind == "item") | {item: .item.item, count: .item.count, pos: .pos}]')"
+    ground_frame=$(ground_count framedblocks:framed_cube)
+    ground_camo=$(ground_count "$CAMO")
+    echo "  explosion drops on the ground: framedblocks:framed_cube $ground_frame, $CAMO $ground_camo"
+    [ "$ground_frame" -eq 1 ] || fail "the $label explosion dropped $ground_frame framed_cube on the ground, expected 1"
+    if [ "$camoed" = 1 ]; then
+        [ "$ground_camo" -eq 1 ] || fail "the $label explosion dropped $ground_camo $CAMO on the ground, expected 1 (the camo was lost)"
+        if [ "$SELFTEST_CAMOEXPLOSION" = 1 ]; then
+            echo "== SELFTEST_CAMOEXPLOSION: the explosion must drop no $CAMO (it does) =="
+            [ "$ground_camo" -eq 0 ] || fail "selftest: the explosion was asserted to lose the $CAMO"
+        fi
+    else
+        [ "$ground_camo" -eq 0 ] || fail "the uncamo'd $label explosion dropped $ground_camo $CAMO on the ground, expected 0"
+    fi
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 10 >/dev/null
+}
+explosion_leg camoed 1
+explosion_leg uncamoed 0
+ctl command "fill 98 199 98 102 199 102 stone" >/dev/null
+ctl command "teleport @s $PX $PY $PZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl command "gamemode survival @s" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 12. the camo survives save and reopen =="
+    echo "== 16. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     apply_camo "$CAMO"
@@ -768,8 +1513,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, and the four new recipes crafted with their ingredients consumed"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame)"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), and the camo survived save/reopen"
 fi
 echo "EXIT:0"

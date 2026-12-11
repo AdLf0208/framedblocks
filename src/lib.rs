@@ -19,9 +19,9 @@ use std::sync::Mutex;
 use mod_api::{
     self, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart, BlockEntitySubmitEvent,
     BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites, BlockState, ClientHost, Command,
-    CommandArgument, CommandArgumentValue, Compound, CubeFace, Direction, Flow, Hand, Hooks,
-    Identifier, InteractionResult, ItemPart, ItemStack, LevelRef, LevelSide, LivingRef,
-    LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
+    CommandArgument, CommandArgumentValue, Compound, CubeFace, Direction, ExplosionDetonateEvent,
+    Flow, Hand, Hooks, Identifier, InteractionResult, ItemPart, ItemStack, LevelRef, LevelSide,
+    LivingRef, LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
     RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
     ServerTickEvent, ServerTickPhase, Tag, Text, UseItemOnEvent,
 };
@@ -31,8 +31,8 @@ pub mod runtime;
 
 use camo_state::CamoState;
 use runtime::{
-    CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_CUBE, FRAMED_HAMMER, FRAMES,
-    Held, Render, frame_boxes, is_frame_block,
+    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_CUBE,
+    FRAMED_HAMMER, FRAMES, Held, Render, frame_boxes, is_frame_block,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -107,7 +107,30 @@ impl Hooks for Mod {
         Flow::Cancel
     }
 
-    /// The camo item a player's break of the frame gives back, beside the frame's own loot.
+    /// An explosion is about to break its blocks: remember each camo'd frame's camo item
+    /// while its block entity still exists, so this blast's loot roll returns it beside
+    /// the frame — upstream's loot dynamic drop (`IFramedBlock.getCamoDrops`), which
+    /// fires for a blast's loot roll exactly as for a player's. A frame another listener
+    /// spares keeps its camo: no loot rolls for it, and the stash is forgotten at the
+    /// tick's end like a creative break's.
+    fn explosion_detonate(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut ExplosionDetonateEvent<'_>,
+    ) {
+        let Some(level) = host.level(event.dimension) else {
+            return;
+        };
+        for pos in event.blocks.clone() {
+            if let Some(stack) = explosion_camo_stack(&*host, level, pos) {
+                stash_broken(pos, stack);
+            }
+        }
+    }
+
+    /// The camo item a break of the frame gives back, beside the frame's own loot: the
+    /// stash a player break (`on_destroyed_by_player`) or an explosion
+    /// (`explosion_detonate`) left for this position.
     fn loot_drops(&self, host: &mut dyn ServerHost, event: &mut LootDropsEvent<'_>) {
         let Some((pos, state)) = event.context.block else {
             return;
@@ -192,7 +215,7 @@ impl BlockPart for Frame {
         let (camo, camo_item) = read_camo(&data);
         // The camo block itself is only kept for the readout; the item is what drops.
         let _ = camo;
-        let item = runtime::camo_drop(camo_item.as_deref())?;
+        let item = runtime::break_camo_drop(BreakSource::Player, camo_item.as_deref())?;
         let key = host.item_key(&Identifier::parse(item).ok()?)?;
         stash_broken(event.pos, ItemStack::of(key));
         // The break itself is unchanged.
@@ -668,9 +691,31 @@ fn draw_camo_cut(
     drawn
 }
 
-/// The frames a player broke this tick, by position, with the camo item the loot roll gives
-/// back. The block entity is gone by the time `loot_drops` runs, so the item is resolved while
-/// the block entity is still readable.
+/// The camo item stack a frame at `pos` returns on an explosion break, resolved while its
+/// block entity still exists (`explosion_detonate` runs before any block is hit). `None`
+/// for a position that is not one of this port's frames, and for an uncamo'd frame.
+fn explosion_camo_stack(
+    host: &dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+) -> Option<ItemStack> {
+    let entity = host.block_entity(level, pos)?;
+    let ours = entity
+        .kind(host)
+        .is_some_and(|kind| kind.id(host) == FRAMED_CUBE);
+    if !ours {
+        return None;
+    }
+    let data = entity.data(host)?;
+    let (_, camo_item) = read_camo(&data);
+    let item = runtime::break_camo_drop(BreakSource::Explosion, camo_item.as_deref())?;
+    let key = host.item_key(&Identifier::parse(item).ok()?)?;
+    Some(ItemStack::of(key))
+}
+
+/// The frames broken this tick — by a player or by a blast — by position, with the camo item
+/// the loot roll gives back. The block entity is gone by the time `loot_drops` runs, so the
+/// item is resolved while the block entity is still readable.
 static BROKEN_FRAMES: Mutex<BTreeMap<[i32; 3], ItemStack>> = Mutex::new(BTreeMap::new());
 
 fn broken_frames() -> &'static Mutex<BTreeMap<[i32; 3], ItemStack>> {
