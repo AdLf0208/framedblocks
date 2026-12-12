@@ -177,17 +177,20 @@ answered true, which made a removed camo draw `Camo("")`).
 
 1. **One frame shape only** (the full cube). Slopes, panels, pillars, doors,
    double blocks, waterlogging, `alt`/`reinforced`/`solid_bg`, glowstone,
-   intangibility, overlays and the camo applicator are not ported. (Wrench
-   frame rotation, screwdriver camo rotation and the cube-family item camo
-   preview shipped in 0.2.9 / 0.2.8 below; the framed blueprint shipped in
-   0.2.10 as a stamp-on-frame subset — see that slice.)
+   intangibility and overlays are not ported. (Wrench frame rotation,
+   screwdriver camo rotation and the cube-family item camo preview shipped
+   in 0.2.9 / 0.2.8 below; the framed blueprint shipped in 0.2.10 as a
+   stamp-on-frame subset, and the camo applicator in 0.2.12 as a chest-menu
+   subset — see those slices.)
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
    item that carries a state). The wrench (frame rotation) and screwdriver
    (camo rotation) shipped in 0.2.9; the blueprint shipped in 0.2.10 (copy a
    frame's camo onto the item, stamp it on another frame); the applicator
-   is still not ported, so a non-default state is also set by
+   shipped in 0.2.12 (load camo stacks inside it through its menu, stamp
+   them on empty frames). None of those routes carries a non-default state
+   (a block item gives the default), so a specific state is still set by
    `/framedblocks camo <x> <y> <z> <state>` (a command).
 3. **The camo returns on a player break, on an explosion break, on a
    level-side break, and on a mob break that drops loot.** The player path
@@ -2976,20 +2979,179 @@ snow-topped grass block — vision agrees with the parsed counts.
 > level and kind rules (3 tests, 75 total); the package is 99,349 B, sha256
 > `20445b76…ef00`.
 
+## Slice 0.2.12 — the camo applicator loads camos inside itself and stamps them on frames (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.12**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/applicator/` (`gate.log`, `red.log`, `unit3.log`,
+`lint.log`, `lint2.log`, `package3.log`, `verify3.log`, `e2e-main.log`, `e2e-selftest.log`,
+`screens/`); report `var/migration/slice-framedblocks-applicator2.md`. Nothing is
+published by this slice — the orchestrator appends 0.2.12 to the retained PR (#1946).
+
+### Gate first — verdicts with citations (`applicator/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f` (the pack jar
+10.6.3 has no applicator entry at all — it is a 26.1 addition):
+
+- **The item is a container tool, not a click loader.** `CamoApplicatorItem.java:23-27`
+  (content + config components, default empty/`AUTO_INCREMENT` slot 0 at
+  `CamoApplicatorConfig.java:57`); loading is the sneak-opened GUI only
+  (`CamoApplicatorItem.java:31-58`, slots accepting camo-factory stacks at
+  `CamoApplicatorMenu.java:284-286`). There is no load click on a block.
+- **Apply is a plain click on an empty-camo frame only**
+  (`FramedBlockEntity.java:116-122` — SUCCESS/FAIL both consume the click so no UI
+  opens); on a camo'd frame the applicator is never consulted (`:128-135`).
+- **Consumption is exact:** survival extracts exactly 1 from the inside stack
+  (`AbstractBlockCamoContainerFactory.java:28-34`; creative extracts nothing), the
+  selection then auto-increments when the slot empties
+  (`CamoApplicatorUtils.java:28-62`, `CamoApplicatorContent.java:59-68`).
+- **Clear is a GUI take-back** (`CamoApplicatorMenu.java:278-281`); frame camo
+  removal stays the hammer's. Off-hand placement applies immediately (`:166-170`).
+- **Pin surfaces:** apply rides the proven `use_item_on` + hand write-back (0.2.10);
+  the load menu rides the pin's native chest menus, whose clicks move nothing and
+  reach `menu_clicked` routed by `MenuSlotBacking` (SDK `hooks/notes.rs` "Server
+  menus"; proven at this pin by refinedstorage's wireless grid). Blocked parts:
+  `blocked(custom applicator screen/payloads)` (mode/modifier buttons, slot-select
+  key — no item-GUI screen declared at this pin) and
+  `blocked(FrameModifier state)` (glowstone/phantom paste/reinforcement/glow paste
+  have no frame state in this port). Full per-part verdicts in `gate.log`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_APPLICATOR`, carrier keys (`{framedblocks:{applicator:{selected,slot0..15:{item,count}}}}` in `minecraft:custom_data`); `ApplicatorContent` (16 slots + selected) with `applicator_deposit` (merge-then-spill), `applicator_withdraw`, `ApplicatorGesture`/`applicator_click` (empty+loaded Apply, empty+blank Fail, camo'd Pass), `applicator_apply` (survival shrink-by-1 + AUTO_INCREMENT advance, creative no-consume). 8 tests. |
+| `src/lib.rs` | Applicator branch in `Frame::use_item_on` (stamp via `applicator_stamp`: frame write, then carrier write-back through the hand, clearing the frame again if the write-back is refused); off-hand applicator applies on placement in `FrameItem`; `ApplicatorItem` sneak-use queues the load menu (next tick) and stands down once after an application in the same click; `menu_clicked`/`menu_closed` router (deposit a clicked player stack whole into the applicator — plain camo-eligible block items only — withdraw a clicked menu slot only as far as the inventory takes, rollback on a refused carrier write); tick open/refresh of the 2-row menu. 1 glue test (patch decode). |
+| content | `camo_applicator` item (stick template, stack 1), plain item model + jar-clone model/texture bytes, the upstream recipe with concrete ingredients (IHI/IRI/ICI: iron ingots, framed hammer, redstone block, chest), en/pt lang, creative tab. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.12; description names the applicator. |
+| `tools/e2e.sh` | phase 24 (recipe, blank differential, menu load, stamp + exact 3→2 accounting, withdraw), `SELFTEST_APPLICATOR`. |
+
+### Deviations (recorded, not silent)
+
+1. **The load menu is a native chest menu with whole-slot clicks, not upstream's
+   applicator screen.** One click on a player stack deposits it whole; one click on
+   a menu slot withdraws it. There are no mode/modifier buttons and no slot-select
+   key (`blocked(custom applicator screen/payloads)`): the selection changes only
+   by the default AUTO_INCREMENT advance, and deposits fill from slot 0, which is
+   upstream's default path. Sneak-use opens the menu from the main hand only.
+2. **No modifier stacks or modifier application** (`blocked(FrameModifier state)`):
+   glowstone, phantom paste, reinforcement and glow paste have no frame state in
+   this port (deviation 1), so the applicator neither ingests nor applies them.
+3. **No selected-slot icon or tooltip** (upstream's special-model sprite): the item
+   wears its plain model; the carried slots are read from the parsed components.
+4. **Carrier stores item id + count only**, like the frame's own camo store: a
+   deposited stack with components or damage is refused rather than stored lossily.
+   Only the block factory is carried (default state, as a block item gives);
+   fluid/resource camos have no factory in this port.
+
+### TDD red → green
+
+Red first (`applicator/red.log`): 8 new runtime tests against the missing API —
+36 errors, `UNIT_EXIT:101`. Green: **84 passed** (75 carried + 8 runtime + 1 glue),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`lint.log`, `lint2.log`).
+
+### In game (phase 24, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-applicator.log` (copy in `applicator/e2e-main.log`):
+**PASS**, `EXIT:0`, phases 1–24 in one run. Verbatim phase-24 readbacks:
+
+```
+== 24. the camo applicator loads minecraft:gold_block blocks, stamps an empty frame, and takes them back ==
+  applicator grid result: framedblocks:camo_applicator 1
+  read: framedblocks camo 100 200 100 = none
+  read: framedblocks camo 100 200 100 = none
+  screen after the sneak-use: {"screen":"container","title":[...,"text":"Camo Applicator"}],"filled":[{"slot":0,"item":"minecraft:gold_block","count":3},{"slot":8,"item":"framedblocks:camo_applicator","count":1}]}
+  menu after the deposit click: {"screen":"container","filled":[{"slot":8,"item":"framedblocks:camo_applicator","count":1},{"slot":300,"item":"minecraft:gold_block","count":3}]}
+  held applicator components: {"minecraft:custom_data":{framedblocks:{applicator:{selected:0,slot0:{count:3,item:"minecraft:gold_block"}}}}}
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  held applicator components: {"minecraft:custom_data":{framedblocks:{applicator:{selected:0,slot0:{count:2,item:"minecraft:gold_block"}}}}}
+  gold pixels in applicator-applied.png: 67495
+  held applicator components after the withdraw:
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+```
+
+The blank differential reads `= none` twice (before loading, on the empty cube);
+the deposit empties the player's gold (parsed count 0 asserted in the phase) and
+shows `count:3` inside the held applicator; the stamp reads gold back from the
+block entity and takes exactly one inside (`count:2` parsed, applicator itself
+kept, player gold still 0); the withdraw returns exactly 2 to the player (parsed)
+and leaves the held components empty, frame camo untouched. Counterfactual:
+`SELFTEST_APPLICATOR=1` (`e2e-selftest.log`) asserts the stamped cube kept no camo
+→ **FAIL**, `EXIT:1`.
+
+Vision (kept shots in `applicator/screens/`, opened with `read`): `applicator-applied.png`
+shows the previously empty framed cube as a solid gold block with the readout
+`= minecraft:gold_block (item minecraft:gold_block)` in chat — vision and parsed
+readout/pixel count (67,495 gold) agree. `before.png` shows the brown frame lattice
+(parsed 72,938 brown, 0 gold at phase 1). No vision/parsed disagreement.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **84 passed**, 0 failed (`applicator/unit3.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0 (`lint.log` first round: fmt diffs only, fixed by `cargo fmt`; `lint2.log` clean) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **112,059 B**, sha256 `96270780e9dce7d5cea8a536fc56768a82e3abeefe25872bbe44948de1f93ff8` both times, `BUILD2_IDENTICAL` (`package3.log`; the first build packed a lockfile the scoped test had generated — removed, rebuilt) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`package3.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify3.log`) |
+| in game, main (`e2e-launcher-applicator.log`) | **PASS**, `EXIT:0` (phases 1–24) |
+| in game, `SELFTEST_APPLICATOR=1` (`e2e-selftest-applicator.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.12 code; the selftest leg
+reused the export). Scoped compile/package steps used `BUILD_LOCAL=1`. Package
+sha256 changed: publishable **yes** — the orchestrator appends 0.2.12 to the
+retained PR; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| applicator recipe (iron ×6, hammer, redstone block, chest) | `tested` | phase 24 grid result parsed; all four ingredient counts asserted consumed |
+| blank applicator on an empty frame | `tested` | phase 24: readout `= none` after the click (differential) |
+| load via sneak-opened menu (deposit) | `tested` | phase 24: menu slot shows gold ×3; held components parse `slot0 count:3`; player gold parsed 0 |
+| apply loaded applicator to an empty `framed_cube` | `tested` | phase 24: readout `= minecraft:gold_block (item minecraft:gold_block)`; 67,495 gold px; screenshot opened with `read` agrees |
+| survival consumption exact (inside 3 → 2, applicator kept, player unchanged) | `tested` | phase 24: held components `count:3` → `count:2` parsed; applicator count 1; player gold 0 |
+| withdraw via menu click (exact remainder back) | `tested` | phase 24: player gold parsed 2; held components empty; frame readout still gold |
+| creative apply consumes nothing | `unit-tested only` | `applicator_apply` creative test (upstream factory rule); the in-game leg runs survival accounting |
+| deposit merge/spill/caps, AUTO_INCREMENT advance | `unit-tested only` | runtime tests (merge to max, spill, full refusal; advance on empty with wrap) |
+| off-hand applicator applies on placement | `ported, not asserted in game` | glue mirrors the proved off-hand block-item route (phase 3 family); no dedicated leg this slice |
+| mode switching / slot select / modifier buttons | `blocked(custom applicator screen/payloads)` | gate P5: no item-GUI screen surface declared at this pin |
+| modifier ingest/apply (glowstone etc.) | `blocked(FrameModifier state)` | gate P6: no frame flag state in this port |
+| selected-slot item icon / tooltip | `not ported` | gate P7: plain model carried instead (deviation 3) |
+| everything from the 0.2.11 tables | unchanged | phases 1–23 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.12 (supersedes 0.2.11). The camo applicator: sneak-use to open its
+> slots, click a stack to load it inside, click a frame to stamp the selected
+> camo on it — in survival each application takes one item from inside the
+> applicator, and the selection advances when a slot empties. Click a loaded
+> slot in the menu to take its blocks back, or place a frame with a loaded
+> applicator in your off hand to apply at once. The upstream recipe crafts it
+> (iron, framed hammer, redstone block, chest). Modifier stacks, mode buttons
+> and the selected-camo item icon are not ported (no custom screen or frame-flag
+> state at this pin). `src/runtime.rs` gains the applicator content rules
+> (8 tests, 84 total); the package is 112,059 B, sha256 `96270780…93ff8`.
+
 ## Next slice
 
-The **camo applicator** (same deep tier), carried over from the 0.2.10
-slice's `## Next slice` — it remains the next family: deviation 1's remaining
-not-ported list (*"the camo applicator"*) and deviation 2's applicator route.
-Why it fits the tier: the same `custom_data` stack carrier and `use_item_on`
-surfaces the blueprint proved (0.2.10) — the applicator holds a camo on the
-stack and stamps it on frames. Gate first on upstream applicator semantics
-with file:line verdicts (how a camo gets onto the applicator stack — clicked
-block, item, or both; which clicks apply, clear or configure; sneak variants;
-what it consumes), and on the pin surfaces for the click that loads it. The
-in-game assertion that would prove it: load the applicator from a gold block
-(per the gated semantics), apply it to an empty `framed_cube` and read the
-gold camo back in the readout with the item accounting upstream declares, a
-blank applicator leaves a frame untouched, and a `SELFTEST_APPLICATOR`
-inverted leg → `FAIL`/`EXIT:1`. TDD red first (pure load/apply rule over
-stack data), patch bump, its own counterfactual.
+The **framed slope** (deep tier), from deviation 1's remaining not-ported list
+(*"Slopes … are not ported"*) — the next shape family after the cube/slab/stairs/
+fence/gate set. Gate first on upstream slope semantics with file:line verdicts
+(the slope block's shape/box derivation, its facing property, and how its camo
+is cut — the `frame_boxes` cut the shaped frames already prove) and on the pin
+surfaces (content template for the slope block, block-entity registration on the
+shared frame type). Why it fits the tier: the same block-entity camo carrier and
+renderer cut as phases 9/12–14, with the slope's own boxes as the only new
+geometry. The in-game assertion that would prove it: place the framed slope,
+apply a gold camo, read the gold camo back with `/framedblocks camo`, and assert
+in a screenshot (opened with `read`) that the gold region is the slope's wedge —
+the upper region gold and the lower-front region frame/sky, against the plain
+cube control from the same aim — plus a `SELFTEST_SLOPE` inverted leg →
+`FAIL`/`EXIT:1`. TDD red first (pure slope-box rule), patch bump, its own
+counterfactual.

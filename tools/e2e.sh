@@ -97,6 +97,13 @@
 #      camo (readout + drawn gold), a sneak-use in air clears the copy (a
 #      later click stamps nothing), and copying an uncamo'd frame then
 #      applying clears a gold camo.
+#  24. The camo applicator: its recipe crafts (iron x6, hammer, redstone block
+#      and a chest consumed), a blank applicator click leaves an empty frame
+#      untouched, loading 3 camo blocks through its sneak-opened menu moves
+#      them into the applicator (parsed held components, inventory emptied),
+#      applying to the empty frame stamps the camo and takes exactly 1 from
+#      inside (held components 3 -> 2, applicator itself kept), and clicking
+#      the menu slot withdraws the exact remainder to the inventory.
 #  22. Save, quit, reopen: the block entity still reads the camo and draws it.
 #  23. The camo write command is operator-only (PR #1946 review item 5): the
 #      readout stays level 0, the write form needs permission 2, and a camo
@@ -211,6 +218,9 @@ SELFTEST_BLUEPRINT=${SELFTEST_BLUEPRINT:-0}
 # SELFTEST_CAMOAUTHZ=1 asserts a level-0 guest's camo write stored a camo, so
 # the run must FAIL: the proof the phase-23 operator gate can fail.
 SELFTEST_CAMOAUTHZ=${SELFTEST_CAMOAUTHZ:-0}
+# SELFTEST_APPLICATOR=1 asserts the applicator-stamped cube kept no camo, so
+# the run must FAIL: the proof the phase-24 applicator assertions can fail.
+SELFTEST_APPLICATOR=${SELFTEST_APPLICATOR:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -2417,6 +2427,157 @@ case "$CHEST_DATA" in
     *Camo:*) fail "a refused patch scribbled a Camo tag into the chest block entity: $CHEST_DATA" ;;
 esac
 
+echo "== 24. the camo applicator loads $CAMO blocks, stamps an empty frame, and takes them back =="
+# Upstream (`CamoApplicatorItem`/`Impl`): the applicator holds camo stacks
+# inside itself (loaded through its GUI, opened by sneak-use), a plain click
+# on an empty frame stamps the selected slot's camo, survival extracts
+# exactly 1 from the inside stack, and a blank applicator FAILs the click
+# without writing. This port's menu is a native chest menu whose clicks the
+# mod routes itself (the pin's no-click-moves-anything surface — the gate's
+# recorded subset); the recipe is the jar pattern with concrete ingredients.
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "gamemode survival @s" >/dev/null
+ctl wait 5 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the applicator recipe"
+iron_before=$(count_item minecraft:iron_ingot)
+hammer_before=$(count_item framedblocks:framed_hammer)
+redstone_before=$(count_item minecraft:redstone_block)
+chest_before=$(count_item minecraft:chest)
+ctl give minecraft:iron_ingot 6 >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_hammer 1 >/dev/null
+ctl wait 10 >/dev/null
+ctl give minecraft:redstone_block 1 >/dev/null
+ctl wait 10 >/dev/null
+ctl give minecraft:chest 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:iron_ingot 100 102 103 105 106 108
+return_cursor
+fill_grid framedblocks:framed_hammer 101
+return_cursor
+fill_grid minecraft:redstone_block 104
+return_cursor
+fill_grid minecraft:chest 107
+return_cursor
+echo "  applicator grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:camo_applicator 1" ] || fail "the applicator recipe did not give 1 camo_applicator"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item minecraft:iron_ingot)" -eq "$iron_before" ] || fail "the applicator recipe did not consume its 6 iron ingots"
+[ "$(count_item framedblocks:framed_hammer)" -eq "$hammer_before" ] || fail "the applicator recipe did not consume its framed hammer"
+[ "$(count_item minecraft:redstone_block)" -eq "$redstone_before" ] || fail "the applicator recipe did not consume its redstone block"
+[ "$(count_item minecraft:chest)" -eq "$chest_before" ] || fail "the applicator recipe did not consume its chest"
+wait_item framedblocks:camo_applicator 1 >/dev/null
+# The held applicator's carried internal count, parsed from its components:
+# held_components prints the components string (the carrier counts read
+# `count:3`), or nothing for a blank applicator.
+held_components() { ctl inventory | jq -r '.held.components // ""'; }
+expect_internal_count() { # count message
+    local comps
+    comps=$(held_components)
+    echo "  held applicator components: $comps"
+    echo "$comps" | grep -qE "\"?count\"?[:=] ?$1([^0-9]|$)" \
+        || fail "$2 (held components: $comps)"
+}
+# Blank differential first: a plain click with the blank applicator on an
+# empty cube writes no camo (upstream FAILs the click there).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= none" "the applicator target cube was not empty"
+select_item framedblocks:camo_applicator
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= none" "the blank applicator wrote a camo it does not carry"
+# Load: give 3 camo blocks, sneak-use on the stone floor to open the
+# applicator menu (the blueprint-clear pattern), and click the camo stack
+# in the menu's player slots to deposit it inside.
+ctl give "$CAMO" 3 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 3 >/dev/null
+select_item framedblocks:camo_applicator
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl look-at block 100 199 101 >/dev/null
+ctl wait 5 >/dev/null
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 100 199 101 >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+echo "  screen after the sneak-use: $(ctl screen | jq -c '{screen: .screen, title: .title, filled: [.slots[] | select(.item != null) | {slot, item, count}]}')"
+CAMO_SLOT=$(menu_slot "$CAMO")
+[ "$CAMO_SLOT" -ge 0 ] || fail "the camo stack never reached the applicator menu (screen: $(ctl screen | jq -c '{screen: .screen, filled: [.slots[] | select(.item != null) | {slot, item, count}]}'))"
+ctl click-slot "$CAMO_SLOT" >/dev/null
+ctl wait 20 >/dev/null
+echo "  menu after the deposit click: $(ctl screen | jq -c '{screen: .screen, filled: [.slots[] | select(.item != null) | {slot, item, count}]}')"
+ctl close >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq 0 ] || fail "the deposit click did not move the camo blocks off the player"
+expect_internal_count 3 "the applicator did not load exactly 3 camo blocks inside itself"
+# Apply: a plain click on the empty cube stamps the camo; survival takes
+# exactly 1 from inside (3 -> 2 parsed) and keeps the applicator itself.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= none" "the applicator target cube was not empty before applying"
+select_item framedblocks:camo_applicator
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the loaded applicator did not stamp its camo on the empty cube"
+if [ "$SELFTEST_APPLICATOR" = 1 ]; then
+    echo "== SELFTEST_APPLICATOR: the stamped cube must read none (it does not) =="
+    expect_camo "$FX" "$FY" "$FZ" "= none" "selftest: the applicator-stamped cube was asserted to keep no camo"
+fi
+expect_internal_count 2 "applying did not take exactly 1 camo block from inside the applicator"
+[ "$(count_item framedblocks:camo_applicator)" -eq 1 ] || fail "applying consumed the applicator itself"
+[ "$(count_item "$CAMO")" -eq 0 ] || fail "applying put a camo block back on the player"
+aim
+APPLIED_APP=$SCRATCH/applicator-applied.png
+shot "$APPLIED_APP"
+expect_colour "$APPLIED_APP" "$PRESENT" 3000 "the applicator-stamped camo was not drawn on the cube"
+frame_is 'framedblocks:framed_cube' || fail "applying the applicator changed the cube frame itself"
+# Withdraw: reopen the menu and click the applicator's slot to take the
+# exact remainder (2) back onto the player; the frame keeps its camo.
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl look-at block 100 199 101 >/dev/null
+ctl wait 5 >/dev/null
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 100 199 101 >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+APP_SLOT=$(menu_slot "$CAMO")
+[ "$APP_SLOT" -ge 0 ] || fail "the applicator's loaded slot never showed in its menu (screen: $(ctl screen | jq -c '{screen: .screen, filled: [.slots[] | select(.item != null) | {slot, item, count}]}'))"
+ctl click-slot "$APP_SLOT" >/dev/null
+ctl wait 20 >/dev/null
+ctl close >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq 2 ] || fail "withdrawing did not return exactly the 2 remaining camo blocks (player has $(count_item "$CAMO"))"
+echo "  held applicator components after the withdraw: $(held_components)"
+case "$(held_components)" in
+    *"$CAMO"*) fail "the applicator still carries camo blocks after the withdraw" ;;
+esac
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "withdrawing from the applicator changed the frame's camo"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 ctl quit >/dev/null 2>&1 || true
 trap - EXIT
 sleep 1
@@ -2426,10 +2587,10 @@ else
     rm -rf "$SCRATCH" || true
 fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
-    echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
+    echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold, and the camo applicator stamped diamond the same way"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder"
 fi
 echo "EXIT:0"

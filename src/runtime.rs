@@ -471,6 +471,201 @@ pub fn blueprint_model(written: bool) -> &'static str {
     }
 }
 
+/// The camo applicator (`FBContent.ITEM_CAMO_APPLICATOR`): a tool that holds
+/// camo stacks inside itself and stamps them on frames.
+pub const FRAMED_APPLICATOR: &str = "framedblocks:camo_applicator";
+/// How many camo stacks the applicator holds (`CamoApplicatorContent.CAMO_COUNT`).
+pub const APPLICATOR_SLOTS: usize = 16;
+/// The `custom_data` entry holding the applicator's content and config,
+/// inside [`ITEM_CAMO_KEY`]:
+/// `{framedblocks: {applicator: {selected, slot0..slot15: {item, count}}}}`
+/// — upstream's `DC_TYPE_APPLICATOR_CONTENT` + `_CONFIG` in Horizon carrier
+/// form. Only plain block-item stacks are stored (item id + count), like the
+/// frame's own `{Camo, CamoItem}` store.
+pub const APPLICATOR_KEY: &str = "applicator";
+/// The selected-slot entry inside [`APPLICATOR_KEY`] (upstream's
+/// `selected_slot`; the mode itself is not carried — see [`applicator_apply`]).
+pub const APPLICATOR_SELECTED_TAG: &str = "selected";
+/// A stored slot's item entry inside its `{item, count}` compound.
+pub const APPLICATOR_ITEM_TAG: &str = "item";
+/// A stored slot's count entry inside its `{item, count}` compound.
+pub const APPLICATOR_COUNT_TAG: &str = "count";
+
+/// The `custom_data` key of applicator slot `slot` (`slot0`..`slot15`).
+pub fn applicator_slot_key(slot: usize) -> String {
+    format!("slot{slot}")
+}
+
+/// What an applicator stack carries: its 16 internal camo stacks (item id +
+/// count each) and the selected slot — upstream's `CamoApplicatorContent`
+/// plus the `selectedSlot` of its config, without the modifier stacks and
+/// mode this port does not carry (the gate's blocked parts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApplicatorContent {
+    /// One entry per internal slot, always [`APPLICATOR_SLOTS`] long.
+    pub slots: Vec<Option<(String, u32)>>,
+    /// The slot an apply draws from (upstream's default slot 0).
+    pub selected: usize,
+}
+
+impl ApplicatorContent {
+    /// The empty applicator: every slot empty, slot 0 selected (upstream's
+    /// `CamoApplicatorContent.EMPTY` + `CamoApplicatorConfig.DEFAULT`).
+    pub fn blank() -> Self {
+        ApplicatorContent {
+            slots: vec![None; APPLICATOR_SLOTS],
+            selected: 0,
+        }
+    }
+
+    /// Whether no slot holds a stack.
+    pub fn is_blank(&self) -> bool {
+        self.slots.iter().all(Option::is_none)
+    }
+
+    /// The selected slot's stack, when it holds one (upstream's
+    /// `getCamoStack(selectedSlot)`).
+    pub fn selected_stack(&self) -> Option<(usize, &str, u32)> {
+        let slot = self.selected.min(APPLICATOR_SLOTS - 1);
+        self.slots
+            .get(slot)
+            .and_then(|entry| entry.as_ref())
+            .map(|(item, count)| (slot, item.as_str(), *count))
+    }
+}
+
+/// Deposits `count` of `item` into the applicator (the GUI slot write,
+/// `CamoApplicatorUtils.setCamoInContent`): a matching slot is topped up to
+/// `max_stack` first, then the first empty slot takes the rest. Answers the
+/// leftover that stayed with the player because every slot was full.
+pub fn applicator_deposit(
+    content: &mut ApplicatorContent,
+    item: &str,
+    mut count: u32,
+    max_stack: u32,
+) -> u32 {
+    if content.slots.len() != APPLICATOR_SLOTS {
+        content.slots.resize(APPLICATOR_SLOTS, None);
+    }
+    if count == 0 || item.is_empty() || max_stack == 0 {
+        return count;
+    }
+    for entry in content.slots.iter_mut() {
+        if count == 0 {
+            break;
+        }
+        if let Some((held, held_count)) = entry.as_mut()
+            && held == item
+        {
+            let room = max_stack.saturating_sub(*held_count);
+            let taken = room.min(count);
+            *held_count += taken;
+            count -= taken;
+        }
+    }
+    for entry in content.slots.iter_mut() {
+        if count == 0 {
+            break;
+        }
+        if entry.is_none() {
+            let taken = max_stack.min(count);
+            *entry = Some((item.to_owned(), taken));
+            count -= taken;
+        }
+    }
+    count
+}
+
+/// Withdraws up to `amount` of slot `slot`'s stack from the applicator (the
+/// GUI take-back): answers what was taken, or `None` for an empty or
+/// out-of-range slot. An emptied slot becomes empty; the selection is not
+/// moved (upstream advances it only after an application).
+pub fn applicator_withdraw(
+    content: &mut ApplicatorContent,
+    slot: usize,
+    amount: u32,
+) -> Option<(String, u32)> {
+    let entry = content.slots.get_mut(slot)?;
+    let (item, held) = entry.as_ref()?;
+    let taken = (*held).min(amount);
+    if taken == 0 {
+        return None;
+    }
+    let item = item.clone();
+    if taken == *held {
+        *entry = None;
+    } else if let Some((_, left)) = entry.as_mut() {
+        *left -= taken;
+    }
+    Some((item, taken))
+}
+
+/// What a click with the applicator in hand does on a frame
+/// (`FramedBlockEntity.handleInteraction`): the applicator branch runs only
+/// on an empty camo — applying there, or FAILing the click when the selected
+/// slot is blank — and everywhere else the click falls through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApplicatorGesture {
+    /// Stamp the selected slot's camo on the empty frame.
+    Apply,
+    /// Consume the click without writing (a blank applicator on an empty
+    /// frame: upstream's `FAIL`, which stops any UI from opening).
+    Fail,
+    /// Leave the click to the game.
+    Pass,
+}
+
+/// The click rule: `frame_has_camo` is the clicked frame's camo state,
+/// `loaded` whether the applicator's selected slot holds a stack.
+pub fn applicator_click(frame_has_camo: bool, loaded: bool) -> ApplicatorGesture {
+    if frame_has_camo {
+        ApplicatorGesture::Pass
+    } else if loaded {
+        ApplicatorGesture::Apply
+    } else {
+        ApplicatorGesture::Fail
+    }
+}
+
+/// What one application took from the applicator: the slot it drew from and
+/// the item it stamped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApplicatorUse {
+    pub slot: usize,
+    pub item: String,
+}
+
+/// Applies the selected slot once (`CamoApplicatorImpl.apply`): in survival
+/// the internal stack shrinks by exactly one (creative extracts nothing),
+/// and in upstream's default AUTO_INCREMENT mode a slot emptied by the
+/// application advances the selection to the first non-empty slot after it,
+/// wrapping — or stays when none is filled. `None` when the selected slot
+/// is blank, which is upstream's `canApplyCamo() == false`.
+pub fn applicator_apply(content: &mut ApplicatorContent, creative: bool) -> Option<ApplicatorUse> {
+    let (slot, item, count) = content.selected_stack()?;
+    let item = item.to_owned();
+    if creative {
+        return Some(ApplicatorUse { slot, item });
+    }
+    if let Some(entry) = content.slots.get_mut(slot) {
+        if count <= 1 {
+            *entry = None;
+        } else if let Some((_, left)) = entry.as_mut() {
+            *left -= 1;
+        }
+    }
+    if content.slots[slot].is_none() {
+        // `findFirstNonEmptyCamoSlotAfter`: the next filled slot, wrapping,
+        // or the same slot when none is filled.
+        let mut next = (slot + 1) % APPLICATOR_SLOTS;
+        while next != slot && content.slots[next].is_none() {
+            next = (next + 1) % APPLICATOR_SLOTS;
+        }
+        content.selected = next;
+    }
+    Some(ApplicatorUse { slot, item })
+}
+
 /// One box of a frame's shape: its `from` and `to` corners in texels, 16 to a
 /// block, as a block model's element (`BlockEntityDrawContext::cube` takes them
 /// as they are; `FaceSprite::quad_on` takes them in blocks, divided by 16).
@@ -1680,6 +1875,155 @@ mod tests {
         assert_eq!(blueprint_model(false), "framedblocks:item/framed_blueprint");
         assert_eq!(FRAMED_BLUEPRINT, "framedblocks:framed_blueprint");
         assert_eq!(BLUEPRINT_TYPE, "framedblocks:blueprint");
+    }
+
+    #[test]
+    fn an_applicator_deposit_merges_then_spills_to_the_next_empty_slot() {
+        // Upstream's GUI slots are ordinary stacks: a deposit tops up the
+        // matching slot to the item's max, then takes the first empty slot,
+        // and anything past both stays with the player.
+        let mut content = ApplicatorContent::blank();
+        assert_eq!(
+            applicator_deposit(&mut content, "minecraft:gold_block", 3, 64),
+            0
+        );
+        assert_eq!(content.slots[0], Some(("minecraft:gold_block".into(), 3)));
+        assert_eq!(
+            applicator_deposit(&mut content, "minecraft:gold_block", 70, 64),
+            0,
+            "61 top up slot 0 and 9 spill into slot 1"
+        );
+        assert_eq!(content.slots[0], Some(("minecraft:gold_block".into(), 64)));
+        assert_eq!(content.slots[1], Some(("minecraft:gold_block".into(), 9)));
+        assert_eq!(
+            applicator_deposit(&mut content, "minecraft:emerald_block", 2, 64),
+            0
+        );
+        assert_eq!(
+            content.slots[2],
+            Some(("minecraft:emerald_block".into(), 2)),
+            "a different item takes the first empty slot"
+        );
+    }
+
+    #[test]
+    fn an_applicator_deposit_into_full_slots_leaves_the_rest_with_the_player() {
+        let mut content = ApplicatorContent::blank();
+        for slot in content.slots.iter_mut() {
+            *slot = Some(("minecraft:stone".into(), 64));
+        }
+        assert_eq!(
+            applicator_deposit(&mut content, "minecraft:gold_block", 5, 64),
+            5,
+            "no matching slot and no empty slot: nothing is taken"
+        );
+        assert_eq!(
+            applicator_deposit(&mut content, "minecraft:stone", 5, 64),
+            5,
+            "matching slots are already at the item max"
+        );
+    }
+
+    #[test]
+    fn an_applicator_apply_in_survival_shrinks_the_selected_slot_by_one() {
+        // `AbstractBlockCamoContainerFactory` extracts exactly 1 from the
+        // applicator's internal access in survival; the selected slot stays
+        // while it still holds items (AUTO_INCREMENT depletes first).
+        let mut content = ApplicatorContent::blank();
+        applicator_deposit(&mut content, "minecraft:gold_block", 3, 64);
+        let used = applicator_apply(&mut content, false).expect("a loaded slot applies");
+        assert_eq!(used.item, "minecraft:gold_block");
+        assert_eq!(used.slot, 0);
+        assert_eq!(content.slots[0], Some(("minecraft:gold_block".into(), 2)));
+        assert_eq!(content.selected, 0);
+    }
+
+    #[test]
+    fn an_applicator_apply_that_empties_its_slot_advances_to_the_next_non_empty() {
+        // `CamoApplicatorUtils.updateConfigAfterApplication` in the default
+        // AUTO_INCREMENT mode: an emptied selected slot moves to the first
+        // non-empty slot after it (wrapping); with none left it stays put.
+        let mut content = ApplicatorContent::blank();
+        content.slots[1] = Some(("minecraft:gold_block".into(), 1));
+        content.slots[3] = Some(("minecraft:emerald_block".into(), 2));
+        content.selected = 1;
+        let used = applicator_apply(&mut content, false).expect("slot 1 applies");
+        assert_eq!(used.item, "minecraft:gold_block");
+        assert_eq!(content.slots[1], None);
+        assert_eq!(content.selected, 3);
+        // Employment again from the new selected slot.
+        let used = applicator_apply(&mut content, false).expect("slot 3 applies");
+        assert_eq!(used.item, "minecraft:emerald_block");
+        assert_eq!(content.selected, 3, "still holds one, so it stays selected");
+        let used = applicator_apply(&mut content, false).expect("slot 3 applies last");
+        assert_eq!(used.item, "minecraft:emerald_block");
+        assert_eq!(content.slots[3], None);
+        assert_eq!(content.selected, 3, "nothing filled left to advance to");
+        assert_eq!(applicator_apply(&mut content, false), None);
+    }
+
+    #[test]
+    fn an_applicator_apply_in_creative_consumes_nothing_from_its_slots() {
+        // The factory extracts only when `!player.isCreative()` (upstream
+        // `applyCamo`): a creative apply stamps the camo and leaves the
+        // internal stacks exact.
+        let mut content = ApplicatorContent::blank();
+        applicator_deposit(&mut content, "minecraft:gold_block", 1, 64);
+        let used = applicator_apply(&mut content, true).expect("a loaded slot applies");
+        assert_eq!(used.item, "minecraft:gold_block");
+        assert_eq!(content.slots[0], Some(("minecraft:gold_block".into(), 1)));
+        assert_eq!(content.selected, 0);
+    }
+
+    #[test]
+    fn a_blank_applicator_applies_nothing() {
+        let mut content = ApplicatorContent::blank();
+        assert_eq!(applicator_apply(&mut content, false), None);
+        assert!(content.is_blank());
+        assert_eq!(FRAMED_APPLICATOR, "framedblocks:camo_applicator");
+        assert_eq!(APPLICATOR_SLOTS, 16);
+    }
+
+    #[test]
+    fn the_applicator_click_applies_only_to_an_empty_frame_with_a_loaded_slot() {
+        // `FramedBlockEntity.handleInteraction`: the applicator branch runs
+        // only on an empty camo; a blank applicator fails the click there,
+        // and on a camo'd frame the applicator is never consulted.
+        assert_eq!(
+            applicator_click(false, true),
+            ApplicatorGesture::Apply,
+            "empty frame, loaded selected slot"
+        );
+        assert_eq!(
+            applicator_click(false, false),
+            ApplicatorGesture::Fail,
+            "empty frame, blank applicator: upstream FAIL consumes the click"
+        );
+        assert_eq!(
+            applicator_click(true, true),
+            ApplicatorGesture::Pass,
+            "camo'd frame: the applicator is not a removal or config tool"
+        );
+        assert_eq!(applicator_click(true, false), ApplicatorGesture::Pass);
+    }
+
+    #[test]
+    fn an_applicator_withdraw_takes_only_what_the_slot_holds() {
+        let mut content = ApplicatorContent::blank();
+        applicator_deposit(&mut content, "minecraft:gold_block", 4, 64);
+        assert_eq!(
+            applicator_withdraw(&mut content, 0, 2),
+            Some(("minecraft:gold_block".into(), 2))
+        );
+        assert_eq!(content.slots[0], Some(("minecraft:gold_block".into(), 2)));
+        assert_eq!(
+            applicator_withdraw(&mut content, 0, 99),
+            Some(("minecraft:gold_block".into(), 2)),
+            "asking past the slot takes the slot, not more"
+        );
+        assert_eq!(content.slots[0], None);
+        assert_eq!(applicator_withdraw(&mut content, 0, 1), None);
+        assert_eq!(applicator_withdraw(&mut content, 16, 1), None);
     }
 
     #[test]

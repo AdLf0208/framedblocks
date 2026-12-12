@@ -22,11 +22,11 @@ use mod_api::{
     BlockState, ClientHost, Command, CommandArgument, CommandArgumentValue, Compound, CubeFace,
     Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, HostBlockStates, HostSide, Identifier,
     InteractionResult, ItemDrop, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide,
-    LivingRef, LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
-    RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar, RegistrationContext,
-    RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
-    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent,
-    UseItemOnEvent,
+    LivingRef, LootDropsEvent, MenuClickedEvent, MenuClosedEvent, MenuReplace, MenuSlotBacking,
+    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent,
+    RegisterSpecialModelRendererEvent, Registrar, RegistrationContext, RightClickBlockEvent,
+    RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase, SettingSpec,
+    SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -34,16 +34,19 @@ pub mod runtime;
 
 use camo_state::{CamoState, render_state};
 use runtime::{
-    BLUEPRINT_BLOCK_TAG, BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE,
-    BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_READ_USAGE,
-    CAMO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid,
-    FRAME_SPRITE, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER,
+    APPLICATOR_COUNT_TAG, APPLICATOR_ITEM_TAG, APPLICATOR_KEY, APPLICATOR_SELECTED_TAG,
+    APPLICATOR_SLOTS, ApplicatorContent, ApplicatorGesture, BLUEPRINT_BLOCK_TAG,
+    BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE, BlueprintCopy,
+    BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_READ_USAGE, CAMO_TAG,
+    CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE,
+    FRAMED_APPLICATOR, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER,
     FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY,
     ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview, MARKED_ITEM_AUX_TRANSFORM,
-    MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, blueprint_click,
-    blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle, camo_item_model, carrier_rotate,
-    frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity, is_marked_cube,
-    item_preview, marked_overlay, may_write_camo_by_command,
+    MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, applicator_apply,
+    applicator_click, applicator_deposit, applicator_slot_key, applicator_withdraw,
+    blueprint_click, blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle, camo_item_model,
+    carrier_rotate, frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity,
+    is_marked_cube, item_preview, marked_overlay, may_be_camo, may_write_camo_by_command,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -106,6 +109,11 @@ impl Hooks for Mod {
         // own `use_item_on`, like the wrench's and screwdriver's.
         let blueprint_item = r.item_key(FRAMED_BLUEPRINT);
         r.item_part(blueprint_item, BlueprintItem);
+        // The camo applicator item: sneak-use in the main hand queues its
+        // load menu (`CamoApplicatorItem.use` opens the GUI); the apply
+        // clicks ride the frame's own `use_item_on`, like the blueprint's.
+        let applicator_item = r.item_key(FRAMED_APPLICATOR);
+        r.item_part(applicator_item, ApplicatorItem);
     }
 
     /// The framed items' special model type (`framedblocks:camo`): the
@@ -275,6 +283,51 @@ impl Hooks for Mod {
             .lock()
             .expect("the copy-mark lock is held for one set clear")
             .retain(|_, at| tick.saturating_sub(*at) <= 1);
+        applied_this_tick()
+            .lock()
+            .expect("the applied-mark lock is held for one set clear")
+            .retain(|_, at| tick.saturating_sub(*at) <= 1);
+        // Open the applicator menus sneak-uses queued (a menu cannot open
+        // inside a use hook), then redraw the open ones from their stacks.
+        let pending: Vec<(u128, u32)> = {
+            let mut queued = applicator_pending()
+                .lock()
+                .expect("the applicator pending lock is held for one drain");
+            std::mem::take(&mut *queued).into_iter().collect()
+        };
+        for (uuid, slot) in pending {
+            open_applicator_menu(host, uuid, slot);
+        }
+        let open: Vec<u128> = applicator_menus()
+            .lock()
+            .expect("the applicator menu lock is held for one list")
+            .keys()
+            .copied()
+            .collect();
+        for uuid in open {
+            refresh_applicator_menu(host, uuid);
+        }
+    }
+
+    /// A click in an open applicator menu: the pin's native menus move
+    /// nothing themselves (`menu_clicked` hears the click), so a click on a
+    /// player stack deposits it into the applicator and a click on an
+    /// applicator slot withdraws it — the manual router the gate re-derived.
+    fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
+        applicator_menu_clicked(host, event);
+    }
+
+    /// The applicator menu closed (or another menu replaced it): forget it.
+    fn menu_closed(&self, _host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        let mut menus = applicator_menus()
+            .lock()
+            .expect("the applicator menu lock is held for one forget");
+        if menus
+            .get(&event.uuid)
+            .is_some_and(|(window, _)| *window == event.window)
+        {
+            menus.remove(&event.uuid);
+        }
     }
 }
 
@@ -327,6 +380,9 @@ impl BlockPart for Frame {
                 camo.as_deref(),
                 camo_item.as_deref(),
             );
+        }
+        if held_id.as_deref() == Some(FRAMED_APPLICATOR) {
+            return applicator_click_frame(host, event, level, camo.as_deref());
         }
         match camo_plan(host, click.stack, camo.as_deref()) {
             Plan::Apply { state, item } => {
@@ -499,6 +555,24 @@ impl ItemPart for FrameItem {
         let Some(offhand) = living.hand_item(&*host, Hand::Off) else {
             return;
         };
+        // Upstream's applicator branch (`tryApplyCamoImmediately`): a loaded
+        // applicator in the off hand stamps its selected slot on placement,
+        // ahead of the block-item route, and a blank one ends the try.
+        if offhand.item().id(&*host) == FRAMED_APPLICATOR {
+            if applicator_data(&offhand).selected_stack().is_some() {
+                let creative = placer.is_creative(&*host) == Some(true);
+                applicator_stamp(
+                    host,
+                    level,
+                    event.pos,
+                    living,
+                    Hand::Off,
+                    &offhand,
+                    creative,
+                );
+            }
+            return;
+        }
         let Plan::Apply { state, item } = camo_plan(host, Some(&offhand), None) else {
             return;
         };
@@ -819,6 +893,569 @@ impl SpecialModelRenderer for BlueprintPreview {
     }
 }
 
+/// The applicator on a frame (`FramedBlockEntity.handleInteraction`'s
+/// applicator branch): on an empty frame a loaded applicator stamps its
+/// selected slot's camo (survival shrinks the internal stack by one, the
+/// selection advancing when it empties, creative shrinks nothing), a blank
+/// one FAILs the click, and on a camo'd frame the click falls through.
+fn applicator_click_frame(
+    host: &mut dyn ServerHost,
+    event: &UseItemOnEvent<'_>,
+    level: LevelRef,
+    camo: Option<&str>,
+) -> Option<InteractionResult> {
+    let click = event.click;
+    let stack = click.stack?;
+    let loaded = applicator_data(stack).selected_stack().is_some();
+    match applicator_click(camo.is_some(), loaded) {
+        ApplicatorGesture::Apply => {
+            let player = host.player(click.player)?;
+            let living = host.living(player.entity())?;
+            let creative = player.is_creative(&*host) == Some(true);
+            let applied =
+                applicator_stamp(host, level, click.pos, living, click.hand, stack, creative);
+            if applied {
+                // The same click goes on to the item's own use, which would
+                // read the sneak as a menu open; stand that down once, as
+                // the blueprint copy mark does for its clear.
+                let tick = tick_clock();
+                applied_this_tick()
+                    .lock()
+                    .expect("the applied-mark lock is held for one insert")
+                    .insert(click.player, tick);
+                Some(InteractionResult::SuccessServer)
+            } else {
+                None
+            }
+        }
+        ApplicatorGesture::Fail => Some(InteractionResult::Fail),
+        ApplicatorGesture::Pass => None,
+    }
+}
+
+/// Stamps the applicator `stack`'s selected slot on the frame at `pos` and
+/// writes the shrunk content back through `hand`. The frame write lands
+/// first (on this port's own Part it cannot fail for a frame block entity);
+/// if the hand write-back is refused the fresh camo is cleared again, so an
+/// application never duplicates or loses the internal item silently.
+fn applicator_stamp(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    living: LivingRef,
+    hand: Hand,
+    stack: &ItemStack,
+    creative: bool,
+) -> bool {
+    let mut content = applicator_data(stack);
+    let Some((_, item_id, _)) = content.selected_stack() else {
+        return false;
+    };
+    let item_id = item_id.to_owned();
+    let Ok(parsed_id) = Identifier::parse(&item_id) else {
+        return false;
+    };
+    let Some(item_key) = host.item_key(&parsed_id) else {
+        return false;
+    };
+    let Some(block_key) = host.item_block(item_key) else {
+        return false;
+    };
+    if !runtime::is_camo_block(&block_key.id(host)) {
+        return false;
+    }
+    let state = default_state(host, block_key);
+    let Some(used) = applicator_apply(&mut content, creative) else {
+        return false;
+    };
+    debug_assert_eq!(used.item, item_id);
+    if !write_camo(host, level, pos, &state, &item_id) {
+        return false;
+    }
+    let written = with_applicator(stack, &content)
+        .is_some_and(|built| matches!(living.set_hand_item(host, hand, Some(built)), Ok(true)));
+    if !written {
+        clear_camo(host, level, pos);
+        return false;
+    }
+    true
+}
+
+/// The content an applicator stack carries, blank when it carries none:
+/// `minecraft:custom_data` holding `{framedblocks: {applicator: {selected,
+/// slot0..slot15: {item, count}}}}`.
+fn applicator_data(stack: &ItemStack) -> ApplicatorContent {
+    stack
+        .components()
+        .map(|patch| applicator_in_patch(patch.as_nbt()))
+        .unwrap_or_else(ApplicatorContent::blank)
+}
+
+/// The carried applicator content in a component patch compound. Malformed
+/// entries (a slot with no item or a non-positive count) read as empty, and
+/// an out-of-range selection reads as slot 0, so a damaged patch degrades
+/// to a blank applicator rather than stamping the wrong slot.
+fn applicator_in_patch(patch: &Compound) -> ApplicatorContent {
+    let mut content = ApplicatorContent::blank();
+    let Some(Tag::Compound(data)) = patch.get(&CUSTOM_DATA_COMPONENT.into()) else {
+        return content;
+    };
+    let Some(Tag::Compound(framed)) = data.get(&ITEM_CAMO_KEY.into()) else {
+        return content;
+    };
+    let Some(Tag::Compound(applicator)) = framed.get(&APPLICATOR_KEY.into()) else {
+        return content;
+    };
+    if let Some(selected) = int_tag(applicator, APPLICATOR_SELECTED_TAG)
+        && selected >= 0
+        && (selected as usize) < APPLICATOR_SLOTS
+    {
+        content.selected = selected as usize;
+    }
+    for slot in 0..APPLICATOR_SLOTS {
+        let slot_key = applicator_slot_key(slot);
+        let Some(Tag::Compound(entry)) = applicator.get(&slot_key.as_str().into()) else {
+            continue;
+        };
+        let Some(item) = string_tag(entry, APPLICATOR_ITEM_TAG) else {
+            continue;
+        };
+        let Some(count) = int_tag(entry, APPLICATOR_COUNT_TAG) else {
+            continue;
+        };
+        if count > 0 && !item.is_empty() {
+            content.slots[slot] = Some((item, count as u32));
+        }
+    }
+    content
+}
+
+/// An integer tag's value (`Tag::Int`, with a `Tag::Long` read the same way
+/// the refinedstorage carrier reads its counts).
+fn int_tag(compound: &Compound, key: &str) -> Option<i64> {
+    match compound.get(&key.into()) {
+        Some(Tag::Int(value)) => Some(i64::from(*value)),
+        Some(Tag::Long(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+/// `stack` with `content` written into its `custom_data` patch (the rest of
+/// the patch survives); a blank content with slot 0 selected erases the key,
+/// so a spent applicator reads clean.
+fn with_applicator(stack: &ItemStack, content: &ApplicatorContent) -> Option<ItemStack> {
+    let mut patch = stack
+        .components()
+        .map(|c| c.as_nbt().clone())
+        .unwrap_or_default();
+    let mut data = match patch.get(&CUSTOM_DATA_COMPONENT.into()).cloned() {
+        Some(Tag::Compound(data)) => data,
+        _ => Compound::new(),
+    };
+    let mut framed = match data.get(&ITEM_CAMO_KEY.into()).cloned() {
+        Some(Tag::Compound(framed)) => framed,
+        _ => Compound::new(),
+    };
+    if content.is_blank() && content.selected == 0 {
+        framed.remove(&APPLICATOR_KEY.into());
+    } else {
+        let mut applicator = Compound::new();
+        applicator.insert(
+            APPLICATOR_SELECTED_TAG.into(),
+            Tag::Int(content.selected as i32),
+        );
+        for (slot, entry) in content.slots.iter().enumerate().take(APPLICATOR_SLOTS) {
+            if let Some((item, count)) = entry {
+                let mut stored = Compound::new();
+                stored.insert(
+                    APPLICATOR_ITEM_TAG.into(),
+                    Tag::String(item.as_str().into()),
+                );
+                stored.insert(APPLICATOR_COUNT_TAG.into(), Tag::Int(*count as i32));
+                applicator.insert(
+                    applicator_slot_key(slot).as_str().into(),
+                    Tag::Compound(stored),
+                );
+            }
+        }
+        framed.insert(APPLICATOR_KEY.into(), Tag::Compound(applicator));
+    }
+    if framed.is_empty() {
+        data.remove(&ITEM_CAMO_KEY.into());
+    } else {
+        data.insert(ITEM_CAMO_KEY.into(), Tag::Compound(framed));
+    }
+    if data.is_empty() {
+        patch.remove(&CUSTOM_DATA_COMPONENT.into());
+    } else {
+        patch.insert(CUSTOM_DATA_COMPONENT.into(), Tag::Compound(data));
+    }
+    let mut out = stack.clone();
+    out.set_components(patch).ok()?;
+    Some(out)
+}
+
+/// The applicator item: sneak-use in the main hand queues its load menu for
+/// the next server tick (`CamoApplicatorItem.use` opens the GUI; a menu
+/// cannot open inside a use hook). A sneak-use right after an application
+/// in the same click stands down once (the applied mark above).
+struct ApplicatorItem;
+
+#[mod_api::horizon_part]
+impl ItemPart for ApplicatorItem {
+    fn use_item(
+        &self,
+        host: HostSide<'_>,
+        event: &mut UseItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        let HostSide::Server(server) = host else {
+            return None;
+        };
+        if event.hand != Hand::Main {
+            return None;
+        }
+        let player = server.player(event.player)?;
+        if !sneaking(server, player) {
+            return None;
+        }
+        let tick = tick_clock();
+        let mut marks = applied_this_tick()
+            .lock()
+            .expect("the applied-mark lock is held for one lookup");
+        if marks
+            .get(&event.player)
+            .is_some_and(|at| tick.saturating_sub(*at) <= 1)
+        {
+            marks.remove(&event.player);
+            return None;
+        }
+        drop(marks);
+        let slot = u32::try_from(player.selected_slot(&*server)?).ok()?;
+        applicator_pending()
+            .lock()
+            .expect("the applicator pending lock is held for one insert")
+            .insert(event.player, slot);
+        Some(InteractionResult::SuccessServer)
+    }
+}
+
+/// Players whose applicator menu a sneak-use queued, by inventory slot, for
+/// the next server tick's open.
+static APPLICATOR_PENDING: Mutex<BTreeMap<u128, u32>> = Mutex::new(BTreeMap::new());
+
+fn applicator_pending() -> &'static Mutex<BTreeMap<u128, u32>> {
+    &APPLICATOR_PENDING
+}
+
+/// The applicator menus open, by player: `(window id, inventory slot of the
+/// applicator stack)`. The stack in that slot is the menu's storage; the
+/// menu itself only displays it.
+static APPLICATOR_MENUS: Mutex<BTreeMap<u128, (i32, u32)>> = Mutex::new(BTreeMap::new());
+
+fn applicator_menus() -> &'static Mutex<BTreeMap<u128, (i32, u32)>> {
+    &APPLICATOR_MENUS
+}
+
+/// Players whose held applicator stamped a frame in the last tick, by tick:
+/// the same click's item use must not also open the menu.
+static APPLIED_THIS_TICK: Mutex<BTreeMap<u128, u64>> = Mutex::new(BTreeMap::new());
+
+fn applied_this_tick() -> &'static Mutex<BTreeMap<u128, u64>> {
+    &APPLIED_THIS_TICK
+}
+
+/// A player's stack in main-inventory slot `slot`, if it holds one.
+fn inventory_stack_at(host: &dyn ServerHost, player: PlayerRef, slot: u32) -> Option<ItemStack> {
+    player
+        .inventory_slots(host)?
+        .into_iter()
+        .find(|(index, _)| *index == slot)
+        .map(|(_, stack)| stack)
+}
+
+/// The applicator stack a menu is bound to, when its slot still holds one.
+fn bound_applicator(host: &dyn ServerHost, player: PlayerRef, slot: u32) -> Option<ItemStack> {
+    let stack = inventory_stack_at(host, player, slot)?;
+    (stack.item().id(host) == FRAMED_APPLICATOR).then_some(stack)
+}
+
+/// The menu's items: the applicator's 16 slots over a 2-row chest (18),
+/// rebuilt as plain stacks from the carrier (item id + count).
+fn applicator_menu_items(
+    host: &dyn ServerHost,
+    content: &ApplicatorContent,
+) -> Vec<Option<ItemStack>> {
+    let mut items: Vec<Option<ItemStack>> = vec![None; 18];
+    for (slot, entry) in content.slots.iter().enumerate().take(APPLICATOR_SLOTS) {
+        if let Some((item, count)) = entry
+            && let Ok(id) = Identifier::parse(item)
+            && let Some(key) = host.item_key(&id)
+        {
+            let mut stack = ItemStack::of(key);
+            if stack.set_count(*count).is_ok() {
+                items[slot] = Some(stack);
+            }
+        }
+    }
+    items
+}
+
+/// Opens the bound applicator's menu for a player (a 2-row chest listing its
+/// internal slots) and records it for the click router.
+fn open_applicator_menu(host: &mut dyn ServerHost, uuid: u128, slot: u32) {
+    let Some(player) = host.player(uuid) else {
+        return;
+    };
+    let Some(stack) = bound_applicator(host, player, slot) else {
+        return;
+    };
+    let items = applicator_menu_items(host, &applicator_data(&stack));
+    let Ok(Some(window)) = host.open_menu(
+        uuid,
+        2,
+        Text::literal("Camo Applicator"),
+        items,
+        MenuReplace::CloseFirst,
+    ) else {
+        return;
+    };
+    applicator_menus()
+        .lock()
+        .expect("the applicator menu lock is held for one insert")
+        .insert(uuid, (window, slot));
+}
+
+/// Redraws an open applicator menu from its bound stack, closing it when
+/// the slot no longer holds an applicator.
+fn refresh_applicator_menu(host: &mut dyn ServerHost, uuid: u128) {
+    let Some((window, slot)) = applicator_menus()
+        .lock()
+        .expect("the applicator menu lock is held for one read")
+        .get(&uuid)
+        .copied()
+    else {
+        return;
+    };
+    let Some(player) = host.player(uuid) else {
+        return;
+    };
+    let Some(stack) = bound_applicator(host, player, slot) else {
+        host.close_menu(uuid);
+        applicator_menus()
+            .lock()
+            .expect("the applicator menu lock is held for one forget")
+            .remove(&uuid);
+        return;
+    };
+    let _ = host.menu_set_items(
+        uuid,
+        window,
+        applicator_menu_items(host, &applicator_data(&stack)),
+    );
+}
+
+/// Gives `count` of `item` to the player's main inventory (a matching
+/// partial stack first, then free slots, as `Inventory.add` does) and
+/// answers how many fitted; only what fitted may leave the applicator.
+fn give_count_to_inventory(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    item: &str,
+    count: u32,
+) -> u32 {
+    let Ok(id) = Identifier::parse(item) else {
+        return 0;
+    };
+    let Some(key) = host.item_key(&id) else {
+        return 0;
+    };
+    let max = host.max_stack_size(key).unwrap_or(64).max(1);
+    let mut moved = 0;
+    // Top up matching partial stacks first.
+    if let Some(slots) = player.inventory_slots(&*host) {
+        for (slot, stack) in &slots {
+            if moved >= count {
+                break;
+            }
+            if stack.item() != key || stack.count() >= max {
+                continue;
+            }
+            let add = max.saturating_sub(stack.count()).min(count - moved);
+            let mut grown = stack.clone();
+            if grown.set_count(stack.count() + add).is_ok()
+                && player.set_inventory_slot(host, *slot, Some(grown)).is_ok()
+            {
+                moved += add;
+            }
+        }
+    }
+    // Then free main-inventory slots, recomputed each round.
+    while moved < count {
+        let Some(slots) = player.inventory_slots(&*host) else {
+            break;
+        };
+        let occupied: Vec<u32> = slots.into_iter().map(|(slot, _)| slot).collect();
+        let Some(slot) = free_main_slot(&occupied) else {
+            break;
+        };
+        let amount = max.min(count - moved);
+        let mut stack = ItemStack::of(key);
+        if stack.set_count(amount).is_err() {
+            break;
+        }
+        if player.set_inventory_slot(host, slot, Some(stack)).is_err() {
+            break;
+        }
+        moved += amount;
+    }
+    moved
+}
+
+/// Takes `count` of `item` back out of the player's main inventory (the undo
+/// of a withdraw whose applicator write-back was refused).
+fn take_count_from_inventory(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    item: &str,
+    mut count: u32,
+) {
+    let Ok(id) = Identifier::parse(item) else {
+        return;
+    };
+    let Some(key) = host.item_key(&id) else {
+        return;
+    };
+    let Some(slots) = player.inventory_slots(&*host) else {
+        return;
+    };
+    for (slot, stack) in &slots {
+        if count == 0 {
+            break;
+        }
+        if stack.item() != key {
+            continue;
+        }
+        let take = stack.count().min(count);
+        let left = stack.count() - take;
+        let kept = if left == 0 {
+            None
+        } else {
+            let mut reduced = stack.clone();
+            if reduced.set_count(left).is_err() {
+                continue;
+            }
+            Some(reduced)
+        };
+        if player.set_inventory_slot(host, *slot, kept).is_ok() {
+            count -= take;
+        }
+    }
+}
+
+/// One click in an open applicator menu, routed by the slot's backing: a
+/// click on a player-inventory stack deposits it whole into the applicator
+/// (plain block items only); a click on an applicator slot withdraws what
+/// the inventory takes. The menu refills from the carrier afterwards.
+fn applicator_menu_clicked(host: &mut dyn ServerHost, event: &MenuClickedEvent) {
+    let Some((window, bound_slot)) = applicator_menus()
+        .lock()
+        .expect("the applicator menu lock is held for one read")
+        .get(&event.uuid)
+        .copied()
+    else {
+        return;
+    };
+    if window != event.window {
+        return;
+    }
+    let Some(menu) = host.menu(event.uuid, window) else {
+        return;
+    };
+    let Ok(slot) = usize::try_from(event.slot) else {
+        return;
+    };
+    let Some(backing) = menu.slot_backing(host, slot) else {
+        return;
+    };
+    let Some(player) = host.player(event.uuid) else {
+        return;
+    };
+    match backing {
+        MenuSlotBacking::Native(index) if index < APPLICATOR_SLOTS => {
+            let Some(bound) = bound_applicator(host, player, bound_slot) else {
+                return;
+            };
+            let mut content = applicator_data(&bound);
+            let Some((item, count)) = content.slots[index].clone() else {
+                return;
+            };
+            let moved = give_count_to_inventory(host, player, &item, count);
+            if moved == 0 {
+                return;
+            }
+            let _ = applicator_withdraw(&mut content, index, moved);
+            let written = with_applicator(&bound, &content).is_some_and(|built| {
+                player
+                    .set_inventory_slot(host, bound_slot, Some(built))
+                    .is_ok()
+            });
+            if !written {
+                // The carrier refused the shrink: take the gift back rather
+                // than duplicate the stack.
+                take_count_from_inventory(host, player, &item, moved);
+                return;
+            }
+        }
+        MenuSlotBacking::Player(inventory) if inventory <= 35 => {
+            let inventory = u32::try_from(inventory).ok().unwrap_or(u32::MAX);
+            if inventory == bound_slot {
+                return;
+            }
+            let Some(bound) = bound_applicator(host, player, bound_slot) else {
+                return;
+            };
+            let Some(clicked) = inventory_stack_at(host, player, inventory) else {
+                return;
+            };
+            let item_id = clicked.item().id(host);
+            let Some(block_key) = host.item_block(clicked.item()) else {
+                return;
+            };
+            if !runtime::is_camo_block(&block_key.id(host))
+                || !may_be_camo(clicked.components().is_some(), clicked.damage())
+            {
+                return;
+            }
+            let max = host.max_stack_size(clicked.item()).unwrap_or(64).max(1);
+            let mut content = applicator_data(&bound);
+            let leftover = applicator_deposit(&mut content, &item_id, clicked.count(), max);
+            if leftover == clicked.count() {
+                return;
+            }
+            let written = with_applicator(&bound, &content).is_some_and(|built| {
+                player
+                    .set_inventory_slot(host, bound_slot, Some(built))
+                    .is_ok()
+            });
+            if !written {
+                return;
+            }
+            let kept = if leftover == 0 {
+                None
+            } else {
+                let mut reduced = clicked.clone();
+                if reduced.set_count(leftover).is_err() {
+                    return;
+                }
+                Some(reduced)
+            };
+            let _ = player.set_inventory_slot(host, inventory, kept);
+        }
+        _ => return,
+    }
+    refresh_applicator_menu(host, event.uuid);
+}
+
 /// Lets a wrench/screwdriver/blueprint click reach a frame while sneaking
 /// (`use_block: True overrides sneak`): without it the game skips the block's
 /// use entirely for a sneaking player holding either hand full, and the
@@ -834,7 +1471,11 @@ fn tools_use_while_sneaking(host: HostSide<'_>, event: &mut RightClickBlockEvent
         return Flow::Continue;
     };
     let item = stack.item().id(&*server);
-    if item != FRAMED_WRENCH && item != FRAMED_SCREWDRIVER && item != FRAMED_BLUEPRINT {
+    if item != FRAMED_WRENCH
+        && item != FRAMED_SCREWDRIVER
+        && item != FRAMED_BLUEPRINT
+        && item != FRAMED_APPLICATOR
+    {
         return Flow::Continue;
     }
     let Some(level) = server.level(click.dimension.key().id()) else {
@@ -1669,6 +2310,57 @@ mod tests {
         // Blank, keyless and blockless patches read as carrying nothing.
         assert_eq!(blueprint_in_patch(&Compound::new()), None);
         assert_eq!(blueprint_in_patch(&patch_with(&[])), None);
+    }
+
+    #[test]
+    fn the_applicator_content_reads_from_the_custom_data_patch() {
+        // `{framedblocks: {applicator: {selected, slot0: {item, count}}}}` —
+        // the carrier the deposit router writes and the apply click reads.
+        let slot = |item: &str, count: Tag| {
+            let mut entry = Compound::new();
+            entry.insert("item".into(), Tag::String(item.into()));
+            entry.insert("count".into(), count);
+            entry
+        };
+        let mut applicator = Compound::new();
+        applicator.insert("selected".into(), Tag::Int(1));
+        applicator.insert(
+            "slot1".into(),
+            Tag::Compound(slot("minecraft:gold_block", Tag::Int(3))),
+        );
+        applicator.insert(
+            "slot2".into(),
+            Tag::Compound(slot("minecraft:stone", Tag::Long(0))),
+        );
+        let mut framed = Compound::new();
+        framed.insert("applicator".into(), Tag::Compound(applicator));
+        let mut mid = Compound::new();
+        mid.insert("framedblocks".into(), Tag::Compound(framed));
+        let mut patch = Compound::new();
+        patch.insert("minecraft:custom_data".into(), Tag::Compound(mid));
+        let content = applicator_in_patch(&patch);
+        assert_eq!(content.selected, 1);
+        assert_eq!(
+            content.slots[1],
+            Some(("minecraft:gold_block".to_owned(), 3))
+        );
+        assert_eq!(content.slots[2], None, "a zero count reads as empty");
+        assert_eq!(content.slots[0], None);
+        // Blank, keyless and out-of-range patches read as a blank applicator
+        // on slot 0 rather than stamping the wrong slot.
+        assert_eq!(
+            applicator_in_patch(&Compound::new()),
+            ApplicatorContent::blank()
+        );
+        let mut far = Compound::new();
+        far.insert("selected".into(), Tag::Int(99));
+        let mut framed_far = Compound::new();
+        framed_far.insert("applicator".into(), Tag::Compound(far));
+        let mut mid_far = Compound::new();
+        mid_far.insert("framedblocks".into(), Tag::Compound(framed_far));
+        let mut patch_far = Compound::new();
+        patch_far.insert("minecraft:custom_data".into(), Tag::Compound(mid_far));
+        assert_eq!(applicator_in_patch(&patch_far).selected, 0);
     }
 
     #[test]

@@ -1,11 +1,11 @@
-# Package receipt — framedblocks 0.2.11
+# Package receipt — framedblocks 0.2.12
 
 | field | value |
 |---|---|
-| version | `0.2.11` |
+| version | `0.2.12` |
 | file | `framedblocks.hmod` |
-| bytes | 99,349 |
-| sha256 | `20445b7634e1aac30a867746fc2431fc5177d5b703f832ba5fb3ef58979bef00` |
+| bytes | 112,059 |
+| sha256 | `96270780e9dce7d5cea8a536fc56768a82e3abeefe25872bbe44948de1f93ff8` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` |
