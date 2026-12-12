@@ -87,6 +87,10 @@ pub const MARKED_ITEM_AUX_TRANSFORM: [f32; 12] = [
 ];
 /// The hammer that removes a camo (`FBContent.ITEM_FRAMED_HAMMER`).
 pub const FRAMED_HAMMER: &str = "framedblocks:framed_hammer";
+/// The wrench that rotates a frame (`FBContent.ITEM_FRAMED_WRENCH`).
+pub const FRAMED_WRENCH: &str = "framedblocks:framed_wrench";
+/// The screwdriver that rotates a camo (`FBContent.ITEM_FRAMED_SCREWDRIVER`).
+pub const FRAMED_SCREWDRIVER: &str = "framedblocks:framed_screwdriver";
 /// Air is never a camo (`AbstractBlockCamoContainerFactory.validateCamo`).
 pub const AIR: &str = "minecraft:air";
 /// The frame texture the client draws when no camo is set
@@ -180,6 +184,169 @@ pub fn camo_action<'a>(held: Held<'a>, camo: Option<&str>) -> CamoAction<'a> {
         (Held::Hammer, Some(_)) => CamoAction::Remove,
         _ => CamoAction::None,
     }
+}
+
+/// Which way a wrench turns (upstream's `RotationDirection`): clockwise is
+/// the plain click, counterclockwise the sneaking click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spin {
+    /// `Rotation.CLOCKWISE_90`: north -> east -> south -> west.
+    Clockwise,
+    /// `Rotation.COUNTERCLOCKWISE_90`: north -> west -> south -> east.
+    Counterclockwise,
+}
+
+/// What a wrench click does to a frame: the frame-state `writes` to apply,
+/// and whether the block entity is notified, which carrier-rotates the camo
+/// the same way (`applyWrenchRotation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameSpin {
+    pub writes: Vec<(String, String)>,
+    pub carrier: Option<Spin>,
+}
+
+/// The value a horizontal facing takes after a quarter turn (`Direction.rotateY`).
+fn turn_horizontal(value: &str, spin: Spin) -> &'static str {
+    match (value, spin) {
+        ("north", Spin::Clockwise) | ("south", Spin::Counterclockwise) => "east",
+        ("east", Spin::Clockwise) | ("west", Spin::Counterclockwise) => "south",
+        ("south", Spin::Clockwise) | ("north", Spin::Counterclockwise) => "west",
+        ("west", Spin::Clockwise) | ("east", Spin::Counterclockwise) => "north",
+        _ => "",
+    }
+}
+
+fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    props
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+/// The framed wrench on a frame (PRIMARY mode, upstream's default:
+/// `IFramedBlock.handleUse` checks `isWrenchRotationTool` before the block
+/// entity ever sees the click). Per shape, from the upstream overrides:
+/// stairs and the fence gate Y-rotate their `facing` and notify the block
+/// entity, so their camo carrier-rotates with them; the slab cycles its
+/// half property in both modes and directions (`FramedSlabBlock.rotate`),
+/// which on this port's slab template is `type` bottom<->top (a double slab
+/// has no half to cycle) and never notifies; the cube, the marked cubes and
+/// the fence do not turn at all (the fence's `rotate` returns the state
+/// itself) — `None`, the click upstream answers FAIL.
+pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
+    match block {
+        FRAMED_STAIRS | FRAMED_FENCE_GATE => {
+            let turned = turn_horizontal(prop_value(props, "facing")?, spin);
+            if turned.is_empty() {
+                return None;
+            }
+            Some(FrameSpin {
+                writes: vec![("facing".to_owned(), turned.to_owned())],
+                carrier: Some(spin),
+            })
+        }
+        FRAMED_SLAB => {
+            let flipped = match prop_value(props, "type") {
+                Some("bottom") => "top",
+                Some("top") => "bottom",
+                _ => return None,
+            };
+            Some(FrameSpin {
+                writes: vec![("type".to_owned(), flipped.to_owned())],
+                carrier: None,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether a property's legal values are exactly an axis's (`x`, `y`, `z`):
+/// the value-class test upstream's default rotator makes, read from the
+/// registry definition's values instead of the Java type.
+fn is_axis_values(values: &[String]) -> bool {
+    values.len() == 3
+        && ["x", "y", "z"]
+            .iter()
+            .all(|axis| values.iter().any(|v| v == axis))
+}
+
+/// Whether a property's legal values are all directions.
+fn is_direction_values(values: &[String]) -> bool {
+    values.len() >= 2
+        && values
+            .iter()
+            .all(|v| ["down", "up", "north", "south", "west", "east"].contains(&v.as_str()))
+}
+
+/// The camo writes of a carrier rotation (`adjustForCarrierRotation`: the
+/// camo state rotates with its frame) — horizontal facings turn with the
+/// frame, an axis swaps x/z under a quarter turn about Y, and up/down and
+/// every other property stay. Only properties that change are returned.
+pub fn carrier_rotate(
+    props: &[(String, String)],
+    defs: &[(String, Vec<String>)],
+    spin: Spin,
+) -> Vec<(String, String)> {
+    let mut writes = Vec::new();
+    for (name, value) in props {
+        let Some((_, values)) = defs.iter().find(|(def_name, _)| def_name == name) else {
+            continue;
+        };
+        let turned = if is_axis_values(values) {
+            match value.as_str() {
+                "x" => "z",
+                "z" => "x",
+                _ => "",
+            }
+        } else if is_direction_values(values) {
+            turn_horizontal(value, spin)
+        } else {
+            ""
+        };
+        if !turned.is_empty() && turned != value {
+            writes.push((name.clone(), turned.to_owned()));
+        }
+    }
+    writes
+}
+
+/// The screwdriver on a camo (upstream's configuration tool): cycle the
+/// first axis-or-direction property of the camo block's definition, in
+/// definition (declaration) order — `DefaultBlockCamoRotator` — with the
+/// registered single-property rotators upstream keeps for pillar blocks'
+/// `axis` (the default finds it first on a log anyway), directional blocks'
+/// `facing` (likewise), and the redstone lamp's `lit`. `defs` is the camo
+/// block's registry definition (name, legal values) in declaration order.
+/// `None` when the camo has no rotatable property — upstream's
+/// `canRotateCamo() == false`, answered FAIL.
+pub fn camo_cycle(
+    block: &str,
+    props: &[(String, String)],
+    defs: &[(String, Vec<String>)],
+) -> Option<Vec<(String, String)>> {
+    let next_in = |values: &[String], current: &str| {
+        let at = values.iter().position(|v| v == current)?;
+        Some(values[(at + 1) % values.len()].clone())
+    };
+    if block == "minecraft:redstone_lamp"
+        && let Some(lit) = prop_value(props, "lit")
+        && let Some((_, values)) = defs.iter().find(|(name, _)| name == "lit")
+        && let Some(next) = next_in(values, lit)
+    {
+        return Some(vec![("lit".to_owned(), next)]);
+    }
+    for (name, values) in defs {
+        if !is_axis_values(values) && !is_direction_values(values) {
+            continue;
+        }
+        let Some(current) = prop_value(props, name) else {
+            continue;
+        };
+        if let Some(next) = next_in(values, current) {
+            return Some(vec![(name.clone(), next)]);
+        }
+    }
+    None
 }
 
 /// One box of a frame's shape: its `from` and `to` corners in texels, 16 to a
@@ -1022,6 +1189,220 @@ mod tests {
         assert_eq!(camo_item_model("gold_block"), None);
         assert_eq!(camo_item_model(FRAMED_CUBE), None);
         assert_eq!(camo_item_model(""), None);
+    }
+
+    fn pair_props(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    fn pair_defs(list: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+        list.iter()
+            .map(|(name, values)| {
+                (
+                    (*name).to_owned(),
+                    values.iter().map(|v| (*v).to_owned()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_wrench_turns_stairs_facing_and_notifies_the_camo() {
+        let props = pair_props(&[
+            ("facing", "east"),
+            ("half", "bottom"),
+            ("shape", "straight"),
+            ("waterlogged", "false"),
+        ]);
+        let spin = frame_wrench(FRAMED_STAIRS, &props, Spin::Clockwise).expect("stairs turn");
+        assert_eq!(spin.writes, pair_props(&[("facing", "south")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let spin = frame_wrench(FRAMED_STAIRS, &props, Spin::Counterclockwise)
+            .expect("sneaking turns the other way");
+        assert_eq!(spin.writes, pair_props(&[("facing", "north")]));
+        assert_eq!(spin.carrier, Some(Spin::Counterclockwise));
+    }
+
+    #[test]
+    fn the_wrench_turns_the_gate_facing_and_notifies_the_camo() {
+        let props = pair_props(&[("facing", "west"), ("open", "false"), ("in_wall", "false")]);
+        let spin = frame_wrench(FRAMED_FENCE_GATE, &props, Spin::Clockwise).expect("gate turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "north")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn the_wrench_flips_the_slab_half_without_touching_the_camo() {
+        // Upstream `FramedSlabBlock.rotate` cycles `TOP` in both modes and
+        // directions; on this port's slab template that is `type` bottom<->top.
+        let bottom = pair_props(&[("type", "bottom"), ("waterlogged", "false")]);
+        let spin = frame_wrench(FRAMED_SLAB, &bottom, Spin::Clockwise).expect("slab flips");
+        assert_eq!(spin.writes, pair_props(&[("type", "top")]));
+        assert_eq!(spin.carrier, None);
+        let top = pair_props(&[("type", "top"), ("waterlogged", "false")]);
+        let spin = frame_wrench(FRAMED_SLAB, &top, Spin::Counterclockwise).expect("slab flips");
+        assert_eq!(spin.writes, pair_props(&[("type", "bottom")]));
+        let double = pair_props(&[("type", "double"), ("waterlogged", "false")]);
+        assert_eq!(frame_wrench(FRAMED_SLAB, &double, Spin::Clockwise), None);
+    }
+
+    #[test]
+    fn the_wrench_leaves_cube_fence_and_marked_frames_alone() {
+        // Upstream: the cube's default rotation changes nothing (no facing),
+        // the fence's `rotate` returns the state itself, and the marked cubes
+        // inherit the cube's behaviour — all three answer FAIL, no writes.
+        assert_eq!(
+            frame_wrench(FRAMED_CUBE, &pair_props(&[]), Spin::Clockwise),
+            None
+        );
+        assert_eq!(
+            frame_wrench(FRAMED_BOUNCY_CUBE, &pair_props(&[]), Spin::Clockwise),
+            None
+        );
+        assert_eq!(
+            frame_wrench(
+                FRAMED_FENCE,
+                &pair_props(&[
+                    ("north", "true"),
+                    ("east", "false"),
+                    ("south", "true"),
+                    ("west", "false"),
+                    ("waterlogged", "false")
+                ]),
+                Spin::Clockwise
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_carrier_rotation_turns_the_camo_with_its_frame() {
+        // `adjustForCarrierRotation`: the camo state rotates with the frame —
+        // horizontal facing turns, an axis swaps x/z, up/down stay.
+        let stairs_defs = pair_defs(&[
+            ("facing", &["north", "east", "south", "west"]),
+            ("half", &["top", "bottom"]),
+            ("shape", &["straight", "inner_left"]),
+            ("waterlogged", &["true", "false"]),
+        ]);
+        let props = pair_props(&[
+            ("facing", "east"),
+            ("half", "bottom"),
+            ("shape", "straight"),
+            ("waterlogged", "false"),
+        ]);
+        assert_eq!(
+            carrier_rotate(&props, &stairs_defs, Spin::Clockwise),
+            pair_props(&[("facing", "south")])
+        );
+        assert_eq!(
+            carrier_rotate(&props, &stairs_defs, Spin::Counterclockwise),
+            pair_props(&[("facing", "north")])
+        );
+        let log_defs = pair_defs(&[("axis", &["x", "y", "z"])]);
+        assert_eq!(
+            carrier_rotate(&pair_props(&[("axis", "x")]), &log_defs, Spin::Clockwise),
+            pair_props(&[("axis", "z")])
+        );
+        assert_eq!(
+            carrier_rotate(&pair_props(&[("axis", "y")]), &log_defs, Spin::Clockwise),
+            pair_props(&[])
+        );
+        let piston_defs =
+            pair_defs(&[("facing", &["down", "up", "north", "south", "west", "east"])]);
+        assert_eq!(
+            carrier_rotate(
+                &pair_props(&[("facing", "up")]),
+                &piston_defs,
+                Spin::Clockwise
+            ),
+            pair_props(&[])
+        );
+        assert_eq!(
+            carrier_rotate(
+                &pair_props(&[("facing", "north")]),
+                &piston_defs,
+                Spin::Clockwise
+            ),
+            pair_props(&[("facing", "east")])
+        );
+    }
+
+    #[test]
+    fn the_screwdriver_cycles_a_log_camos_axis() {
+        let defs = pair_defs(&[("axis", &["x", "y", "z"])]);
+        let mut props = pair_props(&[("axis", "x")]);
+        for want in ["y", "z", "x"] {
+            let writes = camo_cycle("minecraft:oak_log", &props, &defs).expect("log cycles");
+            assert_eq!(writes, pair_props(&[("axis", want)]));
+            props = pair_props(&[("axis", want)]);
+        }
+    }
+
+    #[test]
+    fn the_screwdriver_cycles_facing_in_definition_order() {
+        let defs = pair_defs(&[
+            ("facing", &["north", "east", "south", "west"]),
+            ("half", &["top", "bottom"]),
+        ]);
+        let props = pair_props(&[("facing", "east"), ("half", "bottom")]);
+        assert_eq!(
+            camo_cycle("minecraft:oak_stairs", &props, &defs),
+            Some(pair_props(&[("facing", "south")]))
+        );
+        // The first axis/direction property in declaration order is the one
+        // upstream's default rotator cycles.
+        let both = pair_props(&[("facing", "north"), ("axis", "x")]);
+        let axis_first = pair_defs(&[("axis", &["x", "y", "z"]), ("facing", &["north", "south"])]);
+        assert_eq!(
+            camo_cycle("minecraft:oak_log", &both, &axis_first),
+            Some(pair_props(&[("axis", "y")]))
+        );
+        let facing_first =
+            pair_defs(&[("facing", &["north", "south"]), ("axis", &["x", "y", "z"])]);
+        assert_eq!(
+            camo_cycle("minecraft:oak_log", &both, &facing_first),
+            Some(pair_props(&[("facing", "south")]))
+        );
+    }
+
+    #[test]
+    fn the_screwdriver_refuses_a_camo_with_no_rotatable_property() {
+        assert_eq!(
+            camo_cycle("minecraft:gold_block", &pair_props(&[]), &[]),
+            None
+        );
+        let defs = pair_defs(&[("snowy", &["true", "false"])]);
+        assert_eq!(
+            camo_cycle(
+                "minecraft:grass_block",
+                &pair_props(&[("snowy", "false")]),
+                &defs
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn the_screwdriver_cycles_the_redstone_lamps_lit_property() {
+        // Upstream registers a single-property rotator for the lamp's `lit`.
+        let defs = pair_defs(&[("lit", &["true", "false"])]);
+        assert_eq!(
+            camo_cycle(
+                "minecraft:redstone_lamp",
+                &pair_props(&[("lit", "true")]),
+                &defs
+            ),
+            Some(pair_props(&[("lit", "false")]))
+        );
+    }
+
+    #[test]
+    fn the_tool_ids_are_the_upstream_items() {
+        assert_eq!(FRAMED_WRENCH, "framedblocks:framed_wrench");
+        assert_eq!(FRAMED_SCREWDRIVER, "framedblocks:framed_screwdriver");
     }
 
     #[test]

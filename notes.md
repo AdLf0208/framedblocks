@@ -177,14 +177,16 @@ answered true, which made a removed camo draw `Camo("")`).
 
 1. **One frame shape only** (the full cube). Slopes, panels, pillars, doors,
    double blocks, waterlogging, `alt`/`reinforced`/`solid_bg`, glowstone,
-   intangibility, overlays, the camo applicator, wrench rotation, camo
-   rotation, state cycling and the item's camo preview are not ported.
+   intangibility, overlays and the camo applicator are not ported. (Wrench
+   frame rotation, screwdriver camo rotation and the cube-family item camo
+   preview shipped in 0.2.9 / 0.2.8 below.)
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
-   item that carries a state), and the wrench/applicator that would rotate one
-   are not ported, so a non-default state is set by
-   `/framedblocks camo <x> <y> <z> <state>` (a command or a blueprint).
+   item that carries a state). The wrench (frame rotation) and screwdriver
+   (camo rotation) shipped in 0.2.9; the applicator and blueprint are still not
+   ported, so a non-default state is also set by
+   `/framedblocks camo <x> <y> <z> <state>` (a command).
 3. **The camo returns on a player break, on an explosion break, on a
    level-side break, and on a mob break that drops loot.** The player path
    reads the block entity in `on_destroyed_by_player`; the explosion path
@@ -2391,3 +2393,220 @@ shot, a log camo's `axis` cycles x to z, an uncamo'd frame is untouched by
 the click, and a `SELFTEST_WRENCH` inverted leg (state asserted unchanged)
 → `FAIL`/`EXIT:1`. TDD red first (pure rotation rule over camo states),
 patch bump, its own counterfactual.
+
+## Slice 0.2.9 — framed wrench and screwdriver (2026-12-12)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.9**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/wrench/` (`gate.log`, `red.log`, `unit-lint.log`,
+`unit-lint2.log`, `package.log`–`package4.log`, `e2e-main.log`, `e2e-selftest.log`,
+`e2e-flake-phase19.log`, `screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-wrench.md`.
+
+### Gate first — verdicts with citations (`wrench/gate.log`)
+
+Upstream splits the tools the brief's parenthetical merges, and both halves are
+ported (deviation 1 named them separately: "wrench rotation, camo rotation"):
+
+- **The framed wrench rotates the frame.** `IFramedBlock.handleUse`
+  (`api/block/IFramedBlock.java:174-192`) checks `isWrenchRotationTool` before the
+  block entity interaction; PRIMARY mode (the default stack mode,
+  `common/item/FramedWrenchItem.java:24`) Y-rotates the frame state, sneaking
+  reverses (`RotationDirection.of`, `api/util/RotationDirection.java:60-62`).
+  Per shipped shape: stairs PRIMARY Y-rotates and SECONDARY cycles `HALF`,
+  notify = mode default (`FramedStairsBlock.java:138-150`); slab cycles `TOP`
+  in both modes/directions, no notify (`FramedSlabBlock.java:92-94`); fence
+  returns the state unchanged (`FramedFenceBlock.java:123-125`); fence gate
+  Y-rotates, notify always DEFAULT (`FramedFenceGateBlock.java:104-106`); cube
+  and the marked cubes have no override and no facing — nothing turns. On
+  notify the block entity carrier-rotates the camo
+  (`FramedBlockEntity.java:657-675`).
+- **The framed screwdriver rotates the camo.** `FramedBlockEntity.java:132-134`:
+  camo set, not sneaking, configuration tool (`Utils.java:332-334`) →
+  `rotateCamo`. The rotator cycles the first axis/direction property in
+  declaration order (`DefaultBlockCamoRotator.java:20-29`), with registered
+  single-property rotators for pillar `axis`, directional `facing` and the
+  redstone lamp's `lit` (`BlockCamoRotators.java:31-34,73-80`); `FAIL` when
+  nothing can rotate.
+- **Pin surfaces, all present:** `BlockPart::use_item_on` with the held stack
+  (existing hammer path); frame state write `ServerHost::set_block_property`
+  ("the block entity stays", `host/block_states.rs:69`); sneak read
+  (`player_is_secondary_use_active`, `host/players.rs`); camo definitions with
+  legal values in registry order (`host.block_states().definition`,
+  `block/block_states.rs:154`) — the faithful cycle source; camo write via the
+  existing `merge_data` path; `InteractionResult::Fail` for upstream's
+  consumed-click no-ops.
+- **SECONDARY wrench mode: not ported (surface present).** The mode toggle
+  (sneak-use in air, `FramedWrenchItem.java:28-35`) and stairs' SECONDARY
+  half-cycle are deferred: PRIMARY is the default stack mode and covers the
+  brief's assertions. The toggle surface exists (`ItemPart::use_item` +
+  stack components, as the itemcamo slice reads them) — recorded as deferred,
+  not blocked.
+- **Sneak delivery needed one more surface, measured in game:** with shift
+  physically held, the game skips the block's use before `use_item_on`
+  (the frame did not turn at all); with `ctl interact --sneak` alone the hook
+  ran but read not-sneaking. `right_click_block`'s `use_block: True overrides
+  sneak` (`hooks/right_click_block.rs:13`) is the route: this mod sets it for
+  wrench/screwdriver clicks on frames only (`tools_use_while_sneaking`, the
+  bibliocraft precedent), after which held-shift clicks reach `use_item_on`
+  with the flag set. Both sneak legs then pass in game.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_WRENCH`/`FRAMED_SCREWDRIVER`; `Spin::{Clockwise,Counterclockwise}`; `frame_wrench(block, props, spin) -> Option<FrameSpin{writes, carrier}>` (stairs/gate facing turn + carrier notify, slab `type` flip with no notify — upstream's `TOP` cycle mapped onto this port's slab template, double unchanged — cube/fence/marked `None`); `carrier_rotate(props, defs, spin)` (horizontal facing turns, axis swaps x/z, up/down stay, classification by definition value sets); `camo_cycle(block, props, defs)` (redstone-lamp `lit` special case, else first axis/direction-classified definition property present in the camo, cycled in definition order). 10 tests. |
+| `src/camo_state.rs` | `render_state(block, props)` — the inverse of `parse`, for writing a rotated camo back. 1 test. |
+| `src/lib.rs` | `use_item_on` branches wrench/screwdriver before the camo plan (upstream's order: wrench in `handleUse` before the BE, screwdriver inside it after the removal tool). Wrench: frame props from `event.state`, writes via `set_block_property`, carrier-rotates the stored camo when notified; no-turn shapes answer `Fail`. Screwdriver: sneaking or uncamo'd falls through, unrotatable camo answers `Fail`, else the cycled camo is written back with its item unchanged. `Hooks::right_click_block` sneak override above. |
+| content | `framed_wrench` + `framed_screwdriver` items (stick template, stack 1), handheld models, textures (upstream bytes, byte-identical to the jar), jar recipes (screwdriver's `#c:rods/wooden` as concrete `minecraft:stick`, the marked-cube precedent), en/pt lang, creative tab. The jar's `c:tools/wrench` tag is not carried: `c:` is a foreign namespace this package cannot own. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.9; description names both tools. |
+| `tools/e2e.sh` | phase 20 (both recipes crafted, wrench stairs/gold + sneak-reverse + carrier legs, screwdriver log-axis/stairs-facing/sneak/uncamo'd/non-rotatable legs), `SELFTEST_WRENCH`, reload renumbered 21. |
+
+### Upstream defect / measured correction
+
+No upstream defect was reproduced. One brief parenthetical does not survive:
+"gold stair-camo'd `framed_stairs` right-clicked with the wrench reads
+`facing=south`" holds for the wrench (frame Y-rotation east→south and the
+carrier-rotated camo east→south, both proved below), but the screwdriver's
+vanilla `cycle` walks definition order `[north,south,west,east]` for a
+horizontal facing, so a stairs camo cycles east→**north** (measured in game;
+the pin's Direction enum order, `geometry/mod.rs:44-51`). The harness asserts
+north with the derivation in its comment.
+
+### TDD red → green
+
+Red first (`wrench/red.log`): the ten new tests against the missing API —
+42 errors (`frame_wrench`/`carrier_rotate`/`camo_cycle`/`Spin`/constants not
+found), `UNIT_EXIT:101`. Green: **67 passed** (56 carried + 10 runtime + 1
+`camo_state`), `cargo fmt --check` clean, clippy `-D warnings` exit 0
+(`unit-lint.log`, `unit-lint2.log` — one round fixed an unused import, two
+collapsible-`if` sets and a complex-type return).
+
+### In game (phase 20, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-wrench.log` (copy in `wrench/e2e-main.log`): **PASS**,
+`EXIT:0`, phases 1–21 in one run (itemcamo phase 19 green in the same run).
+Verbatim phase-20 readbacks:
+
+```
+== 20. the framed wrench turns a frame, the screwdriver cycles its camo ==
+  wrench grid result: framedblocks:framed_wrench 1
+  screwdriver grid result: framedblocks:framed_screwdriver 1
+  frame block before the wrench: {... "state":"framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"}
+  east stair goldwide: 20084 in wrench-stairs-east.png
+  frame block after the wrench: {... "state":"framedblocks:framed_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]"}
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  south stair goldwide: 19290 in wrench-stairs-south.png
+  frame block after the sneaking wrench: {... "state":"framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"}
+  read: framedblocks camo 100 200 100 = minecraft:oak_stairs[facing=east,...] (item minecraft:oak_stairs)
+  read: framedblocks camo 100 200 100 = minecraft:oak_stairs[facing=south,...] (item minecraft:oak_stairs)
+  read: framedblocks camo 100 200 100 = none
+  read: framedblocks camo 100 200 100 = minecraft:oak_log[axis=x] ...
+  read: ... = minecraft:oak_log[axis=y] ...
+  read: ... = minecraft:oak_log[axis=z] ...
+  read: ... = minecraft:oak_log[axis=z] ...   (sneaking screwdriver: unchanged)
+  read: ... = minecraft:oak_stairs[facing=north,...]   (screwdriver cycle east -> north)
+  read: ... = minecraft:gold_block ...   (nothing to cycle: unchanged)
+```
+
+Vision (kept shots in `wrench/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces the earlier run's counts
+exactly — 19,263 east / 17,746 south; the PASS run read 20,084 / 19,290):
+
+- `wrench-stairs-east.png`: gold stair with the raised step half toward the
+  back-right (east), low step in front. Parsed `facing=east`. Agrees.
+- `wrench-stairs-south.png`: the tall half now toward the viewer — full-height
+  front face, flat top. Parsed `facing=south`. Agrees. No discrepancy.
+
+Counterfactual: `SELFTEST_WRENCH=1` (`e2e-selftest-wrench.log`) asserts the
+turned frame still faces east → **FAIL**, `EXIT:1`.
+
+Harness defects found and fixed (no production change beyond the sneak
+override above): the first `frame_is` used `execute if block`'s `.ok`, which
+stayed true on a failed test — a vacuous assert the sneaking leg exposed
+(frame really read west while the assert passed); it now compares the
+`ctl block` `.state` string exactly. `$PRESENTwide` in two echo lines parsed
+as one variable under `set -u`. Sneak delivery took the two steps recorded
+under the gate (held shift alone skips `use_item_on`; `--sneak` alone leaves
+the flag unset at hook time).
+
+**Flake record:** one main run (`wrench/e2e-flake-phase19.log`) failed phase
+19 with the placed break dropping `gold_block: 2` where previous packages
+read 1; the identical binary re-ran PASS with gold 1 (`e2e-main.log`). The
+double-add paths are the loot stash (single per position by construction)
+plus `block_drops`' mob discriminator, so that run's `block_drops` breaker
+reads differed; the cause was not isolated beyond that — both logs are kept,
+and no discriminator code changed in this slice.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **67 passed**, 0 failed |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **85,663 B**, sha256 `c5e375770d0c8f7f954d1773fcafcc7156a7ecb403927e060f3828aa97d748b5` both times, `BUILD2_IDENTICAL` (a third build after a test-only edit reverted confirmed `PACKAGE_UNCHANGED`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-wrench.log`) | **PASS**, `EXIT:0` (phases 1–21) |
+| in game, `SELFTEST_WRENCH=1` (`e2e-selftest-wrench.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.9 code; scoped
+compile/package steps used `BUILD_LOCAL=1` because the SDK lives in-tree
+beside the port). Package sha256 **changed**: publishable **yes** — the
+orchestrator appends 0.2.9 to PR #1946; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| wrench turns framed_stairs facing east->south (parsed block state) | `tested` | phase 20: `ctl block` state east→south; gold camo untouched; shots read (step visibly turned), recount exact |
+| sneaking wrench turns back south->east | `tested` | phase 20: held-shift click via the `right_click_block` override; parsed state east |
+| camo carrier-rotates with a notified frame (oak_stairs camo east->south) | `tested` | phase 20: readout `facing=east` → `facing=south` after one wrench click |
+| screwdriver cycles a log camo's axis x->y->z | `tested` | phase 20: readout axis x, y, z on successive clicks |
+| screwdriver cycles a stairs camo's facing in definition order (east->north) | `tested` | phase 20: readout `facing=north` (vanilla cycle order; see correction above) |
+| screwdriver leaves an uncamo'd frame and an unrotatable camo alone; sneaking screwdriver does not cycle | `tested` | phase 20: readout `none` stays, gold stays, axis=z stays under held shift |
+| wrench/screwdriver recipes craft with ingredients consumed | `tested` | phase 20: grid results `framed_wrench 1` / `framed_screwdriver 1`; frame/stick counts consumed (wrench) |
+| slab half flip, gate facing turn, cube/fence/marked no-turn | `unit-tested only` | `runtime.rs` frame_wrench tests; no separate in-game click legs for those shapes this slice |
+| SECONDARY wrench mode (toggle + stairs half-cycle) | `not ported` (surface present) | gate.log; deferred as recorded there |
+| redstone-lamp `lit` screwdriver cycle; datapack/custom camo rotators | `unit-tested only` / `not ported` | `camo_cycle` tests (lamp); no rotator datamaps ship in the jar |
+| `c:tools/wrench` tag membership | `not carried` | foreign namespace; recorded under What changed |
+| everything from the 0.2.8 tables | unchanged | phases 1–19, 21 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.9 (supersedes 0.2.8). Two rotation tools ship. The framed
+> wrench turns the frame itself: stairs and fence gates turn their facing
+> (sneak turns back) and their camo turns with them, a slab flips its half,
+> and the cube, fence and marked cubes do not turn — upstream's per-shape
+> rules. The framed screwdriver cycles a camo's first axis/direction
+> property (a log's axis, a stairs' facing in definition order, a redstone
+> lamp's lit state), leaving an uncamo'd frame or an unrotatable camo alone,
+> and doing nothing while sneaking. Both tools craft from a framed cube and
+> sticks and sit in the creative tab. The wrench's secondary mode (stairs
+> half-cycle) is not included. `src/runtime.rs` gains `frame_wrench`,
+> `carrier_rotate` and `camo_cycle` (10 tests, 67 total); the package is
+> 85,663 B, sha256 `c5e37577…48b5`.
+
+## Next slice
+
+The **framed blueprint** (same deep tier), from deviation 1's not-ported list
+(*"the camo applicator, wrench rotation, camo rotation..."* — both rotations
+now shipped) and deviation 2's remaining routes (applicator/blueprint). Gap
+line: deviation 1/2 as updated in 0.2.9. Why it fits the tier: it is the same
+`use_item_on` + stored-state surface this slice used — a blueprint item
+carries a copied frame (state + camo) in its stack components, the exact
+carrier the itemcamo slice proved (0.2.8), and applies it on click. Gate
+first on upstream's blueprint semantics (what it copies — camo only or frame
+state and flags too, which clicks apply/remove, sneak variants) with
+file:line verdicts, and on the pin's stack-component write surface for the
+copy click. The in-game assertion that would prove it: a blueprint copied
+from a gold-camo'd `framed_stairs[facing=south]` applied to an empty
+`framed_cube` reads the gold camo in the readout and draws it at the cube
+aim, a blank blueprint leaves a frame untouched (differential), and a
+`SELFTEST_BLUEPRINT` inverted leg → `FAIL`/`EXIT:1`. TDD red first (pure
+copy/apply rule over stack data), patch bump, its own counterfactual.

@@ -20,25 +20,25 @@ use mod_api::{
     self, BlockDropsEvent, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart,
     BlockEntitySubmitEvent, BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites,
     BlockState, ClientHost, Command, CommandArgument, CommandArgumentValue, Compound, CubeFace,
-    Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, Identifier, InteractionResult, ItemDrop,
-    ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent,
-    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent,
-    RegisterSpecialModelRendererEvent, Registrar, RegistrationContext, RunModCommandEvent,
-    ServerHost, ServerTickEvent, ServerTickPhase, SettingSpec, SpecialModelPart,
-    SpecialModelRenderer, Tag, Text, UseItemOnEvent,
+    Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, HostBlockStates, HostSide, Identifier,
+    InteractionResult, ItemDrop, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide,
+    LivingRef, LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
+    RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar, RegistrationContext,
+    RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemOnEvent,
 };
 
 pub mod camo_state;
 pub mod runtime;
 
-use camo_state::CamoState;
+use camo_state::{CamoState, render_state};
 use runtime::{
     BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE,
-    FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMES, Held,
-    ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
-    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING,
-    camo_item_model, frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview,
-    marked_overlay,
+    FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER,
+    FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE,
+    ItemPreview, MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render,
+    SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, camo_cycle, camo_item_model, carrier_rotate,
+    frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview, marked_overlay,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -110,6 +110,14 @@ impl Hooks for Mod {
         event
             .renderers
             .register(ITEM_CAMO_TYPE.into(), Arc::new(FrameItemPreview));
+    }
+
+    /// Sneaking must still reach a frame's `use_item_on` with the wrench or
+    /// screwdriver in hand, or neither tool could read the player's sneak
+    /// state (turn the other way; leave the camo alone). The game's sneak
+    /// skip would otherwise eat the click before the Part is asked.
+    fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        tools_use_while_sneaking(host, event)
     }
 
     /// `/framedblocks camo <x> <y> <z> [state]`: without a state, the readout the e2e and a
@@ -241,7 +249,10 @@ struct Frame;
 #[mod_api::horizon_part]
 impl BlockPart for Frame {
     /// `FramedBlockEntity.handleInteraction`: a block item on an empty frame applies its block;
-    /// the framed hammer removes a set camo; anything else leaves the click to the game.
+    /// the framed hammer removes a set camo; anything else leaves the click to the game. The
+    /// framed wrench is checked first (`IFramedBlock.handleUse` rotates the frame before the
+    /// block entity is asked) and the framed screwdriver rotates the camo inside the
+    /// interaction, after the removal tool.
     fn use_item_on(
         &self,
         host: &mut dyn ServerHost,
@@ -250,6 +261,28 @@ impl BlockPart for Frame {
         let click = event.click;
         let level = host.level(click.dimension.key().id())?;
         let (camo, camo_item) = camo_at(host, level, click.pos);
+        let held_id = click.stack.map(|stack| stack.item().id(host));
+        if held_id.as_deref() == Some(FRAMED_WRENCH) {
+            return wrench_click(
+                host,
+                event.state,
+                level,
+                click.pos,
+                click.player,
+                camo.as_deref(),
+                camo_item.as_deref(),
+            );
+        }
+        if held_id.as_deref() == Some(FRAMED_SCREWDRIVER) {
+            return screwdriver_click(
+                host,
+                level,
+                click.pos,
+                click.player,
+                camo.as_deref(),
+                camo_item.as_deref(),
+            );
+        }
         match camo_plan(host, click.stack, camo.as_deref()) {
             Plan::Apply { state, item } => {
                 if !write_camo(host, level, click.pos, &state, &item) {
@@ -538,6 +571,152 @@ fn apply_stack_camo(
         .map(|item| item.id(host))
         .unwrap_or_default();
     write_camo(host, level, pos, &canonical, &item)
+}
+
+/// Lets a wrench/screwdriver click reach a frame while sneaking
+/// (`use_block: True overrides sneak`): without it the game skips the block's
+/// use entirely for a sneaking player holding either hand full, and the
+/// tools could never read the sneak state their semantics turn on. Only a
+/// frame under a tool click is overridden; everything else keeps vanilla's
+/// answer.
+fn tools_use_while_sneaking(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+    let HostSide::Server(server) = host else {
+        return Flow::Continue;
+    };
+    let click = event.click;
+    let Some(stack) = click.stack else {
+        return Flow::Continue;
+    };
+    let item = stack.item().id(&*server);
+    if item != FRAMED_WRENCH && item != FRAMED_SCREWDRIVER {
+        return Flow::Continue;
+    }
+    let Some(level) = server.level(click.dimension.key().id()) else {
+        return Flow::Continue;
+    };
+    let Some(block) = level.block(&*server, click.pos) else {
+        return Flow::Continue;
+    };
+    if !is_frame_block(&block.id(&*server)) {
+        return Flow::Continue;
+    }
+    *event.use_block = TriState::True;
+    Flow::Continue
+}
+
+/// Whether the player is sneaking (`Player.isSecondaryUseActive`): the
+/// server's shift-key flag, as the wrench's direction and the screwdriver's
+/// gate read it.
+fn sneaking(host: &dyn ServerHost, player: PlayerRef) -> bool {
+    player.is_secondary_use_active(host).unwrap_or(false)
+}
+
+/// A stored camo's block, its registry definition (name, legal values in
+/// declaration order) and its stored properties, owned for the rotation rules.
+type CamoParts = (String, Vec<(String, Vec<String>)>, Vec<(String, String)>);
+
+/// None when the camo does not parse or its block has no definition.
+fn camo_parts(host: &dyn ServerHost, camo: &str) -> Option<CamoParts> {
+    let parsed = CamoState::parse(camo)?;
+    let defs = host
+        .block_states()
+        .definition(host.block_key(parsed.block())?)?
+        .into_iter()
+        .map(|def| (def.name, def.values))
+        .collect();
+    let props = parsed
+        .properties()
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    Some((parsed.block().to_owned(), defs, props))
+}
+
+/// The camo state after `writes` are applied to it, canonicalised through
+/// the registry like every other camo write.
+fn rotated_camo(host: &dyn ServerHost, camo: &str, writes: &[(String, String)]) -> Option<String> {
+    let parsed = CamoState::parse(camo)?;
+    let mut props: Vec<(String, String)> = parsed
+        .properties()
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    for (name, value) in writes {
+        if let Some(slot) = props.iter_mut().find(|(key, _)| key == name) {
+            slot.1.clone_from(value);
+        }
+    }
+    Some(canonical_state(host, &render_state(parsed.block(), &props)))
+}
+
+/// The framed wrench on a frame (`IFramedBlock.handleUse`'s wrench branch):
+/// rotate the frame's own state (sneaking turns the other way), and when the
+/// shape notifies its block entity, carrier-rotate the camo with it. A
+/// shape that does not turn answers `Fail`, as upstream's unchanged state
+/// does — the click ends there and never reaches the camo rules.
+fn wrench_click(
+    host: &mut dyn ServerHost,
+    state: BlockState,
+    level: LevelRef,
+    pos: [i32; 3],
+    player_uuid: u128,
+    camo: Option<&str>,
+    camo_item: Option<&str>,
+) -> Option<InteractionResult> {
+    let player = host.player(player_uuid)?;
+    let spin = if sneaking(host, player) {
+        Spin::Counterclockwise
+    } else {
+        Spin::Clockwise
+    };
+    let own = host.block_state_string(state)?;
+    let parsed = CamoState::parse(&own)?;
+    let props: Vec<(String, String)> = parsed
+        .properties()
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    let plan = runtime::frame_wrench(parsed.block(), &props, spin)?;
+    for (name, value) in &plan.writes {
+        host.set_block_property(pos, name, value);
+    }
+    if let (Some(carrier), Some(camo)) = (plan.carrier, camo)
+        && let Some((_, defs, camo_props)) = camo_parts(host, camo)
+    {
+        let writes = carrier_rotate(&camo_props, &defs, carrier);
+        if !writes.is_empty()
+            && let Some(rotated) = rotated_camo(host, camo, &writes)
+        {
+            write_camo(host, level, pos, &rotated, camo_item.unwrap_or_default());
+        }
+    }
+    Some(InteractionResult::SuccessServer)
+}
+
+/// The framed screwdriver on a frame (`FramedBlockEntity.rotateCamo`): with
+/// a camo set and the player not sneaking, cycle the camo state's rotatable
+/// property. Sneaking, or no camo, leaves the click to the game; a camo with
+/// nothing to cycle answers `Fail`.
+fn screwdriver_click(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    player_uuid: u128,
+    camo: Option<&str>,
+    camo_item: Option<&str>,
+) -> Option<InteractionResult> {
+    let camo = camo?;
+    let player = host.player(player_uuid)?;
+    if sneaking(host, player) {
+        return None;
+    }
+    let (block, defs, props) = camo_parts(host, camo)?;
+    let Some(writes) = camo_cycle(&block, &props, &defs) else {
+        return Some(InteractionResult::Fail);
+    };
+    let rotated = rotated_camo(host, camo, &writes)?;
+    write_camo(host, level, pos, &rotated, camo_item.unwrap_or_default())
+        .then_some(InteractionResult::SuccessServer)
 }
 
 /// What the glue does with a click, in owned strings: [`runtime::camo_action`] borrows its

@@ -59,6 +59,21 @@ impl<'a> CamoState<'a> {
     }
 }
 
+/// Renders `block` with `props` in `/setblock` form — the inverse of
+/// [`CamoState::parse`], in the property order given (the game canonicalises
+/// the result through `block_state_id`/`block_state_string` before storing,
+/// so the order here only needs to name every property once).
+pub fn render_state(block: &str, props: &[(String, String)]) -> String {
+    if props.is_empty() {
+        return block.to_owned();
+    }
+    let list: Vec<String> = props
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    format!("{block}[{}]", list.join(","))
+}
+
 /// Whether `name` is a block id: not empty and no character a state string reserves.
 fn is_block_name(name: &str) -> bool {
     !name.is_empty()
@@ -136,6 +151,26 @@ mod tests {
         assert_eq!(CamoState::parse("minecraft:stone[snowy=true]x"), None);
         assert_eq!(CamoState::parse("minecraft:stone[a=b][c=d]"), None);
         assert_eq!(CamoState::parse("minecraft:stone[a=b] c=d"), None);
+    }
+
+    #[test]
+    fn a_rendered_state_parses_back_to_the_same_state() {
+        let props = vec![
+            ("facing".to_owned(), "south".to_owned()),
+            ("half".to_owned(), "bottom".to_owned()),
+        ];
+        let rendered = render_state("minecraft:oak_stairs", &props);
+        assert_eq!(rendered, "minecraft:oak_stairs[facing=south,half=bottom]");
+        let parsed = CamoState::parse(&rendered).expect("the rendered state parses");
+        assert_eq!(parsed.block(), "minecraft:oak_stairs");
+        assert_eq!(
+            parsed.properties().to_vec(),
+            vec![("facing", "south"), ("half", "bottom")]
+        );
+        assert_eq!(
+            render_state("minecraft:gold_block", &[]),
+            "minecraft:gold_block"
+        );
     }
 
     #[test]

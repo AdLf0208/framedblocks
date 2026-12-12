@@ -182,6 +182,9 @@ SELFTEST_MARKED=${SELFTEST_MARKED:-0}
 # in its hotbar cell, so the run must FAIL: the proof the phase-19 item-preview
 # assertion can fail.
 SELFTEST_ITEMCAMO=${SELFTEST_ITEMCAMO:-0}
+# SELFTEST_WRENCH=1 asserts the wrench left a stairs frame facing east, so
+# the run must FAIL: the proof the phase-20 wrench assertions can fail.
+SELFTEST_WRENCH=${SELFTEST_WRENCH:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -1961,10 +1964,193 @@ placed_camo=$(echo "$placed_drops" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
 ctl command "clear @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 20. the framed wrench turns a frame, the screwdriver cycles its camo =="
+# Upstream splits the tools (gate.log): the wrench (ACTION_WRENCH_ROTATE)
+# rotates the FRAME — stairs/gate facing turns and their camo carrier-rotates
+# with it, the slab flips its half, cube/fence/marked do not turn — while the
+# screwdriver (ACTION_WRENCH_CONFIGURE) cycles the camo's first
+# axis/direction property. Both tools and their recipes are new here; the
+# recipes craft first, exactly as phases 8/11/18 proved theirs.
+frame_is() { # state -> success when the block at FX FY FZ is exactly that state
+    [ "$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)" = "$1" ]
+}
+if [ "$(ctl block 101 200 102 2>/dev/null | jq -r .block 2>/dev/null || echo none)" != "minecraft:crafting_table" ]; then
+    ctl command "setblock 101 200 102 minecraft:crafting_table" >/dev/null
+    ctl wait 10 >/dev/null
+    [ "$(ctl block 101 200 102 2>/dev/null | jq -r .block 2>/dev/null || echo none)" = "minecraft:crafting_table" ] || \
+        fail "the crafting table could not be placed for the tool recipes"
+fi
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen its 3x3 grid for the tool recipes"
+frame_before=$(count_item framedblocks:framed_cube)
+stick_before=$(count_item minecraft:stick)
+ctl give framedblocks:framed_cube 2 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_cube 100 102
+return_cursor
+ctl give minecraft:stick 2 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:stick 104 107
+return_cursor
+echo "  wrench grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_wrench 1" ] || fail "the wrench recipe did not give 1 framed_wrench"
+[ "$(count_item framedblocks:framed_cube)" -eq "$frame_before" ] || fail "the wrench recipe did not consume its 2 framed cubes"
+[ "$(count_item minecraft:stick)" -eq "$stick_before" ] || fail "the wrench recipe did not consume its 2 sticks"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_cube 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_cube 104
+return_cursor
+ctl give minecraft:stick 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid minecraft:stick 100
+return_cursor
+echo "  screwdriver grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_screwdriver 1" ] || fail "the screwdriver recipe did not give 1 framed_screwdriver"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# The crafted tools may sit outside the hotbar `select` searches; the legs
+# below re-give them into a cleared inventory, as phase 5/19 do.
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl give framedblocks:framed_screwdriver 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+wait_item framedblocks:framed_screwdriver 1 >/dev/null
+# Wrench leg: a gold-camo'd framed_stairs facing east turns to south, its
+# camo untouched (gold has no facing to carrier-rotate), and the step drawn
+# from the phase-12 viewpoint visibly turns with the frame.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the wrench-leg stairs did not store the camo"
+echo "  frame block before the wrench: $(ctl block $FX $FY $FZ)"
+frame_is 'framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]' || fail "the wrench-leg frame did not start facing east"
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+ctl tp "$FX" 203 103 >/dev/null
+ctl command "time set 6000" >/dev/null
+ctl wait 20 >/dev/null
+aim
+WRENCH_EAST=$SCRATCH/wrench-stairs-east.png
+shot "$WRENCH_EAST"
+echo "  east stair ${PRESENT}wide: $(count_colour "$WRENCH_EAST" "${PRESENT}wide") in $(basename "$WRENCH_EAST")"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+echo "  frame block after the wrench: $(ctl block $FX $FY $FZ)"
+frame_is 'framedblocks:framed_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]' || fail "the wrench did not turn the stairs frame east -> south"
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the wrench changed the gold camo it must leave alone"
+ctl tp "$FX" 203 103 >/dev/null
+ctl wait 20 >/dev/null
+aim
+WRENCH_SOUTH=$SCRATCH/wrench-stairs-south.png
+shot "$WRENCH_SOUTH"
+echo "  south stair ${PRESENT}wide: $(count_colour "$WRENCH_SOUTH" "${PRESENT}wide") in $(basename "$WRENCH_SOUTH")"
+[ "$(count_colour "$WRENCH_SOUTH" "${PRESENT}wide")" -ge 500 ] || fail "the turned stair drew almost no $PRESENT ($WRENCH_SOUTH)"
+if [ "$SELFTEST_WRENCH" = 1 ]; then
+    echo "== SELFTEST_WRENCH: the frame must still read facing=east (it does not) =="
+    frame_is 'framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]' || fail "selftest: the turned frame was asserted to still face east"
+fi
+# Sneaking turns the other way (`RotationDirection.of(true)`). The shift
+# key is held across the click: `interact --sneak` alone did not leave the
+# server's shift flag set when the hook read it (the first run turned
+# clockwise again, south -> west, and cycled a sneaking screwdriver).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+echo "  keys while shift is held: $(ctl state | jq -c .keys)"
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+echo "  frame block after the sneaking wrench: $(ctl block $FX $FY $FZ)"
+frame_is 'framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]' || fail "the sneaking wrench did not turn the stairs frame south -> east"
+# Carrier leg: an oak-stairs camo on the same frame turns with it, read back
+# in the camo readout (was east, reads south).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_stairs[facing=east" "the carrier-leg camo did not store facing=east"
+select_item framedblocks:framed_wrench
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_stairs[facing=south" "the camo did not carrier-rotate east -> south with its frame"
+frame_is 'framedblocks:framed_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]' || fail "the carrier-leg frame did not turn south with its camo"
+# Screwdriver legs: a log camo's axis cycles x -> y -> z, a stairs camo's
+# facing cycles in definition order, and a gold camo (nothing to cycle) and
+# an uncamo'd frame are untouched.
+wait_item framedblocks:framed_screwdriver 1 >/dev/null
+select_item framedblocks:framed_screwdriver
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= none" "the screwdriver touched an uncamo'd frame"
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:oak_log[axis=x]" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_log[axis=x]" "the log camo did not store axis=x"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_log[axis=y]" "the screwdriver did not cycle axis x -> y"
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_log[axis=z]" "the screwdriver did not cycle axis y -> z"
+# Sneaking with the screwdriver leaves the camo alone (upstream's gate);
+# shift held across the click, as in the wrench leg above.
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_log[axis=z]" "the sneaking screwdriver cycled the camo it must leave alone"
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+# Vanilla `cycle` walks the property's possible values in definition order
+# ([north,south,west,east] for a horizontal facing — the Direction enum
+# order): east wraps to north. The brief's "east -> south" is the wrench's
+# Y-rotation (proved above, frame and carrier); the screwdriver cycles.
+expect_camo "$FX" "$FY" "$FZ" "minecraft:oak_stairs[facing=north" "the screwdriver did not cycle facing east -> north"
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the screwdriver changed a camo with nothing to cycle"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 20. the camo survives save and reopen =="
+    echo "== 21. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
     # Phase 19 cleared the inventory; the reload leg's click needs its camo item.
@@ -2000,8 +2186,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, and the camo survived save/reopen"
 fi
 echo "EXIT:0"
