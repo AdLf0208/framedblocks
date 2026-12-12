@@ -35,14 +35,15 @@ pub mod runtime;
 use camo_state::{CamoState, render_state};
 use runtime::{
     BLUEPRINT_BLOCK_TAG, BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE,
-    BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_TAG,
-    CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE,
-    FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_WRENCH, FRAMES,
-    Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
-    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
-    blueprint_click, blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle, camo_item_model,
-    carrier_rotate, frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview,
-    marked_overlay,
+    BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_READ_USAGE,
+    CAMO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid,
+    FRAME_SPRITE, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER,
+    FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY,
+    ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview, MARKED_ITEM_AUX_TRANSFORM,
+    MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, blueprint_click,
+    blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle, camo_item_model, carrier_rotate,
+    frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity, is_marked_cube,
+    item_preview, marked_overlay, may_write_camo_by_command,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -142,11 +143,17 @@ impl Hooks for Mod {
         // Prime the level-side drop cache while a full ServerHost is at hand
         // (block_drops gets only a LevelHost, which cannot name an item).
         prime_item_keys(&*host);
-        // One usage with an optional trailing state: the readout, and the write that a state
-        // after the position turns it into (an optional argument is what the tree takes last).
-        event.commands.push(Command::new(
-            "framedblocks camo <x:integer> <y:integer> <z:integer> [state:text]",
-        ));
+        // Split by form (PR #1946 review item 5): the readout mutates nothing
+        // and stays a level-0 usage, while the form that carries a state
+        // writes a camo without consuming an item — an operator usage, so a
+        // survival player cannot conjure free block items by writing a camo
+        // and breaking or hammering it back. Usages of one command merge
+        // into one tree and each keeps its own level; the handler re-checks
+        // the level too (`may_write_camo_by_command`).
+        event.commands.push(Command::new(CAMO_READ_USAGE));
+        event
+            .commands
+            .push(Command::op(CAMO_WRITE_USAGE, CAMO_WRITE_LEVEL));
     }
 
     /// Answers the readout from the server's block entity, so it proves the camo is stored and
@@ -169,7 +176,16 @@ impl Hooks for Mod {
             return Flow::Continue;
         };
         let line = match camo_state_argument(&event.command.arguments) {
-            Some(state) => set_camo(host, level, pos, &state),
+            Some(state) if may_write_camo_by_command(event.source.permission().level()) => {
+                set_camo(host, level, pos, &state)
+            }
+            Some(_) => {
+                let [x, y, z] = pos;
+                format!(
+                    "framedblocks camo {x} {y} {z} = only an operator may write a camo \
+                     (permission level {CAMO_WRITE_LEVEL})"
+                )
+            }
             None => describe_camo(host, level, pos),
         };
         // Routed to the command's source, as vanilla's own feedback is.
@@ -1073,7 +1089,7 @@ fn describe_camo(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Strin
     };
     let ours = entity
         .kind(host)
-        .is_some_and(|kind| kind.id(host) == FRAMED_CUBE);
+        .is_some_and(|kind| is_frame_block_entity(Some(&kind.id(host))));
     if !ours {
         return format!("framedblocks camo {x} {y} {z} = another block entity");
     }
@@ -1170,6 +1186,16 @@ fn patch_camo(
     let Some(entity) = host.block_entity(level, pos) else {
         return false;
     };
+    // Only this port's frame block entity may carry a camo: a patch onto any
+    // other block's block entity (a chest, a spawner) would scribble camo
+    // tags into foreign saved data (PR #1946 review item 5). Every frame
+    // shape shares the one `framed_cube` type, as the readout checks.
+    let ours = entity
+        .kind(host)
+        .is_some_and(|kind| is_frame_block_entity(Some(&kind.id(host))));
+    if !ours {
+        return false;
+    }
     let mut patch = Compound::new();
     patch.insert(CAMO_TAG.into(), Tag::String(state.into()));
     patch.insert(CAMO_ITEM_TAG.into(), Tag::String(item.into()));
@@ -1314,7 +1340,7 @@ fn explosion_camo_stack(
     let entity = host.block_entity(level, pos)?;
     let ours = entity
         .kind(host)
-        .is_some_and(|kind| kind.id(host) == FRAMED_CUBE);
+        .is_some_and(|kind| is_frame_block_entity(Some(&kind.id(host))));
     if !ours {
         return None;
     }

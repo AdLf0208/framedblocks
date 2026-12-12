@@ -245,7 +245,10 @@ answered true, which made a removed camo draw `Camo("")`).
 9. **`/framedblocks camo` is registered by the SDK's command tree** and answers
    through `Commands::feedback`. The line is the same; `parse_camo_command` is
    kept and tested but the live path uses typed arguments, so a malformed line
-   never reaches the mod (the dispatcher refuses it first).
+   never reaches the mod (the dispatcher refuses it first). Since 0.2.11 the
+   readout and the write are split usages: the readout is level 0 and the
+   write form is `Command::op(..., 2)`, re-checked in the handler — see the
+   0.2.11 slice below.
 
 Skills: superpowers/using-superpowers,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
 
@@ -2806,3 +2809,187 @@ readout with the item accounting upstream declares, a blank applicator
 leaves a frame untouched, and a `SELFTEST_APPLICATOR` inverted leg →
 `FAIL`/`EXIT:1`. TDD red first (pure load/apply rule over stack data),
 patch bump, its own counterfactual.
+
+## Slice 0.2.11 — the camo write command is operator-only; a patch refuses a foreign block entity (2026-12-12)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.11**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/camoauthz/` (`red.log`, `unit-lint.log`,
+`lint.log`, `package.log`, `package2.log`, `check-fits.log`, `e2e-main.log`,
+`e2e-selftest.log`, `screens/`); report
+`var/migration/slice-framedblocks-camoauthz.md`. This closes PR #1946 review
+item 5 (levzzz agent review); nothing is published by this slice — the
+orchestrator appends 0.2.11 to PR #1946.
+
+### Verified current before fixing (not assumed)
+
+- **The write form was level 0.** `src/lib.rs` (pre-fix) `:147-149` registered
+  one usage, `Command::new("framedblocks camo <x:integer> <y:integer> <z:integer>
+  [state:text]")`; `Command::new` is level 0 (`command/types.rs:46-52` in the
+  SDK mirror) and `Command::op(usage, level)` at `:54-60`. With a state, any
+  non-op survival player wrote `Camo`+`CamoItem` without consuming an item —
+  break or hammer it back, repeat: item duplication.
+- **`patch_camo` had no kind check.** Pre-fix `src/lib.rs:1163-1177`: any
+  block entity at the position got the camo patch merged in. The readout
+  (`describe_camo`, pre-fix `:1074-1076`) already checked
+  `entity.kind(host).id(host) == FRAMED_CUBE`; the write path checked nothing.
+- **Choice: split read/write, and re-check in the handler.** The SDK merges
+  usages of one command into one tree, each keeping its own level
+  (`command/types.rs:20-24`: "a public `foo bar` lets everyone traverse
+  `foo`, but does not make an operator-only `foo` executable"), so the
+  readout stays open to every player while the write needs level 2 — the
+  `refinedstorage` split-read/write precedent, plus its body re-check. The
+  item routes (right click, off hand, blueprint) are untouched: they consume
+  the item they store, so they are not the exploit.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `CAMO_READ_USAGE`, `CAMO_WRITE_USAGE`, `CAMO_WRITE_LEVEL = 2`; pure `may_write_camo_by_command(permission_level)` and `is_frame_block_entity(kind)`. 3 tests. |
+| `src/lib.rs` | `register_commands` pushes `Command::new(CAMO_READ_USAGE)` and `Command::op(CAMO_WRITE_USAGE, CAMO_WRITE_LEVEL)`; `run_mod_command` re-checks `event.source.permission().level()` for the write form and answers "only an operator may write a camo (permission level 2)" below it; `patch_camo` returns false unless the block entity's kind is this port's frame type (`is_frame_block_entity`), and `describe_camo`/`explosion_camo_stack` now share that one helper. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.11; description states the write form is operators-only and the readout open to everyone. |
+| `tools/e2e.sh` | phase 23 (LAN-guest gate + chest patch refusal), `SELFTEST_CAMOAUTHZ`. |
+
+### TDD red → green
+
+Red first (`camoauthz/red.log`): the three tests against the missing API —
+11 errors (`may_write_camo_by_command`/`is_frame_block_entity`/constants not
+found), `UNIT_EXIT:101`. Green: **75 passed** (72 carried + 3),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`unit-lint.log`,
+`lint.log`).
+
+### In game (phase 23, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (`--offscreen` in the harness launch; first leg
+`--rebuild`). Scoped compile/package steps used `BUILD_LOCAL=1` because the
+SDK lives in-tree beside the port. The low-permission caller is a LAN guest
+at level 0 (`ctl lan open 0`, guest commands off): `/deop` cannot make one
+on an integrated server (the owner keeps level 4 whatever it says — measured
+in other ports), so no deop probe is used; the owner's permission is measured
+in the same run by every chat write above (phases 7, 9–18, 21) succeeding.
+Main leg `e2e-launcher-camoauthz.log` (copy in `camoauthz/e2e-main.log`):
+**PASS**, `EXIT:0`, phases 1–23 in one run. Verbatim phase-23 readbacks:
+
+```
+== 23. the camo write command is operator-only, and a patch refuses a foreign block entity ==
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  LAN port 33913 (guest commands off: a guest joins at level 0)
+  guest connect: {"ok":true}
+  the level-0 guest runs the readout: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  the level-0 guest runs the write -> Incorrect argument for command
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  patch on a chest: framedblocks camo 98 200 98 = no framed block there
+  chest data: 98, 200, 98 has the following block data: {components: {}, x: 98, y: 200, Items: [], z: 98, id: "minecraft:chest"}
+```
+
+The guest readout is the differential: the same level-0 guest reads the camo,
+so its write refusal proves the gate and not a dead guest. The refused write
+targeted a distinct emerald camo and the owner's readout afterwards still
+reads gold — unchanged. The chest leg: the owner's write onto a chest answers
+"no framed block there" (pre-fix code patched any block entity and then
+described it as "another block entity"), and the chest's saved data holds no
+`Camo` tag. Counterfactual: `SELFTEST_CAMOAUTHZ=1`
+(`e2e-selftest-camoauthz.log`) asserts the guest write stored an emerald camo
+→ **FAIL**, `EXIT:1` at that assertion.
+
+Vision: the phase 1/3/7 screenshots from the first 0.2.11 main attempt (same
+binary; that attempt flaked later at phase 19, below) were opened with `read`
+and kept in `camoauthz/screens/`: `before.png` shows the brown frame lattice
+(parsed 72,938 brown, 0 gold in the final run), `after.png` a solid gold cube
+(parsed 67,061 gold in the final run), `state-snowy.png` the snow-topped grass
+block (20,871 snow px vs 153 plain in the final run). Vision and parsed counts
+agree on all three; no discrepancy. The final PASS run's scratch was not kept,
+so its screenshots are the in-log pixel counts above, not re-opened images.
+
+Flake record (no production change between attempts; same 0.2.11 binary):
+five main attempts failed before the PASS — empty break drops at unrelated
+phases (19 placed-item break, double slab, chest-camo break; the empty-drop
+flake already recorded in the 0.2.9 slice), one guest launch dying on
+`No space left on device` when `/tmp` was 100% full of other agents' kept
+scratches (guest log in that scratch: "resource packs not applied: No space
+left on device"), and their logs are kept as `e2e-main-flake*.log` /
+`e2e-main-retry*.log`. The PASS attempt is attempt 3 of the final series;
+the SELFTEST leg passed its intended failure on attempt 1.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **75 passed**, 0 failed (`camoauthz/unit-lint.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings (`lint.log`) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **99,349 B**, sha256 `20445b7634e1aac30a867746fc2431fc5177d5b703f832ba5fb3ef58979bef00` both times, `BUILD2_IDENTICAL` (`package.log`, `package2.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT` clean / `FITS_EXIT` clean (`11cd443 made for`, `check-fits.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-camoauthz.log`) | **PASS**, `EXIT:0` (phases 1–23) |
+| in game, `SELFTEST_CAMOAUTHZ=1` (`e2e-selftest-camoauthz.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.11 code; the export
+was reused unchanged after). Package sha256 **changed**: publishable **yes**
+— the orchestrator appends 0.2.11 to PR #1946; this slice does not publish.
+
+Respawn adoption check (2026-12-12, prior agent died after the code and game
+legs landed): no framedblocks lease or waiter was running (adopt, never
+duplicate), so the completed 0.2.11 tree was adopted unchanged except this
+paragraph and the missing slice report. Fresh scoped re-verification with
+`BUILD_LOCAL=1` (SDK in-tree beside the port; game legs above used
+`BUILD_LOCAL` unset via `launcher-game.sh`): `cargo test` **75 passed**,
+`cargo fmt --check` and clippy `-D warnings` clean (`LADDER_EXIT:0`,
+`camoauthz/redo-unit-lint.log`); `cargo horizon-mod build` twice,
+**99,349 B**, sha256 `20445b7634e1aac30a867746fc2431fc5177d5b703f832ba5fb3ef58979bef00`,
+`BUILD2_IDENTICAL` (`redo-package.log`); check/fits exit 0 and
+`verify-sdk-package.py` 1/1 (`redo-check-fits.log`, `redo-verify.log`). The
+in-game legs above were adopted, not re-run. Screenshots in
+`camoauthz/screens/` were re-opened on respawn: `before.png` is the brown
+frame lattice, `after.png` a solid gold cube, `state-snowy.png` the
+snow-topped grass block — vision agrees with the parsed counts.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| camo write by a non-operator (level-0 LAN guest) refused | `tested` | phase 23: guest write → "Incorrect argument for command" parsed; no emerald readout; owner's stored gold unchanged; `SELFTEST_CAMOAUTHZ` fails |
+| camo readout open to a level-0 guest | `tested` | phase 23: guest readout parses `= minecraft:gold_block (item minecraft:gold_block)` (the differential) |
+| camo write by the owner (integrated player, level ≥2) | `tested` | phase 23 owner write parsed gold before the guest leg; phases 7/9–18/21 chat writes in the same run |
+| camo patch onto a foreign block entity (chest) | `tested` | phase 23: "no framed block there" parsed reply; `data get block` shows the chest compound with no `Camo` tag |
+| handler re-check below the dispatcher (console/function source at level <2) | `unit-tested only` | `may_write_camo_by_command` tests (levels 0/1 refused, 2/4 allowed); the dispatcher refuses the guest before the handler is reached in game |
+| item-route camo writes (right click / off hand / blueprint) by non-operators | unchanged, green | phases 3/19/21 in the same run (survival consumption asserted there, as before) |
+| everything from the 0.2.10 tables | unchanged | phases 1–22 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.11 (supersedes 0.2.10). Review fix (PR #1946 item 5): the
+> `/framedblocks camo` write form is now operator-only. The readout stays
+> open to every player, but storing a camo state through the command needs
+> permission level 2 (declared on the usage and re-checked in the handler),
+> so a survival player can no longer write a camo for free and break or
+> hammer it back into an item. A camo patch also now refuses any block
+> entity that is not a frame's, instead of merging camo tags into foreign
+> saved data. Right-click, off-hand and blueprint camo application are
+> unchanged (they consume the item). `src/runtime.rs` gains the command
+> level and kind rules (3 tests, 75 total); the package is 99,349 B, sha256
+> `20445b76…ef00`.
+
+## Next slice
+
+The **camo applicator** (same deep tier), carried over from the 0.2.10
+slice's `## Next slice` — it remains the next family: deviation 1's remaining
+not-ported list (*"the camo applicator"*) and deviation 2's applicator route.
+Why it fits the tier: the same `custom_data` stack carrier and `use_item_on`
+surfaces the blueprint proved (0.2.10) — the applicator holds a camo on the
+stack and stamps it on frames. Gate first on upstream applicator semantics
+with file:line verdicts (how a camo gets onto the applicator stack — clicked
+block, item, or both; which clicks apply, clear or configure; sneak variants;
+what it consumes), and on the pin surfaces for the click that loads it. The
+in-game assertion that would prove it: load the applicator from a gold block
+(per the gated semantics), apply it to an empty `framed_cube` and read the
+gold camo back in the readout with the item accounting upstream declares, a
+blank applicator leaves a frame untouched, and a `SELFTEST_APPLICATOR`
+inverted leg → `FAIL`/`EXIT:1`. TDD red first (pure load/apply rule over
+stack data), patch bump, its own counterfactual.

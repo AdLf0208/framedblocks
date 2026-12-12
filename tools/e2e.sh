@@ -98,6 +98,13 @@
 #      later click stamps nothing), and copying an uncamo'd frame then
 #      applying clears a gold camo.
 #  22. Save, quit, reopen: the block entity still reads the camo and draws it.
+#  23. The camo write command is operator-only (PR #1946 review item 5): the
+#      readout stays level 0, the write form needs permission 2, and a camo
+#      patch onto a foreign block entity (a chest) is refused by kind. The
+#      low-permission caller is a LAN guest at level 0 (`lan open 0`): the
+#      integrated world's owner keeps level 4 whatever `/deop` says (measured
+#      in other ports), so no deop probe is used. The same guest runs the
+#      readout first, so its write refusal proves the gate, not a dead guest.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -147,6 +154,7 @@ CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}
 GAME=${GAME:-$PORT/target/horizon-cargo/fast/horizon-client}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
 SOCK=${SOCK:-/tmp/opencode/framedblocks-e2e.sock}
+GSOCK=${GSOCK:-/tmp/opencode/framedblocks-e2e-guest.sock}
 COUNTERFACTUAL=${COUNTERFACTUAL:-0}
 SKIP_RELOAD=${SKIP_RELOAD:-0}
 # SELFTEST=1 asserts the applied camo is a diamond block while gold was clicked,
@@ -190,6 +198,8 @@ SELFTEST_MARKED=${SELFTEST_MARKED:-0}
 # in its hotbar cell, so the run must FAIL: the proof the phase-19 item-preview
 # assertion can fail.
 SELFTEST_ITEMCAMO=${SELFTEST_ITEMCAMO:-0}
+# SELFTEST_CAMOAUTHZ=1 asserts a level-0 guest's camo write stored an emerald
+# camo, so the run must FAIL: the proof the phase-23 gate assertion can fail.
 # SELFTEST_WRENCH=1 asserts the wrench left a stairs frame facing east, so
 # the run must FAIL: the proof the phase-20 wrench assertions can fail.
 # SELFTEST_BLUEPRINT=1 asserts the blueprint-stamped cube kept no camo, so
@@ -198,6 +208,9 @@ SELFTEST_WRENCH=${SELFTEST_WRENCH:-0}
 # SELFTEST_BLUEPRINT=1 asserts the stamped cube kept no camo, so the run
 # must FAIL: the proof the phase-21 blueprint assertions can fail.
 SELFTEST_BLUEPRINT=${SELFTEST_BLUEPRINT:-0}
+# SELFTEST_CAMOAUTHZ=1 asserts a level-0 guest's camo write stored a camo, so
+# the run must FAIL: the proof the phase-23 operator gate can fail.
+SELFTEST_CAMOAUTHZ=${SELFTEST_CAMOAUTHZ:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -2313,6 +2326,97 @@ else
     [ "$reopened_camo" -ge 1 ] || fail "the reopened frame dropped no $CAMO"
 fi
 
+echo "== 23. the camo write command is operator-only, and a patch refuses a foreign block entity =="
+# PR #1946 review item 5: the write form stored a camo with no item consumed,
+# so any level-0 survival player could conjure free block items. The readout
+# stays level 0; the write is `Command::op(..., 2)` and re-checked in the
+# handler. The low-permission caller cannot be made by `/deop` (the integrated
+# owner keeps level 4 whatever it says, measured in other ports), so it is a
+# LAN guest at level 0, with the readout as its differential. The owner here
+# is the integrated player whose chat writes have run in every phase above.
+ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the owner's camo write did not store the camo"
+LAN_PORT=$(ctl lan open 0 | jq -r '.port')
+[ "$LAN_PORT" != "null" ] && [ -n "$LAN_PORT" ] || fail "the host did not open its world to LAN"
+echo "  LAN port $LAN_PORT (guest commands off: a guest joins at level 0)"
+rm -f "$GSOCK"
+gctl() { "$CTL" --socket "$GSOCK" "$@"; }
+HORIZON_HOME=$SCRATCH/guest-home HORIZON_LAUNCHER_HOME=$SCRATCH/guest-launcher \
+    XDG_DATA_HOME=$SCRATCH/guest-data XDG_CONFIG_HOME=$SCRATCH/guest-config \
+    HORIZON_NO_AUDIO=1 "$CTL" --socket "$GSOCK" launch \
+    --game "$GAME" --headless --resources "$RES" --no-pause >/dev/null
+sleep 3
+CONNECT=$(gctl connect "127.0.0.1:$LAN_PORT" Guest 2>&1 || true)
+echo "  guest connect: $CONNECT"
+JOINED=false
+for _ in $(seq 1 60); do
+    if [ "$(gctl status 2>/dev/null | jq -r '.server.joined // false')" = true ] \
+        && [ "$(gctl status 2>/dev/null | jq -r '.server.loaded // false')" = true ]; then
+        JOINED=true
+        break
+    fi
+    sleep 2
+done
+[ "$JOINED" = true ] || fail "the LAN guest never joined"
+# The differential: the same guest runs the level-0 readout and gets the camo.
+gctl chat "/framedblocks camo $FX $FY $FZ" >/dev/null
+GUEST_READ=""
+for _ in $(seq 1 20); do
+    GUEST_READ=$(gctl messages 12 | jq -r '.chat[]?' 2>/dev/null | grep -F "framedblocks camo $FX $FY $FZ = $CAMO" | head -1 || true)
+    [ -n "$GUEST_READ" ] && break
+    sleep 1
+done
+echo "  the level-0 guest runs the readout: ${GUEST_READ:-<none>}"
+[ -n "$GUEST_READ" ] \
+    || fail "the level-0 guest cannot run the readout, so a refusal below would prove nothing"
+# The guest's write (a distinct emerald camo) must be refused parsed, and must
+# not reach the stored camo.
+gctl chat "/framedblocks camo $FX $FY $FZ minecraft:emerald_block" >/dev/null
+GUEST_WINDOW=""
+for _ in $(seq 1 20); do
+    GUEST_WINDOW=$(gctl messages 6 | jq -r '.chat[]?' 2>/dev/null || true)
+    grep -qiE 'unknown or incomplete command|incorrect argument|permission|needs permission|not an operator|only an operator' <<<"$GUEST_WINDOW" && break
+    sleep 1
+done
+echo "  the level-0 guest runs the write -> $(grep -iE 'unknown|incorrect|permission|operator' <<<"$GUEST_WINDOW" | tail -1)"
+grep -qiE 'unknown or incomplete command|incorrect argument|permission|needs permission|not an operator|only an operator' <<<"$GUEST_WINDOW" \
+    || fail "a level-0 guest's camo write was not refused: $GUEST_WINDOW"
+if grep -qF "= minecraft:emerald_block" <<<"$GUEST_WINDOW"; then
+    fail "a level-0 guest wrote an emerald camo: $GUEST_WINDOW"
+fi
+gctl quit >/dev/null 2>&1 || true
+sleep 1
+ctl lan close >/dev/null 2>&1 || true
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the refused guest write changed the stored camo"
+if [ "$SELFTEST_CAMOAUTHZ" = 1 ]; then
+    echo "== SELFTEST_CAMOAUTHZ: the guest write must have stored an emerald camo (it did not) =="
+    expect_camo "$FX" "$FY" "$FZ" "minecraft:emerald_block" \
+        "selftest: a level-0 guest write was asserted to store a camo"
+fi
+# `patch_camo` must refuse a block entity that is not the frame's type: the
+# owner's write onto a chest answers "no framed block there" (the old code
+# patched any block entity and then described it as "another block entity"),
+# and the chest's saved data afterwards holds no Camo tag.
+CX=98; CY=200; CZ=98
+ctl command "setblock $CX $CY $CZ minecraft:chest" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $CX $CY $CZ minecraft:gold_block" >/dev/null
+ctl wait 10 >/dev/null
+PATCH_LINE=$(ctl messages 40 | jq -r '.chat[]' | grep -F "framedblocks camo $CX $CY $CZ =" | head -1 || true)
+echo "  patch on a chest: $PATCH_LINE"
+[ "$PATCH_LINE" = "framedblocks camo $CX $CY $CZ = no framed block there" ] \
+    || fail "a camo patch onto a foreign block entity was not refused by kind: $PATCH_LINE"
+CHEST_DATA=$(ctl command "data get block $CX $CY $CZ" | jq -r '.chat | join("\n")')
+echo "  chest data: $CHEST_DATA"
+[ -n "$CHEST_DATA" ] || fail "data get on the chest returned nothing"
+case "$CHEST_DATA" in
+    *Camo:*) fail "a refused patch scribbled a Camo tag into the chest block entity: $CHEST_DATA" ;;
+esac
+
 ctl quit >/dev/null 2>&1 || true
 trap - EXIT
 sleep 1
@@ -2324,8 +2428,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written"
 fi
 echo "EXIT:0"

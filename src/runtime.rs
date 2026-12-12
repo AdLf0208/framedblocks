@@ -769,6 +769,36 @@ pub fn consumes(creative: bool) -> bool {
     !creative
 }
 
+/// The readout usage of `/framedblocks camo`: it mutates nothing, so every
+/// player may run it (level 0).
+pub const CAMO_READ_USAGE: &str = "framedblocks camo <x:integer> <y:integer> <z:integer>";
+/// The write usage of `/framedblocks camo`: it stores a camo state without
+/// consuming an item, so it is an operator usage (see [`CAMO_WRITE_LEVEL`]).
+/// Usages of one command merge into one tree and each keeps its own level,
+/// so the level-0 readout does not make this form executable.
+pub const CAMO_WRITE_USAGE: &str =
+    "framedblocks camo <x:integer> <y:integer> <z:integer> <state:text>";
+/// The permission level the camo write form needs (`Command::op`): game
+/// masters and above. Without it any survival player could write a camo for
+/// free and break or hammer it back into an item — item duplication.
+pub const CAMO_WRITE_LEVEL: u8 = 2;
+
+/// Whether a command source at `permission_level` may write a camo through
+/// `/framedblocks camo <x> <y> <z> <state>`. The readout needs no level;
+/// the item routes (right click, off hand, blueprint) are untouched — they
+/// consume the item they store.
+pub fn may_write_camo_by_command(permission_level: u8) -> bool {
+    permission_level >= CAMO_WRITE_LEVEL
+}
+
+/// Whether a block entity kind id is this port's frame block entity type
+/// (the one type every frame shape carries). A camo patch must never land
+/// on another block's block entity (a chest, a spawner), whatever block
+/// happens to sit at the position.
+pub fn is_frame_block_entity(kind: Option<&str>) -> bool {
+    kind == Some(FRAMED_CUBE)
+}
+
 /// What `/framedblocks camo <x> <y> <z>` asks for: the block position whose
 /// camo to report (`native_feedback`), for the e2e and for a player.
 pub fn parse_camo_command(line: &str) -> Option<[i32; 3]> {
@@ -975,6 +1005,39 @@ mod tests {
         assert_eq!(parse_camo_command("framedblocks camo a b c"), None);
         assert_eq!(parse_camo_command("framedblocks other 1 2 3"), None);
         assert_eq!(parse_camo_command("camo 1 2 3"), None);
+    }
+
+    #[test]
+    fn only_an_operator_may_write_a_camo_by_command() {
+        // PR #1946 review item 5: the write form stores a camo without
+        // consuming an item, so a level-0 player could conjure free block
+        // items (set a camo, break/hammer it back, repeat). The readout
+        // mutates nothing and stays open to every player.
+        assert!(!may_write_camo_by_command(0));
+        assert!(!may_write_camo_by_command(1));
+        assert!(may_write_camo_by_command(2));
+        assert!(may_write_camo_by_command(4));
+        assert_eq!(CAMO_WRITE_LEVEL, 2);
+    }
+
+    #[test]
+    fn the_readout_usage_carries_no_state_and_the_write_usage_does() {
+        assert_eq!(
+            CAMO_READ_USAGE,
+            "framedblocks camo <x:integer> <y:integer> <z:integer>"
+        );
+        assert_eq!(
+            CAMO_WRITE_USAGE,
+            "framedblocks camo <x:integer> <y:integer> <z:integer> <state:text>"
+        );
+    }
+
+    #[test]
+    fn only_the_frame_block_entity_may_be_patched_with_a_camo() {
+        assert!(is_frame_block_entity(Some(FRAMED_CUBE)));
+        assert!(!is_frame_block_entity(Some("minecraft:chest")));
+        assert!(!is_frame_block_entity(Some("minecraft:spawner")));
+        assert!(!is_frame_block_entity(None));
     }
 
     /// A stand-in for the game's state-property reader: the pairs by name.
