@@ -179,13 +179,15 @@ answered true, which made a removed camo draw `Camo("")`).
    double blocks, waterlogging, `alt`/`reinforced`/`solid_bg`, glowstone,
    intangibility, overlays and the camo applicator are not ported. (Wrench
    frame rotation, screwdriver camo rotation and the cube-family item camo
-   preview shipped in 0.2.9 / 0.2.8 below.)
+   preview shipped in 0.2.9 / 0.2.8 below; the framed blueprint shipped in
+   0.2.10 as a stamp-on-frame subset — see that slice.)
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
    item that carries a state). The wrench (frame rotation) and screwdriver
-   (camo rotation) shipped in 0.2.9; the applicator and blueprint are still not
-   ported, so a non-default state is also set by
+   (camo rotation) shipped in 0.2.9; the blueprint shipped in 0.2.10 (copy a
+   frame's camo onto the item, stamp it on another frame); the applicator
+   is still not ported, so a non-default state is also set by
    `/framedblocks camo <x> <y> <z> <state>` (a command).
 3. **The camo returns on a player break, on an explosion break, on a
    level-side break, and on a mob break that drops loot.** The player path
@@ -2610,3 +2612,197 @@ from a gold-camo'd `framed_stairs[facing=south]` applied to an empty
 aim, a blank blueprint leaves a frame untouched (differential), and a
 `SELFTEST_BLUEPRINT` inverted leg → `FAIL`/`EXIT:1`. TDD red first (pure
 copy/apply rule over stack data), patch bump, its own counterfactual.
+
+## Slice 0.2.10 — framed blueprint copies a camo and stamps it on a frame (2026-12-12)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.10**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/blueprint/` (`gate.log`, `red.log`, `unit.log`,
+`lint2.log`, `lint3.log`, `lint4.log`, `package.log`, `package2.log`, `probe1.log`–
+`probe6.log`, `probe-build*.log`, `e2e-main.log`, `e2e-main2.log`, `e2e-selftest.log`,
+`screens/`); report `var/migration/slice-framedblocks-blueprint.md`.
+
+### Gate first — verdicts with citations (`blueprint/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, cross-checked
+against the pack jar (`FramedBlocks-10.6.3.jar` recipe/lang/classes):
+
+- **Copy is sneak-click on a frame:** `FramedBlueprintItem.java:61-63` (sneak bypass
+  false), `:87-88,97-109` (requires a framed block entity, writes the component);
+  the data is the block plus its one camo (`FramedBlockEntity.java:845-861`). The
+  default copy-behaviour copies **no** facing/half/shape for any shipped shape
+  (`BlueprintCopyBehaviour.java:46-60` — only alt-slope/shape-lock/copycat-style,
+  none shipped).
+- **Apply (upstream) places a new block:** `FramedBlueprintItem.java:90-94,126-207`
+  — a plain click with a written blueprint places the copied block (dummy stack with
+  only the copied properties) at the placement position, stamps the camo on the
+  placed block entity (`applyBlueprintData`, `FramedBlockEntity.java:872-884`), and
+  in survival consumes the block item and camo items (`:144-261`).
+- **Blank and clear:** empty data falls through (`:91-94`); sneak-use in air erases
+  the copy (`:66-75`). Recipe (jar and clone identical): 4 framed cubes in a cross
+  around a paper → 1 blueprint. Item model switches blank/written on
+  `blueprint_has_data` (items JSON condition property).
+- **Pin surfaces, re-derived (EI deviation 39 not inherited):** stack-component
+  *read* in hooks is proven (0.2.8 itemcamo). The *write* surface exists:
+  `ItemStack::apply_components`/`set_components` on an owned clone
+  (`item/item_stack.rs:341,387`) written back through `LivingRef::set_hand_item`
+  — a direct, final equipment write (pin `native_living_refs.rs:919-943`), the
+  same route `consume_one` already persists through. Sneak read and the
+  `right_click_block` sneak override are the 0.2.9 surfaces. Per-part verdicts
+  and the subset decision are in `gate.log`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_BLUEPRINT`, `BLUEPRINT_TYPE`, carrier keys (`{framedblocks:{blueprint:{block,camo,item}}}` in `minecraft:custom_data`); `BlueprintCopy` + `blueprint_copy` (frame-only), `BlueprintGesture` + `blueprint_click` (sneak-on-frame Copy, sneak-elsewhere Clear, plain-written-on-frame Apply, else Pass), `BlueprintStamp` + `blueprint_stamp` (camo, or Clear for a copied-empty), `blueprint_model` (written/blank). 4 tests. |
+| `src/lib.rs` | Blueprint branch in `Frame::use_item_on` before the camo plan: Copy writes the clone back through `set_hand_item`; Apply canonicalises and stamps (or clears) the clicked frame. `BlueprintItem` (`ItemPart::use_item`) clears on sneak-use; `BlueprintPreview` special renderer answers the blank/written model from the carried copy. The `right_click_block` sneak override covers the blueprint on frames. One glue test (patch decode). |
+| content | `framed_blueprint` item (stick template, stack 1), special item definition (`framedblocks:blueprint`), blank/written generated models + textures (jar bytes, sha-identical to the clone's), the jar recipe (cross of 4 framed cubes around paper, concrete items), en/pt lang, creative tab. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.10; description names the blueprint. |
+| `tools/e2e.sh` | phase 21 (recipe, blank differential, sneak copy, stamp + draw, sneak clear, copied-empty clears), `SELFTEST_BLUEPRINT`, reload renumbered 22. |
+
+### Deviations (recorded, not silent)
+
+1. **Apply stamps the clicked frame; it does not place a new block or consume
+   materials.** Upstream's plain click places the copied block beside the clicked
+   face and consumes 1 block item + camo items in survival. This port stamps the
+   copied camo onto the clicked frame and consumes nothing (the brief's
+   apply-to-an-empty-frame assertion shape). Placement-state computation per
+   shape and the material accounting are not reproduced (`place_block` exists at
+   the pin; the dummy stack's placement rules per template are the missing work).
+2. **No modifier flags, overlay or custom aux data** are carried (glowing /
+   intangible / reinforced / emissive / block overlay): this port has no such
+   frame state. Behaviour-specific copy behaviours (door, chest, double slab,
+   collapsible, flower pot, board, tube, lantern) are for shapes not shipped.
+3. **Copy/apply fire only on frames** (the BlockPart surface): upstream's
+   item hook fires on any block (copy fails off-frame; apply places). The
+   sneak-clear rides `ItemPart::use_item`, which carries no click target, so a
+   sneak click that reaches the item (e.g. on stone) also clears — upstream
+   clears only on air use.
+4. **The same-click clear race (measured, fixed in-port):** a sneak copy click
+   continues to the item's own use in the same click, stack refreshed, and
+   would erase the just-written copy (`probe3.log`: `gesture=Copy` then
+   `use_item sneaking=true written=true`). The copy marks the player for one
+   tick window (the two hooks straddle a tick boundary — `probe5.log`
+   `marked=false` same-uuid), and the item use stands down once for a fresh
+   mark. A genuine clear one tick after copying stands down once; the next
+   sneak-use clears.
+
+### TDD red → green
+
+Red first (`blueprint/red.log`): 4 new runtime tests against the missing API —
+32 errors, `UNIT_EXIT:101`. Green: **72 passed** (67 carried + 4 runtime + 1
+glue), `cargo fmt --check` clean, clippy `-D warnings` exit 0 (`lint2.log`,
+`lint3.log`, `lint4.log` — rounds fixed test formatting and the mark types).
+
+### In game (phase 21, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-main2.log` (copy in `blueprint/`): **PASS**, `EXIT:0`, phases
+1–22 in one run. Verbatim phase-21 readbacks:
+
+```
+== 21. the framed blueprint copies a frame and stamps its camo on another ==
+  blueprint grid result: framedblocks:framed_blueprint 1
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  blueprint count after the copy: 1 (copying consumes nothing)
+  read: framedblocks camo 100 200 100 = none
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  gold pixels in blueprint-applied.png: 65007
+  held after the clear click: {"count":1,"item":"framedblocks:framed_blueprint"}
+  read: framedblocks camo 100 200 100 = none
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  read: framedblocks camo 100 200 100 = none
+```
+
+Vision (kept shots in `blueprint/screens/`, opened with `read`; independent
+recount of the applied shot's central crop reproduces 65,007 gold exactly):
+`blueprint-applied.png` shows the previously empty framed cube as a solid
+gold block with the readout `= minecraft:gold_block (item
+minecraft:gold_block)` in chat — vision and parsed readout agree.
+`blueprint-written.png`/`blueprint-blank.png` show the held sheet at the
+same aim; at this size the written and blank textures are near-identical,
+so the written state is proved by the parsed held components
+(`probe6.log`: `{"components":"{\"minecraft:custom_data\":{framedblocks:{blueprint:{block:\"framedblocks:framed_stairs\",camo:\"minecraft:gold_block\",item:\"minecraft:gold_block\"}}}}",...}`)
+and the stamp chain, not by pixels. No vision/parsed disagreement on the
+applied shot. Counterfactual: `SELFTEST_BLUEPRINT=1`
+(`e2e-selftest.log`) asserts the stamped cube kept no camo → **FAIL**,
+`EXIT:1`.
+
+Harness/probe defects found and fixed (no production change beyond the
+deviation-4 mark): `ctl use-item` in air did not deliver the sneak flag to
+the clear (first main run, `e2e-main.log` FAIL at the clear assertion), so
+the clear click lands on the stone floor instead, which passes the click to
+the item (the held readout after it shows no components). The diagnostic
+probe (`tools/probe-blueprint.sh`, deleted after use; logs kept) isolated
+the copy loss to the same-click item-use clear above before the fix.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **72 passed**, 0 failed |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **97,990 B**, sha256 `5d8f978cb5e45734fa0f6e30e25a2c370e0c910627aede29a0f33a04cae7088a` both times, `BUILD2_IDENTICAL` |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-main2.log`) | **PASS**, `EXIT:0` (phases 1–22) |
+| in game, `SELFTEST_BLUEPRINT=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.10 code; scoped
+compile/package steps used `BUILD_LOCAL=1` because the SDK lives in-tree
+beside the port). Package sha256 **changed**: publishable **yes** — the
+orchestrator appends 0.2.10 to PR #1946; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| blueprint recipe crafts, ingredients consumed | `tested` | phase 21: grid `framed_blueprint 1`; 4 framed cubes + 1 paper consumed (counts asserted) |
+| blank blueprint click leaves a camo'd frame untouched | `tested` | phase 21: gold readout unchanged after a plain blank click |
+| sneak-click copies frame block + camo onto the held stack | `tested` | phase 21 + `probe6.log`: held components carry `{block: framed_stairs, camo: gold_block, item: gold_block}`; count stays 1 |
+| plain click stamps the copied camo on an empty frame | `tested` | phase 21: readout `none` → `minecraft:gold_block`, 65,007 gold px, screenshot read, recount exact; frame state unchanged (`framed_cube`) |
+| sneak-use clears the carried copy | `tested` | phase 21: held shows no components after the clear click; a later plain click stamps nothing (`= none` stays) |
+| copied-empty blueprint clears a target camo | `tested` | phase 21: gold frame reads `none` after applying a copy of an uncamo'd cube |
+| written/blank item model switch | `tested (parsed)` | special renderer over the same carrier; held components JSON is the discriminant (vision: sheets near-identical at this size) |
+| upstream place-a-new-block apply + material consumption | `not ported` (deviation 1) | gate.log U5/P6; stamp-on-frame instead |
+| modifier flags / overlay / aux blueprint data | `not ported` | deviation 2 (no such frame state) |
+| behaviour-specific copy behaviours (door/chest/double/etc.) | `not ported` | shapes not shipped |
+| blueprint tooltip (contained block/camo list) | `not ported` | no tooltip surface exercised; lang carries the item name only |
+| everything from the 0.2.9 tables | unchanged | phases 1–20, 22 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.10 (supersedes 0.2.9). The framed blueprint ships: sneak-click
+> a frame to copy its block and camo onto the blueprint item (carried in
+> `minecraft:custom_data`, the sheet drawn written), click another frame to
+> stamp the copied camo on it — copying an uncamo'd frame clears instead —
+> and sneak-use to blank the blueprint again. It crafts from four framed
+> cubes around a paper. Upstream's apply instead places a new block and
+> consumes its materials; this port stamps the clicked frame and consumes
+> nothing, and the frame modifier flags are not carried. `src/runtime.rs`
+> gains the blueprint copy/click/stamp rules (4 tests, 72 total); the
+> package is 97,990 B, sha256 `5d8f978c…7088a`.
+
+## Next slice
+
+The **camo applicator** (same deep tier), from deviation 1's remaining
+not-ported list (*"the camo applicator"*) and deviation 2's applicator
+route. Why it fits the tier: the same `custom_data` stack carrier and
+`use_item_on` surfaces the blueprint just proved (0.2.10) — the applicator
+holds a camo on the stack and stamps it on frames. Gate first on upstream
+applicator semantics with file:line verdicts (how a camo gets onto the
+applicator stack — clicked block, item, or both; which clicks apply,
+clear or configure; sneak variants; what it consumes), and on the pin
+surfaces for the click that loads it. The in-game assertion that would
+prove it: load the applicator from a gold block (per the gated semantics),
+apply it to an empty `framed_cube` and read the gold camo back in the
+readout with the item accounting upstream declares, a blank applicator
+leaves a frame untouched, and a `SELFTEST_APPLICATOR` inverted leg →
+`FAIL`/`EXIT:1`. TDD red first (pure load/apply rule over stack data),
+patch bump, its own counterfactual.

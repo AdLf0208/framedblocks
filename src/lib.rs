@@ -25,7 +25,8 @@ use mod_api::{
     LivingRef, LootDropsEvent, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
     RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar, RegistrationContext,
     RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
-    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemOnEvent,
+    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent,
+    UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -33,12 +34,15 @@ pub mod runtime;
 
 use camo_state::{CamoState, render_state};
 use runtime::{
-    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE,
-    FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER,
-    FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE,
-    ItemPreview, MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render,
-    SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, camo_cycle, camo_item_model, carrier_rotate,
-    frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview, marked_overlay,
+    BLUEPRINT_BLOCK_TAG, BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE,
+    BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_TAG,
+    CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE,
+    FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_WRENCH, FRAMES,
+    Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
+    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
+    blueprint_click, blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle, camo_item_model,
+    carrier_rotate, frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview,
+    marked_overlay,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -96,6 +100,11 @@ impl Hooks for Mod {
             let frame_item = r.item_key(frame);
             r.item_part(frame_item, FrameItem);
         }
+        // The blueprint item: sneak-use in air clears its carried copy
+        // (`FramedBlueprintItem.use`); the copy/apply clicks ride the frame's
+        // own `use_item_on`, like the wrench's and screwdriver's.
+        let blueprint_item = r.item_key(FRAMED_BLUEPRINT);
+        r.item_part(blueprint_item, BlueprintItem);
     }
 
     /// The framed items' special model type (`framedblocks:camo`): the
@@ -110,6 +119,11 @@ impl Hooks for Mod {
         event
             .renderers
             .register(ITEM_CAMO_TYPE.into(), Arc::new(FrameItemPreview));
+        // The blueprint's blank/written sheets (`framedblocks:blueprint`,
+        // upstream's `blueprint_has_data` condition property).
+        event
+            .renderers
+            .register(BLUEPRINT_TYPE.into(), Arc::new(BlueprintPreview));
     }
 
     /// Sneaking must still reach a frame's `use_item_on` with the wrench or
@@ -239,6 +253,12 @@ impl Hooks for Mod {
             .lock()
             .expect("the broken-frame stash lock is held for one map clear")
             .clear();
+        bump_tick_clock();
+        let tick = tick_clock();
+        copied_this_tick()
+            .lock()
+            .expect("the copy-mark lock is held for one set clear")
+            .retain(|_, at| tick.saturating_sub(*at) <= 1);
     }
 }
 
@@ -279,6 +299,15 @@ impl BlockPart for Frame {
                 level,
                 click.pos,
                 click.player,
+                camo.as_deref(),
+                camo_item.as_deref(),
+            );
+        }
+        if held_id.as_deref() == Some(FRAMED_BLUEPRINT) {
+            return blueprint_click_frame(
+                host,
+                event,
+                level,
                 camo.as_deref(),
                 camo_item.as_deref(),
             );
@@ -573,12 +602,213 @@ fn apply_stack_camo(
     write_camo(host, level, pos, &canonical, &item)
 }
 
-/// Lets a wrench/screwdriver click reach a frame while sneaking
+/// The blueprint on a frame (`FramedBlueprintItem.useOn`): a sneak click
+/// copies this frame's block and camo onto the held blueprint (written back
+/// through the hand — the clone-write route `consume_one` already persists),
+/// and a plain click with a written blueprint stamps its camo here. A blank
+/// blueprint falls through, leaving the frame untouched.
+fn blueprint_click_frame(
+    host: &mut dyn ServerHost,
+    event: &UseItemOnEvent<'_>,
+    level: LevelRef,
+    camo: Option<&str>,
+    camo_item: Option<&str>,
+) -> Option<InteractionResult> {
+    let click = event.click;
+    let stack = click.stack?;
+    let player = host.player(click.player)?;
+    let data = blueprint_data(stack);
+    match blueprint_click(data.is_some(), sneaking(host, player), true) {
+        BlueprintGesture::Copy => {
+            let own = host.block_state_string(event.state)?;
+            let frame_block = CamoState::parse(&own)?.block().to_owned();
+            let copy = blueprint_copy(&frame_block, camo, camo_item)?;
+            let written = with_blueprint(stack, &copy)?;
+            let living = host.living(player.entity())?;
+            let wrote = matches!(
+                living.set_hand_item(host, click.hand, Some(written)),
+                Ok(true)
+            );
+            if wrote {
+                // The same click goes on to the item's own use, which would
+                // read the just-written copy as a sneak-clear. Mark this
+                // player copy-just-now so that clear stands down; the mark
+                // lives one tick past the copy (the click straddles a tick
+                // boundary in game: the tick's end runs between the block
+                // hook and the item use, measured 2026-12-12).
+                let tick = tick_clock();
+                copied_this_tick()
+                    .lock()
+                    .expect("the copy-mark lock is held for one insert")
+                    .insert(click.player, tick);
+            }
+            wrote.then_some(InteractionResult::SuccessServer)
+        }
+        BlueprintGesture::Apply => match blueprint_stamp(&data?) {
+            BlueprintStamp::Camo { state, item } => {
+                let parsed = host.block_state_id(state)?;
+                let canonical = host.block_state_string(parsed)?;
+                let parsed_camo = CamoState::parse(&canonical)?;
+                if !runtime::is_camo_block(parsed_camo.block()) {
+                    return None;
+                }
+                write_camo(host, level, click.pos, &canonical, item)
+                    .then_some(InteractionResult::SuccessServer)
+            }
+            BlueprintStamp::Clear => {
+                clear_camo(host, level, click.pos).then_some(InteractionResult::SuccessServer)
+            }
+        },
+        BlueprintGesture::Clear | BlueprintGesture::Pass => None,
+    }
+}
+
+/// The copy a blueprint stack carries, if any: `minecraft:custom_data`
+/// holding `{framedblocks: {blueprint: {block, camo, item}}}`.
+fn blueprint_data(stack: &ItemStack) -> Option<BlueprintCopy> {
+    blueprint_in_patch(stack.components()?.as_nbt())
+}
+
+/// The carried copy in a component patch compound.
+fn blueprint_in_patch(patch: &Compound) -> Option<BlueprintCopy> {
+    let Tag::Compound(data) = patch.get(&CUSTOM_DATA_COMPONENT.into())? else {
+        return None;
+    };
+    let Tag::Compound(framed) = data.get(&ITEM_CAMO_KEY.into())? else {
+        return None;
+    };
+    let Tag::Compound(copy) = framed.get(&BLUEPRINT_KEY.into())? else {
+        return None;
+    };
+    Some(BlueprintCopy {
+        block: string_tag(copy, BLUEPRINT_BLOCK_TAG)?,
+        camo: string_tag(copy, BLUEPRINT_CAMO_TAG),
+        camo_item: string_tag(copy, BLUEPRINT_ITEM_TAG),
+    })
+}
+
+/// `stack` with `copy` written into its `custom_data` patch (the merge keeps
+/// any other component overrides the stack carries).
+fn with_blueprint(stack: &ItemStack, copy: &BlueprintCopy) -> Option<ItemStack> {
+    let mut inner = Compound::new();
+    inner.insert(
+        BLUEPRINT_BLOCK_TAG.into(),
+        Tag::String(copy.block.as_str().into()),
+    );
+    if let Some(camo) = &copy.camo {
+        inner.insert(BLUEPRINT_CAMO_TAG.into(), Tag::String(camo.as_str().into()));
+    }
+    if let Some(item) = &copy.camo_item {
+        inner.insert(BLUEPRINT_ITEM_TAG.into(), Tag::String(item.as_str().into()));
+    }
+    let mut framed = Compound::new();
+    framed.insert(BLUEPRINT_KEY.into(), Tag::Compound(inner));
+    let mut data = Compound::new();
+    data.insert(ITEM_CAMO_KEY.into(), Tag::Compound(framed));
+    let mut patch = Compound::new();
+    patch.insert(CUSTOM_DATA_COMPONENT.into(), Tag::Compound(data));
+    let mut out = stack.clone();
+    out.apply_components(&patch).ok()?;
+    Some(out)
+}
+
+/// `stack` with its carried copy erased (upstream's sneak-use clear writes
+/// the empty data back): the rest of the patch survives.
+fn without_blueprint(stack: &ItemStack) -> Option<ItemStack> {
+    let mut patch = stack.components()?.as_nbt().clone();
+    if let Some(Tag::Compound(data)) = patch.get(&CUSTOM_DATA_COMPONENT.into()).cloned() {
+        let mut data = data;
+        if let Some(Tag::Compound(framed)) = data.get(&ITEM_CAMO_KEY.into()).cloned() {
+            let mut framed = framed;
+            framed.remove(&BLUEPRINT_KEY.into());
+            if framed.is_empty() {
+                data.remove(&ITEM_CAMO_KEY.into());
+            } else {
+                data.insert(ITEM_CAMO_KEY.into(), Tag::Compound(framed));
+            }
+        }
+        if data.is_empty() {
+            patch.remove(&CUSTOM_DATA_COMPONENT.into());
+        } else {
+            patch.insert(CUSTOM_DATA_COMPONENT.into(), Tag::Compound(data));
+        }
+    }
+    let mut out = stack.clone();
+    out.set_components(patch).ok()?;
+    Some(out)
+}
+
+/// The blueprint item: sneak-use erases its carried copy
+/// (`FramedBlueprintItem.use` — the server's empty data). The event carries
+/// no click target, so a sneak click that reached the item at all clears;
+/// on a frame the copy branch of `use_item_on` answers first.
+struct BlueprintItem;
+
+#[mod_api::horizon_part]
+impl ItemPart for BlueprintItem {
+    fn use_item(
+        &self,
+        host: HostSide<'_>,
+        event: &mut UseItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        let HostSide::Server(server) = host else {
+            return None;
+        };
+        let player = server.player(event.player)?;
+        if !sneaking(server, player) {
+            return None;
+        }
+        // A copy written by this same click's block hook (measured in game:
+        // the item use runs right after it, stack refreshed, even across a
+        // tick boundary) is not a clear — a mark at most one tick old
+        // stands the clear down, once.
+        let tick = tick_clock();
+        let mut marks = copied_this_tick()
+            .lock()
+            .expect("the copy-mark lock is held for one lookup");
+        if marks
+            .get(&event.player)
+            .is_some_and(|at| tick.saturating_sub(*at) <= 1)
+        {
+            marks.remove(&event.player);
+            return None;
+        }
+        drop(marks);
+        blueprint_data(event.stack)?;
+        let cleared = without_blueprint(event.stack)?;
+        let living = server.living(player.entity())?;
+        matches!(
+            living.set_hand_item(server, event.hand, Some(cleared)),
+            Ok(true)
+        )
+        .then_some(InteractionResult::SuccessServer)
+    }
+}
+
+/// The blueprint items' special model renderer: the written sheet when the
+/// stack carries a copy, the blank sheet when it does not (upstream's
+/// `blueprint_has_data` condition over the same two models).
+struct BlueprintPreview;
+
+impl SpecialModelRenderer for BlueprintPreview {
+    fn extract(
+        &self,
+        _host: &dyn ClientHost,
+        stack: &ItemStack,
+        _config: &Tag,
+    ) -> Result<Vec<SpecialModelPart>, String> {
+        Ok(vec![SpecialModelPart::new(blueprint_model(
+            blueprint_data(stack).is_some(),
+        ))])
+    }
+}
+
+/// Lets a wrench/screwdriver/blueprint click reach a frame while sneaking
 /// (`use_block: True overrides sneak`): without it the game skips the block's
 /// use entirely for a sneaking player holding either hand full, and the
-/// tools could never read the sneak state their semantics turn on. Only a
-/// frame under a tool click is overridden; everything else keeps vanilla's
-/// answer.
+/// tools could never read the sneak state their semantics turn on (the
+/// blueprint's copy is a sneak click). Only a frame under a tool click is
+/// overridden; everything else keeps vanilla's answer.
 fn tools_use_while_sneaking(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
     let HostSide::Server(server) = host else {
         return Flow::Continue;
@@ -588,7 +818,7 @@ fn tools_use_while_sneaking(host: HostSide<'_>, event: &mut RightClickBlockEvent
         return Flow::Continue;
     };
     let item = stack.item().id(&*server);
-    if item != FRAMED_WRENCH && item != FRAMED_SCREWDRIVER {
+    if item != FRAMED_WRENCH && item != FRAMED_SCREWDRIVER && item != FRAMED_BLUEPRINT {
         return Flow::Continue;
     }
     let Some(level) = server.level(click.dimension.key().id()) else {
@@ -1167,6 +1397,33 @@ fn cached_item_key(id: &str) -> Option<ItemKey> {
         .copied()
 }
 
+/// Players whose held blueprint was written by a copy click, by tick: the
+/// same click continues to the item's own use (`ItemPart::use_item`), which
+/// would otherwise read the fresh copy as a sneak-clear and erase it in the
+/// same click (measured in game, 2026-12-12 — the two hooks straddle a tick
+/// boundary, so the mark outlives one tick end but no more).
+static COPIED_THIS_TICK: Mutex<BTreeMap<u128, u64>> = Mutex::new(BTreeMap::new());
+
+fn copied_this_tick() -> &'static Mutex<BTreeMap<u128, u64>> {
+    &COPIED_THIS_TICK
+}
+
+/// Completed server ticks, bumped at each tick's end: the copy marks' clock.
+static TICK_CLOCK: Mutex<u64> = Mutex::new(0);
+
+fn tick_clock() -> u64 {
+    *TICK_CLOCK
+        .lock()
+        .expect("the tick clock lock is held for one read")
+}
+
+fn bump_tick_clock() {
+    let mut clock = TICK_CLOCK
+        .lock()
+        .expect("the tick clock lock is held for one bump");
+    *clock = clock.saturating_add(1);
+}
+
 /// The frames broken this tick — by a player or by a blast — by position, with the camo item
 /// the loot roll gives back. The block entity is gone by the time `loot_drops` runs, so the
 /// item is resolved while the block entity is still readable.
@@ -1341,6 +1598,51 @@ mod tests {
         bare.insert("minecraft:custom_data".into(), Tag::String("x".into()));
         assert_eq!(item_camo_in_patch(&bare), None);
         assert_eq!(item_camo_in_patch(&patch_with(Tag::Int(3))), None);
+    }
+
+    #[test]
+    fn the_blueprint_copy_reads_from_the_custom_data_patch() {
+        // `{framedblocks: {blueprint: {block, camo, item}}}` — the carrier
+        // the copy click writes and the apply click reads back.
+        let patch_with = |entries: &[(&str, Tag)]| {
+            let mut inner = Compound::new();
+            for (key, value) in entries {
+                inner.insert((*key).into(), value.clone());
+            }
+            let mut framed = Compound::new();
+            framed.insert("blueprint".into(), Tag::Compound(inner));
+            let mut mid = Compound::new();
+            mid.insert("framedblocks".into(), Tag::Compound(framed));
+            let mut patch = Compound::new();
+            patch.insert("minecraft:custom_data".into(), Tag::Compound(mid));
+            patch
+        };
+        let gold = patch_with(&[
+            ("block", Tag::String("framedblocks:framed_stairs".into())),
+            ("camo", Tag::String("minecraft:gold_block".into())),
+            ("item", Tag::String("minecraft:gold_block".into())),
+        ]);
+        assert_eq!(
+            blueprint_in_patch(&gold),
+            Some(BlueprintCopy {
+                block: "framedblocks:framed_stairs".to_owned(),
+                camo: Some("minecraft:gold_block".to_owned()),
+                camo_item: Some("minecraft:gold_block".to_owned()),
+            })
+        );
+        // A copied uncamo'd frame carries only the block.
+        let empty = patch_with(&[("block", Tag::String(FRAMED_CUBE.into()))]);
+        assert_eq!(
+            blueprint_in_patch(&empty),
+            Some(BlueprintCopy {
+                block: FRAMED_CUBE.to_owned(),
+                camo: None,
+                camo_item: None,
+            })
+        );
+        // Blank, keyless and blockless patches read as carrying nothing.
+        assert_eq!(blueprint_in_patch(&Compound::new()), None);
+        assert_eq!(blueprint_in_patch(&patch_with(&[])), None);
     }
 
     #[test]

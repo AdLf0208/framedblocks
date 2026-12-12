@@ -11,6 +11,7 @@
     "framedblocks:framed_redstone_block",
     "framedblocks:framed_hammer",
     "framedblocks:framed_wrench",
-    "framedblocks:framed_screwdriver"
+    "framedblocks:framed_screwdriver",
+    "framedblocks:framed_blueprint"
   ]
 }

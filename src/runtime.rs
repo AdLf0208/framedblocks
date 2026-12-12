@@ -91,6 +91,23 @@ pub const FRAMED_HAMMER: &str = "framedblocks:framed_hammer";
 pub const FRAMED_WRENCH: &str = "framedblocks:framed_wrench";
 /// The screwdriver that rotates a camo (`FBContent.ITEM_FRAMED_SCREWDRIVER`).
 pub const FRAMED_SCREWDRIVER: &str = "framedblocks:framed_screwdriver";
+/// The blueprint that copies a frame (`FBContent.ITEM_FRAMED_BLUEPRINT`).
+pub const FRAMED_BLUEPRINT: &str = "framedblocks:framed_blueprint";
+/// The special item model type the blueprint item names: the renderer answers
+/// the blank or the written model from the stack's carried copy (upstream's
+/// `framedblocks:blueprint_has_data` item property).
+pub const BLUEPRINT_TYPE: &str = "framedblocks:blueprint";
+/// The `custom_data` entry holding the carried copy, inside [`ITEM_CAMO_KEY`]:
+/// `{framedblocks: {blueprint: {block, camo, item}}}` — upstream's
+/// `DC_TYPE_BLUEPRINT_DATA` component in Horizon carrier form.
+pub const BLUEPRINT_KEY: &str = "blueprint";
+/// The copied frame block's id entry inside [`BLUEPRINT_KEY`].
+pub const BLUEPRINT_BLOCK_TAG: &str = "block";
+/// The copied camo state entry inside [`BLUEPRINT_KEY`] (absent when the
+/// copied frame had no camo).
+pub const BLUEPRINT_CAMO_TAG: &str = "camo";
+/// The copied camo's drop item entry inside [`BLUEPRINT_KEY`] (absent with it).
+pub const BLUEPRINT_ITEM_TAG: &str = "item";
 /// Air is never a camo (`AbstractBlockCamoContainerFactory.validateCamo`).
 pub const AIR: &str = "minecraft:air";
 /// The frame texture the client draws when no camo is set
@@ -347,6 +364,111 @@ pub fn camo_cycle(
         }
     }
     None
+}
+
+/// What a blueprint stack carries: the copied frame's block, its camo state
+/// and the item a break gives that camo back — upstream's `BlueprintData`
+/// (`block` + the one camo), without the modifier flags and overlay this
+/// port has no state for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlueprintCopy {
+    /// The frame block that was copied.
+    pub block: String,
+    /// The camo state on it, or none when it was uncamo'd.
+    pub camo: Option<String>,
+    /// The item its camo drops as, or none with no camo (or a camo whose
+    /// block has no item).
+    pub camo_item: Option<String>,
+}
+
+/// The copy a sneak click on `frame_block` writes
+/// (`FramedBlueprintItem.writeBlueprint`): the block and whatever camo it
+/// wears. `None` off a shipped frame — upstream refuses off a framed block
+/// entity.
+pub fn blueprint_copy(
+    frame_block: &str,
+    camo: Option<&str>,
+    camo_item: Option<&str>,
+) -> Option<BlueprintCopy> {
+    if !is_frame_block(frame_block) {
+        return None;
+    }
+    let camo = camo.filter(|state| !state.is_empty());
+    Some(BlueprintCopy {
+        block: frame_block.to_owned(),
+        camo: camo.map(ToOwned::to_owned),
+        camo_item: camo.and_then(|_| {
+            camo_item
+                .filter(|item| !item.is_empty())
+                .map(ToOwned::to_owned)
+        }),
+    })
+}
+
+/// What a click with the blueprint in hand does
+/// (`FramedBlueprintItem.useOn`/`use`): sneaking copies on a frame and
+/// clears anywhere else (the air use), a plain click applies a written
+/// blueprint, and everything else falls through untouched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlueprintGesture {
+    /// Write the clicked frame's copy onto the held stack.
+    Copy,
+    /// Stamp the carried copy onto the clicked frame.
+    Apply,
+    /// Erase the carried copy (sneak-use in air).
+    Clear,
+    /// Leave the click to the game.
+    Pass,
+}
+
+/// The click rule: `written` says the held blueprint carries a copy,
+/// `on_frame` that the click landed on a frame.
+pub fn blueprint_click(written: bool, sneaking: bool, on_frame: bool) -> BlueprintGesture {
+    if sneaking {
+        if on_frame {
+            BlueprintGesture::Copy
+        } else {
+            BlueprintGesture::Clear
+        }
+    } else if written && on_frame {
+        BlueprintGesture::Apply
+    } else {
+        BlueprintGesture::Pass
+    }
+}
+
+/// What applying a carried copy puts on a frame
+/// (`FramedBlockEntity.applyBlueprintData`): its camo, or nothing when the
+/// copied frame wore none — upstream sets the empty camo, clearing the
+/// target's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlueprintStamp<'a> {
+    /// Put `state` on the frame; `item` is what a break gives back (empty
+    /// when the camo's block has no item).
+    Camo { state: &'a str, item: &'a str },
+    /// Clear the frame's camo.
+    Clear,
+}
+
+/// The stamp `data` applies.
+pub fn blueprint_stamp(data: &BlueprintCopy) -> BlueprintStamp<'_> {
+    match data.camo.as_deref() {
+        Some(state) => BlueprintStamp::Camo {
+            state,
+            item: data.camo_item.as_deref().unwrap_or(""),
+        },
+        None => BlueprintStamp::Clear,
+    }
+}
+
+/// The blueprint item's model: the written sheet when the stack carries a
+/// copy, the blank sheet otherwise (upstream's condition item model).
+pub fn blueprint_model(written: bool) -> &'static str {
+    if written {
+        "framedblocks:item/framed_blueprint_written"
+    } else {
+        "framedblocks:item/framed_blueprint"
+    }
 }
 
 /// One box of a frame's shape: its `from` and `to` corners in texels, 16 to a
@@ -1403,6 +1525,98 @@ mod tests {
     fn the_tool_ids_are_the_upstream_items() {
         assert_eq!(FRAMED_WRENCH, "framedblocks:framed_wrench");
         assert_eq!(FRAMED_SCREWDRIVER, "framedblocks:framed_screwdriver");
+    }
+
+    #[test]
+    fn a_sneak_click_copies_the_frame_block_and_its_camo() {
+        // `FramedBlueprintItem.writeBlueprint`: sneak-use on a framed block
+        // stores the block and its camo (state + drop item).
+        assert_eq!(
+            blueprint_copy(
+                FRAMED_STAIRS,
+                Some("minecraft:gold_block"),
+                Some("minecraft:gold_block")
+            ),
+            Some(BlueprintCopy {
+                block: FRAMED_STAIRS.to_owned(),
+                camo: Some("minecraft:gold_block".to_owned()),
+                camo_item: Some("minecraft:gold_block".to_owned()),
+            })
+        );
+        // An uncamo'd frame copies its block with no camo.
+        assert_eq!(
+            blueprint_copy(FRAMED_CUBE, None, None),
+            Some(BlueprintCopy {
+                block: FRAMED_CUBE.to_owned(),
+                camo: None,
+                camo_item: None,
+            })
+        );
+        // Anything that is not a shipped frame copies nothing (upstream FAILs
+        // off a framed block entity).
+        assert_eq!(blueprint_copy("minecraft:stone", None, None), None);
+        assert_eq!(blueprint_copy(FRAMED_BLUEPRINT, None, None), None);
+    }
+
+    #[test]
+    fn the_blueprint_click_matrix_is_upstreams() {
+        // Sneak on a frame copies, written or blank; sneak elsewhere clears;
+        // a plain click applies only a written blueprint on a frame; every
+        // other click falls through.
+        assert_eq!(blueprint_click(false, true, true), BlueprintGesture::Copy);
+        assert_eq!(blueprint_click(true, true, true), BlueprintGesture::Copy);
+        assert_eq!(blueprint_click(true, true, false), BlueprintGesture::Clear);
+        assert_eq!(blueprint_click(true, false, true), BlueprintGesture::Apply);
+        assert_eq!(blueprint_click(false, false, true), BlueprintGesture::Pass);
+        assert_eq!(blueprint_click(true, false, false), BlueprintGesture::Pass);
+    }
+
+    #[test]
+    fn a_written_blueprint_stamps_its_camo_and_a_copied_empty_clears() {
+        let gold = BlueprintCopy {
+            block: FRAMED_STAIRS.to_owned(),
+            camo: Some("minecraft:gold_block".to_owned()),
+            camo_item: Some("minecraft:gold_block".to_owned()),
+        };
+        assert_eq!(
+            blueprint_stamp(&gold),
+            BlueprintStamp::Camo {
+                state: "minecraft:gold_block",
+                item: "minecraft:gold_block"
+            }
+        );
+        // `applyBlueprintData` sets the (empty) camo: a copy of an uncamo'd
+        // frame clears the target's camo. A camo whose item is unknown
+        // stamps with no drop item, like a state with no item.
+        let empty = BlueprintCopy {
+            block: FRAMED_CUBE.to_owned(),
+            camo: None,
+            camo_item: None,
+        };
+        assert_eq!(blueprint_stamp(&empty), BlueprintStamp::Clear);
+        let no_item = BlueprintCopy {
+            block: FRAMED_CUBE.to_owned(),
+            camo: Some("minecraft:wheat".to_owned()),
+            camo_item: None,
+        };
+        assert_eq!(
+            blueprint_stamp(&no_item),
+            BlueprintStamp::Camo {
+                state: "minecraft:wheat",
+                item: ""
+            }
+        );
+    }
+
+    #[test]
+    fn the_blueprint_item_model_is_written_only_when_it_carries_a_copy() {
+        assert_eq!(
+            blueprint_model(true),
+            "framedblocks:item/framed_blueprint_written"
+        );
+        assert_eq!(blueprint_model(false), "framedblocks:item/framed_blueprint");
+        assert_eq!(FRAMED_BLUEPRINT, "framedblocks:framed_blueprint");
+        assert_eq!(BLUEPRINT_TYPE, "framedblocks:blueprint");
     }
 
     #[test]
