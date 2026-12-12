@@ -83,7 +83,13 @@
 #      the face edges in the wide crop while the centre stays gold, and no ticks
 #      on the uncamo'd cube. The plain framed_cube and the slab gold controls from
 #      the same aim show no such ticks. Both new recipes craft in the grid.
-#  19. Save, quit, reopen: the block entity still reads the camo and draws it.
+#  19. A camo'd framed item previews its camo in the hotbar: a framed cube
+#      carrying a gold camo in its `minecraft:custom_data` component renders
+#      gold in its hotbar cell (not the frame lattice), an uncamo'd framed
+#      cube draws the frame, a camo'd bouncy cube wears its slime ticks over
+#      the gold, and placing the camo'd item puts the camo on the frame
+#      (breaking it then returns frame + camo item once).
+#  20. Save, quit, reopen: the block entity still reads the camo and draws it.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -172,6 +178,10 @@ SELFTEST_MOBBREAK=${SELFTEST_MOBBREAK:-0}
 # SELFTEST_MARKED=1 asserts the bouncy cube's camo wore no slime corner ticks,
 # so the run must FAIL: the proof the phase-18 marked-overlay assertion can fail.
 SELFTEST_MARKED=${SELFTEST_MARKED:-0}
+# SELFTEST_ITEMCAMO=1 asserts the camo'd framed cube item drew no camo colour
+# in its hotbar cell, so the run must FAIL: the proof the phase-19 item-preview
+# assertion can fail.
+SELFTEST_ITEMCAMO=${SELFTEST_ITEMCAMO:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -875,6 +885,51 @@ for i in range(0, len(data), 3):
     if match(data[i], data[i + 1], data[i + 2]):
         count += 1
 print(count)
+PY
+}
+# Colour counts inside the SELECTED hotbar cell (phase 19): the cell is found
+# from its bright selection frame in the bottom strip (measured on the kept
+# 0.2.7 shots: a 60x60 px frame at 1280x720), inset 6 px to the icon. Prints
+# "gold cyan brown slime red".
+hotbar_counts() { # file
+    python3 - "$1" <<'PY'
+import sys
+from PIL import Image
+image = Image.open(sys.argv[1]).convert("RGB")
+w, h = image.size
+px = image.load()
+def bright(x, y):
+    r, g, b = px[x, y]
+    return r > 185 and g > 185 and b > 185 and abs(r - g) < 12 and abs(g - b) < 12
+xs, ys = [], []
+for y in range(int(h * 0.85), h):
+    for x in range(int(w * 0.2), int(w * 0.8)):
+        if bright(x, y):
+            xs.append(x); ys.append(y)
+if xs and max(xs) - min(xs) > 30 and max(ys) - min(ys) > 30:
+    x0, x1, y0, y1 = min(xs) + 6, max(xs) - 6, min(ys) + 6, max(ys) - 6
+else:
+    x0, x1, y0, y1 = int(w*0.292), int(w*0.326), int(h*0.919), int(h*0.983)
+def gold(r, g, b):
+    return r > 150 and g > 110 and b < 110 and r - b > 80 and g - b > 50
+def cyan(r, g, b):
+    return r < 140 and g > 120 and b > 120 and g >= b - 10 and b - r > 40 and g - r > 40
+def brown(r, g, b):
+    return 25 <= r <= 150 and 15 <= g <= 120 and b <= 90 and r >= g >= b and r - b >= 18
+def slime(r, g, b):
+    return g > 90 and g > r + 25 and g > b + 25 and b < 170 and r < 210
+def red(r, g, b):
+    return r > 90 and r - g > 70 and g < 80 and b < 60
+counts = [0, 0, 0, 0, 0]
+for y in range(y0, y1):
+    for x in range(x0, x1):
+        r, g, b = px[x, y]
+        if gold(r, g, b): counts[0] += 1
+        if cyan(r, g, b): counts[1] += 1
+        if brown(r, g, b): counts[2] += 1
+        if slime(r, g, b): counts[3] += 1
+        if red(r, g, b): counts[4] += 1
+print(" ".join(str(c) for c in counts))
 PY
 }
 # Geometry the assertions are derived from (runtime.rs `fence`/`stairs`,
@@ -1820,12 +1875,101 @@ ctl wait 5 >/dev/null
 ctl tp "$PX" "$PY" "$PZ" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 19. a camo'd framed item previews its camo in the hotbar =="
+# Upstream `FramedBlockItemModel.update` (:123-124) + the marked geometry:
+# with `renderItemModelsWithCamo` on (the default), a framed-cube stack
+# carrying a camo draws the camo block's model instead of the frame; a
+# marked cube wears its aux ticks over it; an uncamo'd stack draws the
+# frame. The carrier here is the component patch upstream's
+# DC_TYPE_CAMO_LIST maps to (`minecraft:custom_data`), written by the
+# console give. The selected hotbar cell is a ~48x48 px icon: a gold cube
+# icon is mostly gold texels (floor 400 of ~2300 px), the frame lattice is
+# mostly brown (floor 300), and the bouncy cube's corner ticks are a few
+# texels at each visible corner scaled up (floor 20 slime px). The camo
+# colour's absence on the uncamo'd control is floored at 80. No brown bound
+# is asserted on the camo'd icon: at icon scale the gold model's shaded
+# side/top faces fall inside the brown predicate (first run measured 738
+# brown beside 863 gold on an icon vision shows is a solid gold cube; the
+# lattice discriminator is the uncamo'd control's brown count with ~no
+# camo colour, and a renderer that drew the frame for the camo'd stack
+# would read like that control and fail the gold floor).
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+give_camod() { # item-id -- gives one stack carrying the $CAMO camo, selects it
+    ctl command "give @s $1[custom_data={framedblocks:{camo:\"$CAMO\"}}]" >/dev/null
+    ctl wait 10 >/dev/null
+    wait_item "$1" 1 >/dev/null
+    select_item "$1"
+    ctl wait 40 >/dev/null
+}
+give_camod framedblocks:framed_cube
+echo "  inventory after give: $(ctl inventory)"
+ITEMCAMO_P=$SCRATCH/itemcamo-cube.png
+shot "$ITEMCAMO_P"
+read -r HC_GOLD HC_CYAN HC_BROWN HC_SLIME HC_RED <<< "$(hotbar_counts "$ITEMCAMO_P")"
+if [ "$PRESENT" = gold ]; then HC_CAMO=$HC_GOLD; else HC_CAMO=$HC_CYAN; fi
+echo "  camo'd cube hotbar cell: $PRESENT=$HC_CAMO brown=$HC_BROWN slime=$HC_SLIME red=$HC_RED in $(basename "$ITEMCAMO_P")"
+[ "$HC_CAMO" -ge 400 ] || fail "the camo'd framed cube item drew no $PRESENT in its hotbar cell ($HC_CAMO, expected at least 400)"
+ITEMCAMO_GOLD=$HC_CAMO
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_cube 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_cube 1 >/dev/null
+select_item framedblocks:framed_cube
+ctl wait 40 >/dev/null
+ITEMCAMO_PLAIN_P=$SCRATCH/itemcamo-plain.png
+shot "$ITEMCAMO_PLAIN_P"
+read -r HC_GOLD HC_CYAN HC_BROWN HC_SLIME HC_RED <<< "$(hotbar_counts "$ITEMCAMO_PLAIN_P")"
+if [ "$PRESENT" = gold ]; then HC_CAMO=$HC_GOLD; else HC_CAMO=$HC_CYAN; fi
+echo "  uncamo'd cube hotbar cell: $PRESENT=$HC_CAMO brown=$HC_BROWN in $(basename "$ITEMCAMO_PLAIN_P")"
+[ "$HC_BROWN" -ge 300 ] || fail "the uncamo'd framed cube item drew no frame lattice in its hotbar cell ($HC_BROWN brown, expected at least 300)"
+[ "$HC_CAMO" -le 80 ] || fail "the uncamo'd framed cube item drew a camo colour ($HC_CAMO $PRESENT pixels)"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+give_camod framedblocks:framed_bouncy_cube
+ITEMCAMO_BOUNCY_P=$SCRATCH/itemcamo-bouncy.png
+shot "$ITEMCAMO_BOUNCY_P"
+read -r HC_GOLD HC_CYAN HC_BROWN HC_SLIME HC_RED <<< "$(hotbar_counts "$ITEMCAMO_BOUNCY_P")"
+if [ "$PRESENT" = gold ]; then HC_CAMO=$HC_GOLD; else HC_CAMO=$HC_CYAN; fi
+echo "  camo'd bouncy hotbar cell: $PRESENT=$HC_CAMO brown=$HC_BROWN slime=$HC_SLIME red=$HC_RED in $(basename "$ITEMCAMO_BOUNCY_P")"
+[ "$HC_CAMO" -ge 400 ] || fail "the camo'd bouncy cube item drew no $PRESENT in its hotbar cell ($HC_CAMO, expected at least 400)"
+[ "$HC_SLIME" -ge 20 ] || fail "the camo'd bouncy cube item wore no slime corner ticks in its hotbar cell ($HC_SLIME, expected at least 20)"
+if [ "$SELFTEST_ITEMCAMO" = 1 ]; then
+    echo "== SELFTEST_ITEMCAMO: the camo'd cube item must draw no $PRESENT (it does) =="
+    [ "$ITEMCAMO_GOLD" -le 80 ] || fail "selftest: the camo'd framed cube item was asserted to draw no $PRESENT (saw $ITEMCAMO_GOLD)"
+fi
+# The carried camo round-trips placement: placing the camo'd item puts the
+# camo on the frame (upstream `applyImplicitComponents`), and breaking it
+# returns frame + camo item exactly once, as phases 4/15/16/17 proved.
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+give_camod framedblocks:framed_cube
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl place "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO" "placing the camo'd framed item did not put its camo on the frame"
+placed_drops=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break of the placed camo'd item: $placed_drops"
+placed_frame=$(echo "$placed_drops" | jq -r '.drops["framedblocks:framed_cube"] // 0')
+placed_camo=$(echo "$placed_drops" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$placed_frame" -ge 1 ] || fail "breaking the placed camo'd frame dropped no framed_cube"
+[ "$placed_camo" -eq 1 ] || fail "breaking the placed camo'd frame dropped $placed_camo $CAMO (expected exactly 1)"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 if [ "$SKIP_RELOAD" = 1 ]; then
     echo "SKIP_RELOAD=1: the save/reopen leg is skipped"
 else
-    echo "== 19. the camo survives save and reopen =="
+    echo "== 20. the camo survives save and reopen =="
     ctl setblock "$FX" "$FY" "$FZ" framedblocks:framed_cube >/dev/null
     ctl wait 20 >/dev/null
+    # Phase 19 cleared the inventory; the reload leg's click needs its camo item.
+    ctl give "$CAMO" 1 >/dev/null
+    ctl wait 10 >/dev/null
     apply_camo "$CAMO"
     ctl save >/dev/null
     ctl quit >/dev/null
@@ -1856,8 +2000,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, and both marked recipes crafted with their ingredients consumed"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none and both marked recipes crafted with their ingredients consumed, and the camo survived save/reopen"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, and the camo survived save/reopen"
 fi
 echo "EXIT:0"

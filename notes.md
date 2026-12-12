@@ -227,7 +227,13 @@ answered true, which made a removed camo draw `Camo("")`).
 6. **A camo block with its own block entity** (a chest) is drawn as its baked
    block model, without the block entity animation (`draw.block` draws the
    block model only).
-7. The item model does not preview a camo (no item component in this slice).
+7. ~~The item model does not preview a camo.~~ **Cube-family preview shipped
+   in 0.2.8** (below): a camo'd framed-cube / bouncy / redstone item renders
+   its camo in the hotbar, inventory and hand. What remains:
+   `blocked(SpecialModelPart cut to frame shape)` — a slab/stairs/fence/gate
+   item cannot preview a camo cut to its shape (a special-model part is one
+   whole resource model), and the item preview draws the camo block's
+   default model, not its stored state's properties.
 8. **The camo returns only into an empty main-inventory slot.** Upstream merges
    it into a partial matching stack too; with no empty slot the port keeps the
    camo even if a partial stack would have taken it (see the migration section,
@@ -2213,3 +2219,175 @@ inverted leg (gold item asserted to draw the frame) → `FAIL`/`EXIT:1`. TDD red
 first (pure item-camo preview rule), patch bump, its own counterfactual.
 Appearance-only fallback if the surface is absent: record `blocked(...)` and
 keep the package unchanged.
+
+## Slice 0.2.8 — item-model camo preview (2026-12-12)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.8**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/itemcamo/` (`gate.log`, `red.log`, `unit-lint.log`,
+`package.log`, `package2.log`, `check-fits.log`, `e2e-main.log`, `e2e-selftest.log`,
+`screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-itemcamo.md`.
+
+### Gate first — verdicts with citations (`itemcamo/gate.log`)
+
+- **Special item model renderer exists** (the upstream-shaped route):
+  `crates/horizon-mod-vocab/src/hooks/register_special_model_renderer.rs:4-78`
+  (`Hooks::register_special_model_renderer`, NeoForge
+  `RegisterSpecialModelRendererEvent`), trait
+  `client/special_model_renderers.rs:68-89` (`extract(host, &ItemStack, config)`
+  answering resource-model parts in every display context), pin implementation
+  `crates/horizon-client/src/item_render.rs:1362-1425` (`prepare_parts` bakes each
+  part's model; proof `item_render/special_parts_tests.rs:174-261`).
+- **Stack components readable in the renderer:**
+  `item/item_stack.rs:263-275` (`get`), `:334-336` (`components()`), `:31-33`
+  (`Components::as_nbt`); a `minecraft:custom_data` patch round-trips
+  (`item/storage.rs:852`).
+- **Client setting:** `register_setting` + `setting_bool`
+  (`host/config.rs:223`), already used here for the marked overlay.
+- **Upstream:** `client/model/item/FramedBlockItemModel.java:123-124` reads
+  `DC_TYPE_CAMO_LIST` from the stack only when
+  `shouldRenderItemModelsWithCamo()` (default true,
+  `common/config/ClientConfig.java:180-186`); items JSON names the custom type
+  `framedblocks:block`; placement reads the same component back
+  (`FramedBlockEntity.java:932-940` `applyImplicitComponents`).
+- **Break-drop verdict:** this port's breaks drop the plain frame item plus the
+  camo item separately (unchanged, upstream's dynamic drop) — no component is
+  written on a break, so a break-returned framed item correctly previews the
+  frame. A camo'd item stack arrives from component writers (console/blueprint
+  class; upstream's applicator recipe is not ported).
+- **Shaped cut: `blocked(SpecialModelPart cut to frame shape)`.** A part is one
+  whole resource model (`special_model_renderers.rs:16-25`); there is no surface
+  to cut a camo's faces to slab/stairs/fence/gate boxes for an item. Cube-family
+  frames preview; shaped items keep the frame fallback.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `ItemPreview::{Frame, Camo, CamoOverMarked}` + pure `item_preview(frame, camo_block, render_camo, marked_on)` (cube-family only; marked cubes over-marked only with the overlay setting on); `camo_item_model` (`ns:block/path`) / `frame_item_model` (`ns:item/path`); `ITEM_CAMO_SETTING`/`ITEM_CAMO_TYPE`/`CUSTOM_DATA_COMPONENT`/`ITEM_CAMO_KEY`/`ITEM_CAMO_TAG`; `MARKED_ITEM_AUX_TRANSFORM` (1.002 centre scale in block units). 6 tests. |
+| `src/lib.rs` | `FrameItemPreview` special renderer registered for `framedblocks:camo`: reads the carried state from `minecraft:custom_data` `{framedblocks:{camo:"<state>"}}`, gates on both client settings, answers the camo block's model (gated by `camo_model_draws`, falling back to the frame part), plus the aux model part on marked cubes. `item_camo_state`/`item_camo_in_patch` glue (+1 test). Placement: `apply_stack_camo` puts a placed stack's carried camo on its frame before the off-hand path (canonicalised like the command write). `render_item_models_with_camo` setting registered (default true). |
+| content | All seven frame item definitions are now `minecraft:special` (`base` = the frame's own item model, `model.type` = `framedblocks:camo`); aux models `models/block/slime_frame.json` / `redstone_frame.json` (cube_all of the existing aux textures); lang keys for the setting in en_us/pt_br (upstream texts). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.8; description names the item preview. |
+
+Deviations recorded: (1) shaped item preview blocked as above — the shaped
+item draws its frame model when camo'd; (2) the preview draws the camo block's
+default-variant model file, not its stored state's properties (a part names one
+model file, no blockstate-variant selection exists) — the placed frame still
+draws the full state; (3) the off paths of both settings are unit-tested
+(`item_preview` with `false`) but not driven through the settings UI in game.
+
+### TDD red → green
+
+Red first (`itemcamo/red.log`): 7 new tests against the missing API, 35 errors,
+`UNIT_EXIT:101`. Green: **56 passed** (49 carried + 6 runtime + 1 glue),
+`cargo fmt --check` clean, clippy `-D warnings` exit 0 (`unit-lint.log`).
+
+### In game (phase 19, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-main.log`: **PASS**, `EXIT:0`, phases 1–20 in one run (player 4,
+explosion 15, level-side 16, mob 17, marked 18 green in the same run). Verbatim
+phase-19 counts (selected hotbar cell, bbox x[366,425] y[654,713] at 1280x720,
+found from its selection frame; independent recount in
+`itemcamo/screens/pixel-counts.log` reproduces every count exactly):
+
+```
+== 19. a camo'd framed item previews its camo in the hotbar ==
+  camo'd cube hotbar cell: gold=863 brown=738 slime=0 red=0 in itemcamo-cube.png
+  uncamo'd cube hotbar cell: gold=0 brown=1610 in itemcamo-plain.png
+  camo'd bouncy hotbar cell: gold=837 brown=721 slime=33 red=0 in itemcamo-bouncy.png
+  break of the placed camo'd item: {"drops":{"framedblocks:framed_cube":1,"minecraft:gold_block":1}, ...}
+```
+
+Vision (shots opened with `read`, kept in `itemcamo/screens/`):
+
+- `itemcamo-cube.png`: slot 0 shows a solid gold cube icon, no lattice; the
+  held item bottom-right is a large gold cube. Parsed gold 863. Agrees.
+- `itemcamo-plain.png`: slot 0 shows the brown frame-lattice cube icon; the
+  held item is the lattice cube. Parsed gold 0, brown 1610. Agrees.
+- `itemcamo-bouncy.png`: slot 0 shows the gold cube icon; the held gold cube
+  carries a green tick at its visible corner. Parsed gold 837, slime 33. Agrees.
+
+No vision/parsed disagreement. Counterfactual: `SELFTEST_ITEMCAMO=1`
+(`itemcamo/e2e-selftest.log`) asserts the camo'd cube item drew no gold →
+**FAIL**, `EXIT:1` (saw 863).
+
+Harness defects found and fixed (no production change): the first run asserted
+a brown-predicate absence on the camo'd icon and failed at 738 brown — at icon
+scale the gold model's shaded faces fall inside the brown predicate (vision
+shows a solid gold cube; the lattice discriminator is the uncamo'd control:
+gold 0 / brown 1610, and a frame-drawing renderer would read like that control
+and fail the gold floor), so the bound was removed and the reasoning recorded
+in the phase comment. Phase 19 also clears the inventory, which starved phase
+20's reload leg of its camo item ("the hotbar never held
+minecraft:gold_block"); the leg now gives its camo item first.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **56 passed**, 0 failed (`itemcamo/unit-lint.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **75,990 B**, sha256 `dd760d8c3f0e66c0462cf1fab683ac0da23fd6f831a533462011a1191e4e53d0` both times, `BUILD2_IDENTICAL` (84 entries; `package.log`, `package2.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`check-fits.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`itemcamo/e2e-main.log`) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_ITEMCAMO=1` (`itemcamo/e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.8 code; scoped
+compile/package steps used `BUILD_LOCAL=1` because the SDK lives in-tree
+beside the port). Package sha256 **changed**: publishable **yes** — the
+orchestrator appends 0.2.8 to PR #1946; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| camo'd framed-cube item previews the camo (hotbar + held) | `tested` | phase 19: gold 863 in the selected cell, gold cube icon + held gold cube by vision; recount exact; `SELFTEST_ITEMCAMO` fails |
+| uncamo'd framed item draws the frame | `tested` | phase 19: gold 0, brown 1610; lattice icon + held lattice cube by vision |
+| marked-cube item preview with corner ticks | `tested` | phase 19: bouncy gold 837 + slime 33 with the tick visible on the held item; redstone marked item shares the rule (unit-tested, same renderer path) |
+| placed camo'd item applies its camo; break returns frame + camo once | `tested` | phase 19 placement leg: readout gold after `ctl place`, break drops exactly `framed_cube 1 + gold_block 1` |
+| `renderItemModelsWithCamo` setting off path | `unit-tested only` | `item_preview(..., false, ...)` tests; no settings-UI drive in the harness |
+| shaped-frame item preview (slab/stairs/fence/gate cut) | `blocked(SpecialModelPart cut to frame shape)` | gate.log §6; shaped items draw their frame model (runtime tests pin the fallback) |
+| camo state properties in the item preview | `not ported` (default model only) | deviation (2) above; placed-frame state draw unchanged (phase 7) |
+| component writers upstream has (applicator, frame crafter, saw) | `not ported` | deviation 1 list; the carrier + placement + renderer they would feed now exist |
+| everything from the 0.2.7 tables | unchanged | phases 1–18, 20 green in the same run |
+
+### Changelog for the resubmission
+
+> Version 0.2.8 (supersedes 0.2.7). Framed items can now preview a camo: a
+> framed cube, bouncy cube or redstone block item carrying a camo (in its
+> `minecraft:custom_data` component, key `framedblocks.camo`) renders the
+> camo block's model in the hotbar, inventory and hand instead of the frame
+> lattice — the marked cubes under their slime/redstone corner ticks —
+> gated by a client setting (`renderItemModelsWithCamo`, on by default, as
+> upstream). Placing such an item puts the camo on the frame it places.
+> Shaped frames (slab, stairs, fence, fence gate) cannot preview a
+> cut-to-shape camo yet: an item-model part is one whole model at this pin,
+> so they keep drawing the frame. Breaks still drop the plain frame plus
+> the camo item separately. `src/runtime.rs` gains `item_preview` and the
+> model-id helpers (6 tests, 56 total); the package is 75,990 B, sha256
+> `dd760d8c…53d0`.
+
+## Next slice
+
+The **framed wrench** (same deep tier), from deviation 1's not-ported list:
+*"the wrench's camo rotation ... are not ported"*. Gap line: deviation 1.
+Why it fits the tier: it is the same `use_item_on` click surface as the
+hammer (runtime decision over the stored camo state, one new item + recipe),
+and the state string the wrench rotates already exists (0.2.2). Gate first
+on upstream's rotation semantics per shape (which properties cycle —
+facing/axis — and whether the frame itself rotates or only its camo) with
+file:line verdicts from the jar/source. The in-game assertion that would
+prove it: a gold stair-camo'd `framed_stairs` (state
+`minecraft:oak_stairs[facing=east,...]`) right-clicked with the framed
+wrench reads `facing=south` in the readout and draws the step turned in the
+shot, a log camo's `axis` cycles x to z, an uncamo'd frame is untouched by
+the click, and a `SELFTEST_WRENCH` inverted leg (state asserted unchanged)
+→ `FAIL`/`EXIT:1`. TDD red first (pure rotation rule over camo states),
+patch bump, its own counterfactual.

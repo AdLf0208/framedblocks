@@ -64,6 +64,27 @@ pub const REDSTONE_FRAME_SPRITE: &str = "framedblocks:block/redstone_frame";
 /// The client setting key for the special-cube overlay (upstream's
 /// `showSpecialCubeTypeOverlay`, spec default `true`).
 pub const SHOW_SPECIAL_CUBE_OVERLAY_SETTING: &str = "show_special_cube_overlay";
+/// The client setting key for the item-model camo preview (upstream's
+/// `renderItemModelsWithCamo`, spec default `true`).
+pub const ITEM_CAMO_SETTING: &str = "render_item_models_with_camo";
+/// The special item model type this port registers
+/// (`RegisterSpecialModelRendererEvent`): every framed item model names it,
+/// and the renderer answers from the stack's carried camo.
+pub const ITEM_CAMO_TYPE: &str = "framedblocks:camo";
+/// The vanilla component that carries the camo on an item stack: the patch
+/// every client syncs, holding `{framedblocks: {camo: "<state>"}}` —
+/// upstream's `DC_TYPE_CAMO_LIST` data component in Horizon form.
+pub const CUSTOM_DATA_COMPONENT: &str = "minecraft:custom_data";
+/// The `custom_data` key under which the carried camo state sits.
+pub const ITEM_CAMO_KEY: &str = "framedblocks";
+/// The string entry inside [`ITEM_CAMO_KEY`] holding the camo state.
+pub const ITEM_CAMO_TAG: &str = "camo";
+/// The marked aux model's item-part transform: the aux cube_all scaled
+/// 1.002 about the centre, in model space (blocks, origin at the corner) —
+/// the item form of [`MARKED_OVERLAY_BOX`].
+pub const MARKED_ITEM_AUX_TRANSFORM: [f32; 12] = [
+    1.002, 0.0, 0.0, -0.001, 0.0, 1.002, 0.0, -0.001, 0.0, 0.0, 1.002, -0.001,
+];
 /// The hammer that removes a camo (`FBContent.ITEM_FRAMED_HAMMER`).
 pub const FRAMED_HAMMER: &str = "framedblocks:framed_hammer";
 /// Air is never a camo (`AbstractBlockCamoContainerFactory.validateCamo`).
@@ -320,6 +341,76 @@ pub fn render(camo: Option<&str>) -> Render<'_> {
         Some(block) => Render::Camo(block),
         None => Render::Frame,
     }
+}
+
+/// What a framed item's model previews: upstream's `FramedBlockItemModel`
+/// draws the camo stored on the stack when the client setting is on
+/// (`FramedBlockItemModel.java:123-124`), the frame otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemPreview<'a> {
+    /// The frame's own item model: no camo carried, the setting off, a camo
+    /// that can never be one, or a shaped frame (a special-model part is one
+    /// whole resource model, so a camo cannot be cut to the shape for an
+    /// item — the block entity cuts with `FaceSprite::quad_on` instead).
+    Frame,
+    /// The camo block's own item model (a cube-family frame).
+    Camo(&'a str),
+    /// The camo block's model with the marked cube's aux frame model over
+    /// it (a marked cube with the overlay setting on).
+    CamoOverMarked(&'a str),
+}
+
+/// The preview `frame`'s item model draws for a stack carrying the camo
+/// block `camo` (the block part of its stored state). Only the cube-family
+/// frames preview: the plain cube and the two marked cubes are full cubes,
+/// so the camo block's whole model is the right geometry; a shaped frame
+/// keeps its frame model (see [`ItemPreview::Frame`]).
+pub fn item_preview<'a>(
+    frame: &str,
+    camo: Option<&'a str>,
+    render_camo: bool,
+    marked_on: bool,
+) -> ItemPreview<'a> {
+    if !render_camo || !is_frame_block(frame) {
+        return ItemPreview::Frame;
+    }
+    let Some(block) = camo.filter(|block| is_camo_block(block)) else {
+        return ItemPreview::Frame;
+    };
+    if is_marked_cube(frame) {
+        if marked_on {
+            ItemPreview::CamoOverMarked(block)
+        } else {
+            ItemPreview::Camo(block)
+        }
+    } else if frame == FRAMED_CUBE {
+        ItemPreview::Camo(block)
+    } else {
+        ItemPreview::Frame
+    }
+}
+
+/// The resource model a camo block previews as an item part: the block's
+/// conventional default-variant model file (`minecraft:block/gold_block`).
+/// A special-model part names one model file, so the preview draws the
+/// block's default model whatever state the stack carries (the placed
+/// frame still draws the full state).
+pub fn camo_item_model(block: &str) -> Option<String> {
+    let (ns, path) = block.split_once(':')?;
+    if !is_camo_block(block) || ns.is_empty() || path.is_empty() {
+        return None;
+    }
+    Some(format!("{ns}:block/{path}"))
+}
+
+/// The resource model a frame item draws uncamo'd (its own item model,
+/// which the special model names as its base).
+pub fn frame_item_model(frame: &str) -> Option<String> {
+    let (ns, path) = frame.split_once(':')?;
+    if !is_frame_block(frame) || ns.is_empty() || path.is_empty() {
+        return None;
+    }
+    Some(format!("{ns}:item/{path}"))
 }
 
 /// The item a break drops for the camo on the frame: the item that applied
@@ -828,5 +919,121 @@ mod tests {
         let b: Cuboid = ([1.0, 2.0, 3.0], [5.0, 7.0, 9.0]);
         assert_eq!(turn(b, 4), b);
         assert_eq!(turn(turn(b, 1), 3), b);
+    }
+
+    #[test]
+    fn a_gold_camod_cube_item_previews_the_camo() {
+        // Upstream `FramedBlockItemModel.update` (:123-129): with the client
+        // setting on, a framed-cube stack carrying a gold camo draws the
+        // camo's model, not the frame's.
+        assert_eq!(
+            item_preview(FRAMED_CUBE, Some("minecraft:gold_block"), true, true),
+            ItemPreview::Camo("minecraft:gold_block")
+        );
+        assert_eq!(
+            camo_item_model("minecraft:gold_block").as_deref(),
+            Some("minecraft:block/gold_block")
+        );
+    }
+
+    #[test]
+    fn an_uncamod_disabled_or_never_camo_item_previews_the_frame() {
+        assert_eq!(
+            item_preview(FRAMED_CUBE, None, true, true),
+            ItemPreview::Frame
+        );
+        assert_eq!(
+            item_preview(FRAMED_CUBE, Some("minecraft:gold_block"), false, true),
+            ItemPreview::Frame
+        );
+        assert_eq!(
+            item_preview(FRAMED_CUBE, Some(AIR), true, true),
+            ItemPreview::Frame
+        );
+        assert_eq!(
+            item_preview(FRAMED_CUBE, Some(FRAMED_CUBE), true, true),
+            ItemPreview::Frame
+        );
+        assert_eq!(
+            item_preview("minecraft:stick", Some("minecraft:gold_block"), true, true),
+            ItemPreview::Frame
+        );
+    }
+
+    #[test]
+    fn a_marked_cube_item_previews_the_camo_under_its_aux_frame() {
+        // The marked cubes' item model is their block model with the aux
+        // frame over the camo (`FramedMarkedCubeGeometry`); with the overlay
+        // setting off it is the plain camo preview.
+        assert_eq!(
+            item_preview(FRAMED_BOUNCY_CUBE, Some("minecraft:gold_block"), true, true),
+            ItemPreview::CamoOverMarked("minecraft:gold_block")
+        );
+        assert_eq!(
+            item_preview(
+                FRAMED_REDSTONE_BLOCK,
+                Some("minecraft:gold_block"),
+                true,
+                true
+            ),
+            ItemPreview::CamoOverMarked("minecraft:gold_block")
+        );
+        assert_eq!(
+            item_preview(
+                FRAMED_BOUNCY_CUBE,
+                Some("minecraft:gold_block"),
+                true,
+                false
+            ),
+            ItemPreview::Camo("minecraft:gold_block")
+        );
+        assert_eq!(
+            item_preview(FRAMED_CUBE, Some("minecraft:gold_block"), true, true),
+            ItemPreview::Camo("minecraft:gold_block")
+        );
+    }
+
+    #[test]
+    fn a_shaped_frame_item_cannot_preview_a_cut_camo() {
+        // A special-model part is one whole resource model: there is no
+        // surface to cut the camo's faces to a slab/stairs/fence/gate shape
+        // for an item (the block entity cuts with FaceSprite::quad_on).
+        // The shaped item keeps drawing its frame until such a surface lands.
+        for frame in [FRAMED_SLAB, FRAMED_STAIRS, FRAMED_FENCE, FRAMED_FENCE_GATE] {
+            assert_eq!(
+                item_preview(frame, Some("minecraft:gold_block"), true, true),
+                ItemPreview::Frame,
+                "{frame}"
+            );
+        }
+    }
+
+    #[test]
+    fn item_model_ids_follow_the_resource_layout() {
+        assert_eq!(
+            frame_item_model(FRAMED_CUBE).as_deref(),
+            Some("framedblocks:item/framed_cube")
+        );
+        assert_eq!(
+            frame_item_model(FRAMED_REDSTONE_BLOCK).as_deref(),
+            Some("framedblocks:item/framed_redstone_block")
+        );
+        assert_eq!(frame_item_model("minecraft:stick"), None);
+        assert_eq!(camo_item_model("gold_block"), None);
+        assert_eq!(camo_item_model(FRAMED_CUBE), None);
+        assert_eq!(camo_item_model(""), None);
+    }
+
+    #[test]
+    fn the_marked_item_aux_transform_scales_about_the_centre() {
+        // The aux models are cube_all at scale 1.002 about the centre: in
+        // block units (model space 0..1) the centre 0.5 stays fixed and
+        // every corner moves strictly outside the camo cube.
+        let t = MARKED_ITEM_AUX_TRANSFORM;
+        for axis in 0..3 {
+            let at = |v: f32| t[axis * 4 + axis] * v + t[axis * 4 + 3];
+            assert!((at(0.5) - 0.5).abs() < 1e-6, "axis {axis} centre");
+            assert!(at(0.0) < 0.0 && at(1.0) > 1.0, "axis {axis} outside");
+        }
     }
 }

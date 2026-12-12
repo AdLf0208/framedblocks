@@ -14,7 +14,7 @@
 //!
 //! The rules themselves live in [`runtime`] and are tested by `cargo test` without the game.
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use mod_api::{
     self, BlockDropsEvent, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart,
@@ -22,9 +22,10 @@ use mod_api::{
     BlockState, ClientHost, Command, CommandArgument, CommandArgumentValue, Compound, CubeFace,
     Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, Identifier, InteractionResult, ItemDrop,
     ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent,
-    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
-    SettingSpec, Tag, Text, UseItemOnEvent,
+    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent,
+    RegisterSpecialModelRendererEvent, Registrar, RegistrationContext, RunModCommandEvent,
+    ServerHost, ServerTickEvent, ServerTickPhase, SettingSpec, SpecialModelPart,
+    SpecialModelRenderer, Tag, Text, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -32,9 +33,12 @@ pub mod runtime;
 
 use camo_state::CamoState;
 use runtime::{
-    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CamoAction, Cuboid, FRAME_SPRITE, FRAMED_BOUNCY_CUBE,
-    FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMES, Held, MARKED_OVERLAY_BOX, Render,
-    SHOW_SPECIAL_CUBE_OVERLAY_SETTING, frame_boxes, is_frame_block, is_marked_cube, marked_overlay,
+    BreakSource, CAMO_ITEM_TAG, CAMO_TAG, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE,
+    FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_HAMMER, FRAMED_REDSTONE_BLOCK, FRAMES, Held,
+    ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
+    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING,
+    camo_item_model, frame_boxes, frame_item_model, is_frame_block, is_marked_cube, item_preview,
+    marked_overlay,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -76,10 +80,36 @@ impl Hooks for Mod {
             .tooltip("config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip"),
         )
         .expect("the special-cube overlay setting key and label are well-formed");
+        // Upstream's `renderItemModelsWithCamo` client config (spec default
+        // true): a camo'd framed item previews its camo, or always draws the
+        // frame when off (`FramedBlockItemModel.java:123`).
+        r.register_setting(
+            SettingSpec::toggle(
+                ITEM_CAMO_SETTING,
+                "config.framedblocks.client.renderItemModelsWithCamo",
+                true,
+            )
+            .tooltip("config.framedblocks.client.renderItemModelsWithCamo.tooltip"),
+        )
+        .expect("the item-camo setting key and label are well-formed");
         for frame in FRAMES {
             let frame_item = r.item_key(frame);
             r.item_part(frame_item, FrameItem);
         }
+    }
+
+    /// The framed items' special model type (`framedblocks:camo`): the
+    /// renderer answers the frame's own model, or the camo block's model
+    /// (with the marked aux over it) for a stack carrying a camo — upstream's
+    /// `framedblocks:block` item model (`FramedBlockItemModel.java:123-167`).
+    fn register_special_model_renderer(
+        &self,
+        _cx: &RegistrationContext,
+        event: &mut RegisterSpecialModelRendererEvent<'_>,
+    ) {
+        event
+            .renderers
+            .register(ITEM_CAMO_TYPE.into(), Arc::new(FrameItemPreview));
     }
 
     /// `/framedblocks camo <x> <y> <z> [state]`: without a state, the readout the e2e and a
@@ -376,6 +406,12 @@ impl ItemPart for FrameItem {
         let Some(level) = placer.level(&*host) else {
             return;
         };
+        // A stack carrying its own camo places it (upstream's
+        // `applyImplicitComponents`); an off-hand block item then applies
+        // only to a frame still uncamo'd, as `tryApplyCamoImmediately` does.
+        if camo_at(host, level, event.pos).0.is_none() {
+            apply_stack_camo(host, level, event.pos, event.stack);
+        }
         if camo_at(host, level, event.pos).0.is_some() {
             return;
         }
@@ -395,6 +431,113 @@ impl ItemPart for FrameItem {
             consume_one(host, living, Hand::Off, Some(&offhand));
         }
     }
+}
+
+/// The framed items' special model renderer: from the stack's carried camo
+/// (`minecraft:custom_data` `{framedblocks: {camo: "<state>"}}`, upstream's
+/// `DC_TYPE_CAMO_LIST`), answer the camo block's model over the frame — or
+/// the frame's own model when the stack carries none, the client setting is
+/// off, the camo's model draws nothing (a chest), or the frame is shaped
+/// (a part is one whole model, so no cut to the shape exists for items).
+struct FrameItemPreview;
+
+impl SpecialModelRenderer for FrameItemPreview {
+    fn extract(
+        &self,
+        host: &dyn ClientHost,
+        stack: &ItemStack,
+        _config: &Tag,
+    ) -> Result<Vec<SpecialModelPart>, String> {
+        let frame = stack.item().id(host);
+        let frame_part = frame_item_model(&frame)
+            .map(SpecialModelPart::new)
+            .ok_or_else(|| format!("{frame} has no framed item model"))?;
+        let carried = item_camo_state(stack);
+        let block = carried
+            .as_deref()
+            .and_then(CamoState::parse)
+            .map(|state| state.block().to_owned());
+        let render_camo = host.setting_bool(ITEM_CAMO_SETTING).unwrap_or(true);
+        let marked_on = host
+            .setting_bool(SHOW_SPECIAL_CUBE_OVERLAY_SETTING)
+            .unwrap_or(true);
+        let preview = item_preview(frame.as_str(), block.as_deref(), render_camo, marked_on);
+        // The camo part only when its model draws something: naming a model
+        // the packs have but that shows no face (a chest) would draw nothing
+        // instead of the frame — the same fallback the block entity draws.
+        let camo_part = match &preview {
+            ItemPreview::Frame => None,
+            ItemPreview::Camo(block_id) | ItemPreview::CamoOverMarked(block_id) => {
+                let draws = carried
+                    .as_deref()
+                    .is_some_and(|state| camo_model_draws(host, state));
+                draws
+                    .then(|| camo_item_model(block_id))
+                    .flatten()
+                    .map(SpecialModelPart::new)
+            }
+        };
+        let mut parts = vec![camo_part.unwrap_or(frame_part)];
+        if let ItemPreview::CamoOverMarked(_) = preview
+            && let Some(sprite) = marked_overlay(&frame, true, true)
+        {
+            // The aux sprite id is the aux model id (cube_all of the same
+            // texture under models/block/), posed at the 1.002 centre scale.
+            parts.push(SpecialModelPart::new(sprite).with_transform(MARKED_ITEM_AUX_TRANSFORM));
+        }
+        Ok(parts)
+    }
+}
+
+/// The camo state a stack carries in its component patch, if any:
+/// `minecraft:custom_data` holding `{framedblocks: {camo: "<state>"}}`.
+fn item_camo_state(stack: &ItemStack) -> Option<String> {
+    let patch = stack.components()?.as_nbt();
+    item_camo_in_patch(patch)
+}
+
+/// The carried camo state in a component patch compound.
+fn item_camo_in_patch(patch: &Compound) -> Option<String> {
+    let Tag::Compound(data) = patch.get(&CUSTOM_DATA_COMPONENT.into())? else {
+        return None;
+    };
+    let Tag::Compound(framed) = data.get(&ITEM_CAMO_KEY.into())? else {
+        return None;
+    };
+    string_tag(framed, ITEM_CAMO_TAG)
+}
+
+/// Puts the camo a placed stack carries on the frame it just placed
+/// (upstream's `applyImplicitComponents`, `FramedBlockEntity.java:932-940`):
+/// the state is canonicalised through the registry like the command writes
+/// one, and the item a break gives back is the camo block's item.
+fn apply_stack_camo(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    stack: &ItemStack,
+) -> bool {
+    let Some(state) = item_camo_state(stack) else {
+        return false;
+    };
+    let Some(parsed) = host.block_state_id(&state) else {
+        return false;
+    };
+    let Some(canonical) = host.block_state_string(parsed) else {
+        return false;
+    };
+    let Some(camo) = CamoState::parse(&canonical) else {
+        return false;
+    };
+    if !runtime::is_camo_block(camo.block()) {
+        return false;
+    }
+    let item = host
+        .block_key(camo.block())
+        .and_then(|block| host.block_item(block))
+        .map(|item| item.id(host))
+        .unwrap_or_default();
+    write_camo(host, level, pos, &canonical, &item)
 }
 
 /// What the glue does with a click, in owned strings: [`runtime::camo_action`] borrows its
@@ -983,6 +1126,42 @@ mod tests {
         let mut one_face = empty;
         one_face.sides[0].push(face);
         assert!(has_any_face(&one_face));
+    }
+
+    #[test]
+    fn the_item_camo_reads_from_the_custom_data_patch() {
+        // The carrier is `minecraft:custom_data` holding
+        // `{framedblocks: {camo: "<state>"}}` — upstream's
+        // DC_TYPE_CAMO_LIST in the patch a stack can carry and sync.
+        let patch_with = |camo: Tag| {
+            let mut inner = Compound::new();
+            inner.insert("camo".into(), camo);
+            let mut framed = Compound::new();
+            framed.insert("framedblocks".into(), Tag::Compound(inner));
+            let mut patch = Compound::new();
+            patch.insert("minecraft:custom_data".into(), Tag::Compound(framed));
+            patch
+        };
+        assert_eq!(
+            item_camo_in_patch(&patch_with(Tag::String("minecraft:gold_block".into()))),
+            Some("minecraft:gold_block".to_owned())
+        );
+        // A state string rides along whole (the placed frame draws its
+        // properties; the item preview uses its block).
+        assert_eq!(
+            item_camo_in_patch(&patch_with(Tag::String(
+                "minecraft:grass_block[snowy=true]".into()
+            )))
+            .as_deref(),
+            Some("minecraft:grass_block[snowy=true]")
+        );
+        // No patch, a non-compound custom_data, a missing key and a
+        // non-string camo all read as uncamo'd.
+        assert_eq!(item_camo_in_patch(&Compound::new()), None);
+        let mut bare = Compound::new();
+        bare.insert("minecraft:custom_data".into(), Tag::String("x".into()));
+        assert_eq!(item_camo_in_patch(&bare), None);
+        assert_eq!(item_camo_in_patch(&patch_with(Tag::Int(3))), None);
     }
 
     #[test]
