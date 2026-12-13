@@ -175,13 +175,14 @@ answered true, which made a removed camo draw `Camo("")`).
 
 ## Deviations and gaps
 
-1. **One frame shape only** (the full cube). Slopes, panels, pillars, doors,
+1. **One frame shape only** (the full cube). Panels, pillars, doors,
    double blocks, waterlogging, `alt`/`reinforced`/`solid_bg`, glowstone,
    intangibility and overlays are not ported. (Wrench frame rotation,
    screwdriver camo rotation and the cube-family item camo preview shipped
    in 0.2.9 / 0.2.8 below; the framed blueprint shipped in 0.2.10 as a
-   stamp-on-frame subset, and the camo applicator in 0.2.12 as a chest-menu
-   subset — see those slices.)
+   stamp-on-frame subset, the camo applicator in 0.2.12 as a chest-menu
+   subset, and the framed slope in 0.2.13 as a stepped wedge — see those
+   slices.)
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
@@ -3155,3 +3156,221 @@ the upper region gold and the lower-front region frame/sky, against the plain
 cube control from the same aim — plus a `SELFTEST_SLOPE` inverted leg →
 `FAIL`/`EXIT:1`. TDD red first (pure slope-box rule), patch bump, its own
 counterfactual.
+
+## Slice 0.2.13 — the framed slope wears its camo cut to a stepped wedge (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.13**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/slope/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `package.log`, `verify.log`, `e2e-main.log`, `e2e-selftest.log`,
+`e2e-main-flake17.log`, `e2e-main-flake25.log`, `e2e-main-flake25b.log`,
+`e2e-selftest-flake17.log`, `screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-slope.md`. Nothing is published by this slice —
+the orchestrator appends 0.2.13 to the retained PR (#1946).
+
+### Gate first — verdicts with citations (`slope/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f` (pack jar
+10.6.3 cross-checked for recipe/loot/lang):
+
+- **Identity/properties:** `FramedSlopeBlock.java:44-53` (FramedBlock +
+  SlopeToggleBlock; `FACING_HOR` + `SLOPE_TYPE`), `ALT_SLOPE` added for
+  SlopeToggleBlocks (`BlockUtils.java:68-70`, default false `:93-95`).
+  `SlopeType.java:12-15` orders BOTTOM, HORIZONTAL, TOP.
+- **Placement:** `FramedSlopeBlock.java:56-61` +
+  `ExtPlacementStateBuilder.java:41-71` — facing = player horizontal
+  direction; clicked DOWN face → TOP, UP face → BOTTOM, side face →
+  HORIZONTAL (near-top/bottom side clicks reclassify).
+- **Shape:** `SlopeShapes.java:21-26` BOTTOM(north) bands
+  `[0,0,0-16,4,16] [0,4,0-16,8,12] [0,8,0-16,12,8] [0,12,0-16,16,4]`;
+  `:69-75` TOP = rotateAroundZ(DOWN→UP), HORIZONTAL =
+  rotateAroundZ(DOWN→WEST); `:35-44` Y-rotations with base NORTH;
+  `:56-64` the shape keys on (dir, type) only — `alt_slope` does not change it.
+- **HORIZONTAL sign** (the octahedral tables in `ShapeUtils.java:216-224` are
+  opaque): `SlopeFullFacePredicate.java:17-20` gives HORIZONTAL full faces
+  `facing` + `facing.getCounterClockWise()`; for north that is north+west
+  full, which only the x-band rotation `[4i,0,0-4i+4,16,16-4i]` satisfies.
+- **Camo cut:** `FramedSlopeGeometry.java:31-60` rotates the camo's opposite
+  quad 45 degrees into the diagonal and cuts the side quads — a smooth
+  diagonal upstream; the voxel shape above is the same wedge stepped.
+- **Wrench:** `FramedSlopeBlock.java:104-110,127-129` PRIMARY Y-rotates
+  facing and notifies (carrier-rotates the camo); SECONDARY cycles slope_type.
+- **Recipe/loot/lang (jar):** `F /FF` → 3 slopes; drops itself; "Framed Slope".
+
+Pin verdicts per part (full text in `gate.log`): content-declared properties
+exist (`state_properties` in the declaration parser, `mod_content.rs:1496-1569`
+at the pin checkout; elevatorid precedent) so the slope declares
+`facing`/`slope_type`/`alt_slope` on the stone template; shapes select by the
+ordered `(facing,slope_type)` tuple (`content.rs:255`, values joined at
+`mod_content.rs:641-674`); the BE carrier and camo cut are the proven
+`block_entity_type` + `draw_camo_cut` surfaces. Recorded not ported: the
+smooth diagonal (stepped deviation below), the `alt_slope` draw effect
+(inert — shape-independent upstream), SECONDARY wrench slope_type cycle,
+rail-slope conversion (`FramedSlopeBlock.java:65-102`), waterlogging.
+`blocked(SpecialModelPart cut to frame shape)` stands for the item preview
+(deviation 7; the slope item draws its stepped frame model).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_SLOPE` joins `FRAMES` (8); `slope(facing, slope_type)` in `frame_boxes` — the SlopeShapes bands for bottom (north-high), top (Y-flip) and horizontal (X-bands), turned by facing; unknown type reads as bottom (the placed default). `frame_wrench` gains the slope facing-turn + carrier (PRIMARY). 5 tests. |
+| `src/lib.rs` | `framed_slope` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop). Docs to eight frames. |
+| content | `framed_slope` block fact (stone template, declared `facing`/`slope_type`/`alt_slope`, default north/bottom/false, `occludes: false`, 12 shape tuples = the bands above in block units), empty-model blockstate, stepped-bands item model + special item definition, loot, the jar recipe (F/FF → 3), mineable/axe tag, creative tab, en/pt lang ("Framed Slope" / "Rampa Emoldurada"). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.13; description names the slope wedge. |
+
+### Deviations (recorded, not silent)
+
+1. **Stepped wedge, not the smooth diagonal.** The camo (and the frame
+   texture) are drawn on the four SlopeShapes bands — upstream's own voxel
+   shape — where upstream rotates the camo quad into a true 45-degree slope
+   face (`FramedSlopeGeometry`). `draw.quad` takes arbitrary corners at this
+   pin, so the diagonal is expressible; the stepped cut is the shipped
+   pattern of every shaped frame here and matches the collision shape
+   exactly. Upstream's `alt_slope` (which face feeds the diagonal) likewise
+   has no draw effect here: the property is declared for state fidelity and
+   the shape does not depend on it upstream either.
+2. **Placement type by template default.** A player-placed slope takes the
+   declared default (north-facing is re-aimed by the template's facing
+   placement; `slope_type=bottom`). Upstream's click-face rule (UP face →
+   bottom, DOWN → top, side → horizontal) is not reproduced — there is no
+   placement hook reading the clicked face for this block in the port;
+   TOP/HORIZONTAL states are settable by command/structure and draw through
+   the same boxes (unit-tested; only bottom is proved in game this slice).
+3. **No rail-slope conversion, no waterlogging** (gate P7/P8): using a rail
+   item on a slope does not convert it, and the stone template carries no
+   `waterlogged` property.
+4. **Wrench SECONDARY (slope_type cycle) not ported**, as for every shape
+   since 0.2.9; PRIMARY facing turn + carrier is ported and unit-tested.
+
+### TDD red → green
+
+Red first (`slope/red.log`): 5 new tests against the missing API — 7 errors
+(`FRAMED_SLOPE` not found), `UNIT_EXIT:101`. Green: **89 passed** (84 carried
++ 5), `cargo fmt --check` clean, clippy `-D warnings` exit 0 (`lint.log`).
+
+### In game (phase 25, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-slope.log` (copy in `slope/e2e-main.log`):
+**PASS**, `EXIT:0`, phases 1–25 in one run (applicator phase 24 and camoauthz
+phase 23 green in the same run). Verbatim phase-25 readbacks:
+
+```
+== 25. the framed slope wears its gold camo cut to the wedge ==
+  slope grid result: framedblocks:framed_slope 3
+  slope state: framedblocks:framed_slope[alt_slope=false,facing=south,slope_type=bottom]
+  read: framedblocks camo 100 200 100 = none
+  interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  applied: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  minecraft:gold_block before the slope click: 2, after: 1
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  slope east profile: high-upper=2260 low-upper=654 wide=24634 in slope-slope.png
+  cube east profile: high-upper=1157 low-upper=967 wide=21886 in slope-cube.png
+  break: {... "drops":{"framedblocks:framed_slope":1,"minecraft:gold_block":1} ...}
+```
+
+The slope is placed by its exact state, its block entity reads `none`, a
+survival right click consumes exactly one gold (2 → 1 parsed) and the
+readout parses `minecraft:gold_block (item minecraft:gold_block)`. From the
+verified east viewpoint (player block_pos `[102,200,100]`, facing west so
+the high south side is image-left), the high-side upper box reads 2,260
+gold and the low-side upper box 654 (29% — asserted at most 35%); the plain
+gold cube from the same viewpoint reads 1,157 / 967 (84% — asserted at
+least 50%), so the differential is the wedge, not the viewpoint. The break
+drops `framed_slope` 1 + gold 1. Counterfactual: `SELFTEST_SLOPE=1`
+(`e2e-selftest-slope.log`) asserts the low side reached half the high side
+→ **FAIL**, `EXIT:1` (low 1,073 vs high 2,260 on that run's aim).
+
+Vision (kept shots in `slope/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces 2260/654 and 1157/967
+exactly): `slope-slope.png` shows the stepped gold wedge — tall wall at
+left, three steps descending right, readout naming the gold camo in chat.
+`slope-cube.png` shows the full gold cube. Vision and parsed counts agree
+on both; no discrepancy.
+
+Harness defects found and fixed (no production change beyond the slope):
+(1) phase 17's ground recount re-read `ctl entities` after the player fell
+from its floorless vantage and counted 0/0 under drops the same log printed
+as frame 1 + gold 1 (both mobbreak and levelbreak legs now count from the
+single printed read); (2) the first phase-25 region boxes straddled the
+bright step tops (high=4597 low=5475 on a correctly drawn wedge) and were
+re-derived from the screenshot bbox to the tall wall / empty-air boxes
+above; (3) a wide-total assertion was dropped after measuring slope wide
+25,228 > cube 21,886 — step tops outdraw the cube's faces in the wide crop,
+so the region boxes carry the proof. Flakes recorded: one main run died at
+phase 17 on that recount race (kept as `e2e-main-flake17.log`), the first
+selftest attempt at the wither's break timing (`e2e-selftest-flake17.log`);
+both re-ran green/FAIL-as-intended unchanged. Two native-build lock
+collisions with other agents' launcher builds preceded the legs (no log
+kept; the retry notes are in the slice report).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (BUILD_LOCAL=1, scoped: SDK in-tree beside the port) | **89 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0, 0 warnings (`lint.log`) |
+| `cargo horizon-mod build` ×2 (BUILD_LOCAL=1, scoped) | **116,034 B**, sha256 `c72367d7bf60a99134499625556382f59a6f2be6846a4b005d203b35cbfcd224` both times, `BUILD2_IDENTICAL` (`package.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`package.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-launcher-slope.log`) | **PASS**, `EXIT:0` (phases 1–25) |
+| in game, `SELFTEST_SLOPE=1` (`e2e-selftest-slope.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (43 + 37 logs) |
+
+Game legs ran through `ports/tools/launcher-game.sh run framedblocks` with
+`BUILD_LOCAL` unset (first leg `--rebuild` for the 0.2.13 code; the
+selftest leg reused the export). Scoped compile/package steps used
+`BUILD_LOCAL=1`. Package sha256 changed: publishable **yes** — the
+orchestrator appends 0.2.13 to the retained PR; this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| slope recipe (3 framed cubes → 3 slopes) | `tested` | phase 25: grid result parsed; framed-cube count asserted consumed back to baseline |
+| slope block entity + exact state (south/bottom) | `tested` | phase 25: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 25: interact `inventory_change gold_block:-1`; count 2 → 1 parsed; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| camo drawn cut to the wedge (east profile) | `tested` | phase 25: high-upper 2260 vs low-upper 654 (29%, asserted ≤35%); cube control 1157/967 (84%, asserted ≥50%); screenshots read, recount exact; `SELFTEST_SLOPE` fails |
+| break drops slope + camo | `tested` | phase 25: `drops:{framed_slope:1, gold_block:1}` parsed |
+| slope boxes for all facings/types (east/south turns, top flip, horizontal full faces) | `unit-tested only` | runtime tests (bottom-north exact bands, south/east top bands, top flip, horizontal boxes); only south/bottom drawn in game |
+| wrench PRIMARY turn + carrier on a slope | `unit-tested only` | `frame_wrench` slope test; no in-game wrench leg this slice |
+| placement click-face slope_type rule (UP→bottom, DOWN→top, side→horizontal) | `not ported` (deviation 2) | gate U3; template default bottom only |
+| smooth 45° diagonal camo face / alt_slope draw effect | `not ported` (deviation 1) | stepped bands drawn instead; alt_slope declared, inert |
+| rail-slope conversion | `not ported` | gate U9/P7 |
+| waterlogging | `not ported` | gate P8; deviation 1 remainder |
+| slope item camo preview (cut to wedge) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its stepped frame model |
+| everything from the 0.2.12 tables | unchanged | phases 1–24 green in the same run (applicator 24, camoauthz 23 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.13 (supersedes 0.2.12). The framed slope ships: a wedge frame
+> (bottom, top and horizontal types, turning with its facing) whose camo is
+> drawn cut to the wedge's stepped bands — upstream's own voxel shape —
+> instead of a smooth diagonal, with the same block entity, hammer removal,
+> off-hand application and break returns as the other frames, crafted from
+> three framed cubes. Its `facing`/`slope_type`/`alt_slope` state is
+> declared in content; placement always gives the bottom type, and the
+> wrench turns its facing (secondary mode not ported). `src/runtime.rs`
+> gains the slope bands (5 tests, 89 total); the package is 116,034 B,
+> sha256 `c72367d7…224`.
+
+## Next slice
+
+The **framed slope panel** (deep tier), from deviation 1's remaining
+not-ported list (*"Panels … are not ported"*) — the slope family's next
+shape. Gate first on upstream panel semantics with file:line verdicts
+(`FramedSlopePanelBlock` + its shape generator: which half of the slope each
+band keeps, its facing/type properties, and how its camo is cut) and on the
+pin surfaces (the same declared-properties + tuple-shapes content route and
+shared frame block entity this slice proved). Why it fits the tier: same
+carrier and box-cut renderer as the slope, with the panel's halved bands as
+the only new geometry. The in-game assertion that would prove it: place the
+panel, apply a gold camo, read the gold camo back parsed exact, and assert
+in a `read`-opened screenshot (east profile, same viewpoint as phase 25)
+that gold fills only the panel's half-width wedge against the full slope
+control, plus a `SELFTEST_PANEL` inverted leg → `FAIL`/`EXIT:1`. TDD red
+first (pure panel-box rule), patch bump, its own counterfactual.

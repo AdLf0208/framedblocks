@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This slice ships seven frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block}`),
+// `AbstractFramedBlock.getAppearance`). This slice ships eight frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope}`),
 // each of which
 // wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
@@ -42,8 +42,11 @@ pub const FRAMED_FENCE_GATE: &str = "framedblocks:framed_fence_gate";
 pub const FRAMED_BOUNCY_CUBE: &str = "framedblocks:framed_bouncy_cube";
 /// The redstone special cube (`FBContent.BLOCK_FRAMED_REDSTONE_BLOCK`, powered).
 pub const FRAMED_REDSTONE_BLOCK: &str = "framedblocks:framed_redstone_block";
+/// The slope frame (`FBContent.BLOCK_FRAMED_SLOPE`): a wedge whose state
+/// carries `facing` and `slope_type` (bottom/top/horizontal).
+pub const FRAMED_SLOPE: &str = "framedblocks:framed_slope";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 7] = [
+pub const FRAMES: [&str; 8] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -51,6 +54,7 @@ pub const FRAMES: [&str; 7] = [
     FRAMED_FENCE_GATE,
     FRAMED_BOUNCY_CUBE,
     FRAMED_REDSTONE_BLOCK,
+    FRAMED_SLOPE,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -243,8 +247,10 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// The framed wrench on a frame (PRIMARY mode, upstream's default:
 /// `IFramedBlock.handleUse` checks `isWrenchRotationTool` before the block
 /// entity ever sees the click). Per shape, from the upstream overrides:
-/// stairs and the fence gate Y-rotate their `facing` and notify the block
-/// entity, so their camo carrier-rotates with them; the slab cycles its
+/// stairs, the fence gate and the slope Y-rotate their `facing` and notify
+/// the block entity, so their camo carrier-rotates with them
+/// (`FramedSlopeBlock.rotate` PRIMARY, `shouldNotifyBlockEntityOfWrenchRotation`
+/// = the mode default); the slab cycles its
 /// half property in both modes and directions (`FramedSlabBlock.rotate`),
 /// which on this port's slab template is `type` bottom<->top (a double slab
 /// has no half to cycle) and never notifies; the cube, the marked cubes and
@@ -252,7 +258,7 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// itself) — `None`, the click upstream answers FAIL.
 pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
     match block {
-        FRAMED_STAIRS | FRAMED_FENCE_GATE => {
+        FRAMED_STAIRS | FRAMED_FENCE_GATE | FRAMED_SLOPE => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -678,7 +684,8 @@ const FULL: Cuboid = ([0.0; 3], [16.0; 3]);
 /// (`prop` gives a property's value by name, none when the state has none). The
 /// frame's own model is empty, so this is the shape the client draws it and
 /// wears the camo on. Upstream builds each shape from the vanilla block it
-/// copies (`SlabBlock`, `StairBlock`, `FenceBlock`, `FenceGateBlock`); the cube
+/// copies (`SlabBlock`, `StairBlock`, `FenceBlock`, `FenceGateBlock`), except
+/// the slope, whose bands are upstream's own shape (`SlopeShapes`); the cube
 /// is the whole block whatever its state.
 pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cuboid> {
     let get = |key: &str| prop(key).unwrap_or_default();
@@ -692,6 +699,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_STAIRS => stairs(&get("facing"), get("half") == "top", &get("shape")),
         FRAMED_FENCE => fence([flag("north"), flag("east"), flag("south"), flag("west")]),
         FRAMED_FENCE_GATE => gate(&get("facing"), flag("open"), flag("in_wall")),
+        FRAMED_SLOPE => slope(&get("facing"), &get("slope_type")),
         _ => vec![FULL],
     }
 }
@@ -807,6 +815,48 @@ fn gate(facing: &str, open: bool, in_wall: bool) -> Vec<Cuboid> {
             to[1] -= drop;
             turn((from, to), turns)
         })
+        .collect()
+}
+
+/// A slope's wedge as four bands (`SlopeShapes`: upstream's voxel shape for
+/// the slope is exactly these bands — a stepped wedge, rendered stepped here
+/// where upstream cuts a smooth diagonal into the camo's quads). Built for a
+/// north-facing slope and turned to `facing`: `bottom` rises toward the
+/// facing (full depth at the bottom band, shrinking northward as it rises);
+/// `top` is the same bands flipped in Y (upstream's 180-degree rotation
+/// about Z, which is a Y-flip on these full-width bands); `horizontal` runs
+/// the bands along X instead, full height, so its facing and
+/// counter-clockwise faces are whole (upstream's full-face predicate). An
+/// unrecognised type reads as `bottom`, the placed default. `alt_slope` does
+/// not change the shape upstream (`SlopeShapes` keys on dir+type only), so
+/// it is not read here.
+fn slope(facing: &str, slope_type: &str) -> Vec<Cuboid> {
+    let band = |i: usize| 4.0 * i as f32;
+    let bands: Vec<Cuboid> = match slope_type {
+        "top" => (0..4)
+            .map(|i| {
+                (
+                    [0.0, 12.0 - band(i), 0.0],
+                    [16.0, 16.0 - band(i), 16.0 - band(i)],
+                )
+            })
+            .collect(),
+        "horizontal" => (0..4)
+            .map(|i| ([band(i), 0.0, 0.0], [band(i) + 4.0, 16.0, 16.0 - band(i)]))
+            .collect(),
+        _ => (0..4)
+            .map(|i| ([0.0, band(i), 0.0], [16.0, band(i) + 4.0, 16.0 - band(i)]))
+            .collect(),
+    };
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    bands
+        .into_iter()
+        .map(|cuboid| turn(cuboid, turns))
         .collect()
 }
 
@@ -1394,6 +1444,101 @@ mod tests {
             &props(&[("facing", "south"), ("open", "true")]),
         );
         assert_eq!(open.len(), 8);
+    }
+
+    #[test]
+    fn a_bottom_slope_facing_north_rises_to_the_north_in_four_bands() {
+        // Upstream's collision bands (`SlopeShapes.java:21-26`): full depth at
+        // the bottom, shrinking toward the north as the bands rise.
+        let boxes = frame_boxes(
+            FRAMED_SLOPE,
+            &props(&[("facing", "north"), ("slope_type", "bottom")]),
+        );
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 4.0, 16.0]),
+                ([0.0, 4.0, 0.0], [16.0, 8.0, 12.0]),
+                ([0.0, 8.0, 0.0], [16.0, 12.0, 8.0]),
+                ([0.0, 12.0, 0.0], [16.0, 16.0, 4.0]),
+            ]
+        );
+        assert_eq!(volume(&boxes), 2560.0);
+    }
+
+    #[test]
+    fn a_slope_turns_with_its_facing() {
+        // Facing south (the e2e's wedge view): the top band sits at the south.
+        let south = frame_boxes(
+            FRAMED_SLOPE,
+            &props(&[("facing", "south"), ("slope_type", "bottom")]),
+        );
+        assert_eq!(south[3], ([0.0, 12.0, 12.0], [16.0, 16.0, 16.0]));
+        assert_eq!(south[0], ([0.0, 0.0, 0.0], [16.0, 4.0, 16.0]));
+        // Facing east: the top band sits at the east.
+        let east = frame_boxes(
+            FRAMED_SLOPE,
+            &props(&[("facing", "east"), ("slope_type", "bottom")]),
+        );
+        assert_eq!(east[3], ([12.0, 12.0, 0.0], [16.0, 16.0, 16.0]));
+    }
+
+    #[test]
+    fn a_top_slope_is_the_bottom_slope_flipped_in_y() {
+        // `SlopeShapes.java:73`: TOP is BOTTOM rotated 180deg about Z; the
+        // bands span the full width, so the flip is against Y alone.
+        let boxes = frame_boxes(
+            FRAMED_SLOPE,
+            &props(&[("facing", "north"), ("slope_type", "top")]),
+        );
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 12.0, 0.0], [16.0, 16.0, 16.0]),
+                ([0.0, 8.0, 0.0], [16.0, 12.0, 12.0]),
+                ([0.0, 4.0, 0.0], [16.0, 8.0, 8.0]),
+                ([0.0, 0.0, 0.0], [16.0, 4.0, 4.0]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_horizontal_slope_fills_its_facing_and_left_faces() {
+        // `SlopeFullFacePredicate.java:17-20`: a horizontal slope's full faces
+        // are its facing and that facing's counter-clockwise neighbour — for
+        // north, the north and west faces are covered at every height/depth.
+        let boxes = frame_boxes(
+            FRAMED_SLOPE,
+            &props(&[("facing", "north"), ("slope_type", "horizontal")]),
+        );
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 0.0, 0.0], [4.0, 16.0, 16.0]),
+                ([4.0, 0.0, 0.0], [8.0, 16.0, 12.0]),
+                ([8.0, 0.0, 0.0], [12.0, 16.0, 8.0]),
+                ([12.0, 0.0, 0.0], [16.0, 16.0, 4.0]),
+            ]
+        );
+        assert_eq!(volume(&boxes), 2560.0);
+    }
+
+    #[test]
+    fn the_wrench_turns_the_slope_facing_and_notifies_the_camo() {
+        // `FramedSlopeBlock.java:104-110,127-129`: PRIMARY Y-rotates the
+        // facing and notifies the block entity (the camo carrier-rotates).
+        let props = pair_props(&[
+            ("facing", "south"),
+            ("slope_type", "bottom"),
+            ("alt_slope", "false"),
+        ]);
+        let spin = frame_wrench(FRAMED_SLOPE, &props, Spin::Clockwise).expect("slope turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let spin = frame_wrench(FRAMED_SLOPE, &props, Spin::Counterclockwise)
+            .expect("sneaking turns the other way");
+        assert_eq!(spin.writes, pair_props(&[("facing", "east")]));
+        assert_eq!(spin.carrier, Some(Spin::Counterclockwise));
     }
 
     #[test]
