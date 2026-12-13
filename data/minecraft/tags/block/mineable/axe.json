@@ -8,6 +8,7 @@
     "framedblocks:framed_fence_gate",
     "framedblocks:framed_bouncy_cube",
     "framedblocks:framed_redstone_block",
-    "framedblocks:framed_slope"
+    "framedblocks:framed_slope",
+    "framedblocks:framed_slope_panel"
   ]
 }

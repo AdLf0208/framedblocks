@@ -7,10 +7,9 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This slice ships eight frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope}`),
-// each of which
-// wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
+// `AbstractFramedBlock.getAppearance`). This port ships nine frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel}`),
+// each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
 //   and consumes one in survival (`FramedBlockEntity.handleInteraction` ->
@@ -45,8 +44,12 @@ pub const FRAMED_REDSTONE_BLOCK: &str = "framedblocks:framed_redstone_block";
 /// The slope frame (`FBContent.BLOCK_FRAMED_SLOPE`): a wedge whose state
 /// carries `facing` and `slope_type` (bottom/top/horizontal).
 pub const FRAMED_SLOPE: &str = "framedblocks:framed_slope";
+/// The slope panel frame (`FBContent.BLOCK_FRAMED_SLOPE_PANEL`): half a
+/// slope in depth, whose state carries `facing`, `rotation`
+/// (up/down/right/left) and `front`.
+pub const FRAMED_SLOPE_PANEL: &str = "framedblocks:framed_slope_panel";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 8] = [
+pub const FRAMES: [&str; 9] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -55,6 +58,7 @@ pub const FRAMES: [&str; 8] = [
     FRAMED_BOUNCY_CUBE,
     FRAMED_REDSTONE_BLOCK,
     FRAMED_SLOPE,
+    FRAMED_SLOPE_PANEL,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -247,7 +251,8 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// The framed wrench on a frame (PRIMARY mode, upstream's default:
 /// `IFramedBlock.handleUse` checks `isWrenchRotationTool` before the block
 /// entity ever sees the click). Per shape, from the upstream overrides:
-/// stairs, the fence gate and the slope Y-rotate their `facing` and notify
+/// stairs, the fence gate, the slope and the slope panel Y-rotate their
+/// `facing` and notify
 /// the block entity, so their camo carrier-rotates with them
 /// (`FramedSlopeBlock.rotate` PRIMARY, `shouldNotifyBlockEntityOfWrenchRotation`
 /// = the mode default); the slab cycles its
@@ -258,7 +263,7 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// itself) — `None`, the click upstream answers FAIL.
 pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
     match block {
-        FRAMED_STAIRS | FRAMED_FENCE_GATE | FRAMED_SLOPE => {
+        FRAMED_STAIRS | FRAMED_FENCE_GATE | FRAMED_SLOPE | FRAMED_SLOPE_PANEL => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -685,7 +690,8 @@ const FULL: Cuboid = ([0.0; 3], [16.0; 3]);
 /// frame's own model is empty, so this is the shape the client draws it and
 /// wears the camo on. Upstream builds each shape from the vanilla block it
 /// copies (`SlabBlock`, `StairBlock`, `FenceBlock`, `FenceGateBlock`), except
-/// the slope, whose bands are upstream's own shape (`SlopeShapes`); the cube
+/// the slope, whose bands are upstream's own shape (`SlopeShapes`), and the
+/// slope panel (`SlopePanelShapes`); the cube
 /// is the whole block whatever its state.
 pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cuboid> {
     let get = |key: &str| prop(key).unwrap_or_default();
@@ -700,6 +706,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_FENCE => fence([flag("north"), flag("east"), flag("south"), flag("west")]),
         FRAMED_FENCE_GATE => gate(&get("facing"), flag("open"), flag("in_wall")),
         FRAMED_SLOPE => slope(&get("facing"), &get("slope_type")),
+        FRAMED_SLOPE_PANEL => slope_panel(&get("facing"), &get("rotation"), flag("front")),
         _ => vec![FULL],
     }
 }
@@ -855,6 +862,68 @@ fn slope(facing: &str, slope_type: &str) -> Vec<Cuboid> {
         _ => 0,
     };
     bands
+        .into_iter()
+        .map(|cuboid| turn(cuboid, turns))
+        .collect()
+}
+
+/// A slope panel's wedge (`SlopePanelShapes`: upstream's voxel shape is two
+/// overlapping boxes — a full-height band a quarter deep, and a bottom-half
+/// band a half deep — returned here disjoint, as the bottom band plus the
+/// top band above the quarter-depth part, so no face is drawn twice; the
+/// union is the same). Built for a north-facing `up` panel and turned:
+/// `down` is the same boxes flipped in Y (upstream's 180-degree rotation
+/// about Z, `SlopePanelShapes.java:76`); `right`/`left` turn the half band
+/// to a side full-height (`:72,80`, the Z rotations UP->EAST/WEST applied
+/// to the disjoint boxes); `front` shifts both bands half a block toward
+/// the south in the base frame (`:70,74,78,82`, the `(0,0,.5)` move, made
+/// before the facing turn at `:51-52`); an unrecognised rotation reads as
+/// `up`, the placed default. `alt_slope` does not change the shape upstream
+/// (the shape index keys on facing+rotation+front only, `:55-61`), so it is
+/// not read here.
+fn slope_panel(facing: &str, rotation: &str, front: bool) -> Vec<Cuboid> {
+    let base: Vec<Cuboid> = vec![
+        ([0.0, 0.0, 0.0], [16.0, 8.0, 8.0]),
+        ([0.0, 8.0, 0.0], [16.0, 16.0, 4.0]),
+    ];
+    let turned: Vec<Cuboid> = base
+        .into_iter()
+        .map(|(from, to)| match rotation {
+            "down" => (
+                [16.0 - to[0], 16.0 - to[1], from[2]],
+                [16.0 - from[0], 16.0 - from[1], to[2]],
+            ),
+            "right" => (
+                [from[1], 16.0 - to[0], from[2]],
+                [to[1], 16.0 - from[0], to[2]],
+            ),
+            "left" => (
+                [16.0 - to[1], from[0], from[2]],
+                [16.0 - from[1], to[0], to[2]],
+            ),
+            _ => (from, to),
+        })
+        .collect();
+    let shifted: Vec<Cuboid> = if front {
+        turned
+            .into_iter()
+            .map(|(from, to)| {
+                (
+                    [from[0], from[1], from[2] + 8.0],
+                    [to[0], to[1], to[2] + 8.0],
+                )
+            })
+            .collect()
+    } else {
+        turned
+    };
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    shifted
         .into_iter()
         .map(|cuboid| turn(cuboid, turns))
         .collect()
@@ -1539,6 +1608,146 @@ mod tests {
             .expect("sneaking turns the other way");
         assert_eq!(spin.writes, pair_props(&[("facing", "east")]));
         assert_eq!(spin.carrier, Some(Spin::Counterclockwise));
+    }
+
+    #[test]
+    fn a_slope_panel_facing_north_up_back_is_upstreams_two_boxes() {
+        // `SlopePanelShapes.java:22-25`: the UP_BACK shape is a full-height
+        // band a quarter deep at the north edge plus a bottom-half band a
+        // half deep — the slope's north half, stepped here as upstream's own
+        // voxel shape (the smooth diagonal is the geometry's cut, gate U9).
+        let boxes = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[("facing", "north"), ("rotation", "up"), ("front", "false")]),
+        );
+        // Returned disjoint (the bottom band plus the top band above the
+        // quarter-depth part) so no face is drawn twice; the union is
+        // upstream's two overlapping boxes.
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 8.0, 8.0]),
+                ([0.0, 8.0, 0.0], [16.0, 16.0, 4.0]),
+            ]
+        );
+        assert_eq!(volume(&boxes), 1536.0);
+    }
+
+    #[test]
+    fn a_front_slope_panel_is_the_back_panel_shifted_half_a_block() {
+        // `SlopePanelShapes.java:70`: UP_FRONT is UP_BACK moved (0,0,.5) —
+        // the same two bands in the south half instead of the north.
+        let boxes = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[("facing", "north"), ("rotation", "up"), ("front", "true")]),
+        );
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 8.0, 16.0]),
+                ([0.0, 8.0, 8.0], [16.0, 16.0, 12.0]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_slope_panel_turns_with_its_facing() {
+        // Facing south (the e2e's half-width view): both bands sit in the
+        // south half — the full-height band at the south edge, the
+        // bottom-half band beside it — and the north half is empty.
+        let south = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[("facing", "south"), ("rotation", "up"), ("front", "false")]),
+        );
+        assert_eq!(
+            south,
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 8.0, 16.0]),
+                ([0.0, 8.0, 12.0], [16.0, 16.0, 16.0]),
+            ]
+        );
+        // Facing east: the full-height band sits at the east edge.
+        let east = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[("facing", "east"), ("rotation", "up"), ("front", "false")]),
+        );
+        assert_eq!(east[0], ([8.0, 0.0, 0.0], [16.0, 8.0, 16.0]));
+        assert_eq!(east[1], ([12.0, 8.0, 0.0], [16.0, 16.0, 16.0]));
+    }
+
+    #[test]
+    fn a_down_slope_panel_is_the_up_panel_flipped_in_y() {
+        // `SlopePanelShapes.java:76`: DOWN is UP rotated 180deg about Z;
+        // both bands span the full width, so the half band flips to the top
+        // half and the full-height band is unchanged.
+        let boxes = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[
+                ("facing", "north"),
+                ("rotation", "down"),
+                ("front", "false"),
+            ]),
+        );
+        assert_eq!(
+            boxes,
+            vec![
+                ([0.0, 8.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 0.0, 0.0], [16.0, 8.0, 4.0]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sideways_slope_panel_turns_the_half_band_to_a_side() {
+        // `SlopePanelShapes.java:72,80`: RIGHT is UP rotated about Z to
+        // EAST ((x,y)->(y,16-x)), LEFT is the mirror ((x,y)->(16-y,x)),
+        // applied to the disjoint bottom/top bands.
+        let right = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[
+                ("facing", "north"),
+                ("rotation", "right"),
+                ("front", "false"),
+            ]),
+        );
+        assert_eq!(
+            right,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]),
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 4.0]),
+            ]
+        );
+        let left = frame_boxes(
+            FRAMED_SLOPE_PANEL,
+            &props(&[
+                ("facing", "north"),
+                ("rotation", "left"),
+                ("front", "false"),
+            ]),
+        );
+        assert_eq!(
+            left,
+            vec![
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 4.0]),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_wrench_turns_the_slope_panel_facing_and_notifies_the_camo() {
+        // `FramedSlopePanelBlock.java:52-57,81-83`: PRIMARY Y-rotates the
+        // facing and notifies the block entity (the camo carrier-rotates);
+        // the SECONDARY rotation cycle is the deferred global SECONDARY mode.
+        let props = pair_props(&[
+            ("facing", "south"),
+            ("rotation", "up"),
+            ("front", "false"),
+            ("alt_slope", "false"),
+        ]);
+        let spin = frame_wrench(FRAMED_SLOPE_PANEL, &props, Spin::Clockwise).expect("panel turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
     }
 
     #[test]

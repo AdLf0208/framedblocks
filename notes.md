@@ -181,8 +181,8 @@ answered true, which made a removed camo draw `Camo("")`).
    screwdriver camo rotation and the cube-family item camo preview shipped
    in 0.2.9 / 0.2.8 below; the framed blueprint shipped in 0.2.10 as a
    stamp-on-frame subset, the camo applicator in 0.2.12 as a chest-menu
-   subset, and the framed slope in 0.2.13 as a stepped wedge — see those
-   slices.)
+   subset, the framed slope in 0.2.13 as a stepped wedge and the framed
+   slope panel in 0.2.14 as half that wedge — see those slices.)
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
@@ -3374,3 +3374,232 @@ in a `read`-opened screenshot (east profile, same viewpoint as phase 25)
 that gold fills only the panel's half-width wedge against the full slope
 control, plus a `SELFTEST_PANEL` inverted leg → `FAIL`/`EXIT:1`. TDD red
 first (pure panel-box rule), patch bump, its own counterfactual.
+
+## Slice 0.2.14 — the framed slope panel wears its camo cut to half a slope (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.14**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/slopepanel/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `package.log`, `e2e-main.log`, `e2e-selftest.log`,
+`screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-slopepanel.md`. Nothing is published by this slice —
+the orchestrator appends 0.2.14 to the retained PR (#1946).
+
+### Gate first — verdicts with citations (`slopepanel/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f` (pack jar
+10.6.3 cross-checked for recipe/loot/lang):
+
+- **Identity/properties:** `FramedSlopePanelBlock.java:25-35` (FramedBlock +
+  SlopeToggleBlock; `FACING_HOR` + `ROTATION` + `FRONT`, default front=false
+  `:28`), `ALT_SLOPE` added for SlopeToggleBlocks (`BlockUtils.java:68-70`,
+  default false `:93-95`). `HorizontalRotation.java:19-22` orders UP, DOWN,
+  RIGHT, LEFT; serialized names lowercase (`:118-120`).
+- **Placement:** `FramedSlopePanelBlock.java:42-49` +
+  `ExtPlacementStateBuilder.java:145-173,199-210` — facing = player horizontal
+  direction, rotation from the clicked face/cross position, front from the
+  click fraction along facing. Not reproduced here (the slope slice's
+  template-default deviation stands; setblock-exact states draw identically).
+- **Shape (the panel-box rule):** `SlopePanelShapes.java:22-25` base UP_BACK =
+  `[0,0,0-16,16,4]` + `[0,0,0-16,8,8]`; `:70,74,78,82` FRONT = the same shape
+  moved `(0,0,.5)` blocks (+8px z, before the facing turn); `:66-83` DOWN /
+  RIGHT / LEFT = Z-rotations of UP (180deg, UP->EAST, UP->WEST); `:48-61`
+  Y-rotations by facing with base NORTH, index = facing|rotation|front —
+  `alt_slope` does not change the voxel shape. Occlusion shapes (`:26-31`)
+  use fractional bands; the collision boxes are carried instead.
+- **Camo cut:** `FramedSlopePanelGeometry.java:43-57,93-101` — a true slope
+  face at atan(.5) upstream, cut to half depth; the voxel shape above is the
+  same panel stepped, which is what this port draws (the slope pattern).
+- **Wrench:** `FramedSlopePanelBlock.java:52-57,81-83` PRIMARY Y-rotates
+  facing and notifies (carrier-rotates the camo); SECONDARY cycles the
+  HorizontalRotation.
+- **Recipe/loot/lang (jar):** `S/S/S` (3 framed slopes) → 6 panels; drops
+  itself; "Framed Slope Panel" / "Painel de Rampa Emoldurado".
+
+Pin verdicts per part (full text in `gate.log`): content-declared properties
+exist (`state_properties`, pin `mod_content.rs:1496-1569`) so the panel
+declares `facing`/`rotation`/`front`/`alt_slope` on the stone template
+(64 states); shapes select by the ordered `(facing,rotation,front)` tuple
+(`content.rs:242-255`), 32 tuples of the gate boxes; the BE carrier and camo
+cut are the proven `block_entity_type` + `draw_camo_cut` surfaces. Recorded
+not ported: the smooth diagonal (stepped deviation, as the slope), the
+`alt_slope` draw effect (inert — shape-independent upstream), SECONDARY
+wrench rotation cycle, the placement click rule, fractional occlusion
+shapes, waterlogging, the panel↔slope-slab rotate_shape recipe.
+`blocked(SpecialModelPart cut to frame shape)` stands for the item preview
+(deviation 7; the panel item draws its stepped frame model).
+
+Rotation derivation note: the Z-rotation octahedral tables
+(`ShapeUtils.java:216-224`) are opaque, so DOWN/RIGHT/LEFT boxes are the
+plain rotations the names state (180deg / UP->EAST / UP->WEST about Z)
+applied to the disjoint decomposition — unit-tested, with only UP proved in
+game this slice (the slope slice's precedent for its unproved types).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_SLOPE_PANEL` joins `FRAMES` (9); `slope_panel(facing, rotation, front)` in `frame_boxes` — upstream's two UP_BACK boxes returned disjoint (bottom band + top band), front = +8px z, turned by facing; `frame_wrench` gains the panel facing-turn + carrier (PRIMARY). 6 tests. |
+| `src/lib.rs` | `framed_slope_panel` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop). Docs to nine frames. |
+| content | `framed_slope_panel` block fact (stone template, declared `facing`/`rotation`/`front`/`alt_slope`, default north/up/false/false, `occludes: false`, 32 shape tuples in block units), empty-model blockstate, disjoint-bands block model, item model + special item definition, loot, the jar recipe (3 slopes → 6 panels), mineable/axe tag, creative tab, en/pt lang. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.14; description names the slope panel as half the slope wedge. |
+| `tools/e2e.sh` | phase 26 + `SELFTEST_PANEL`. |
+
+### Deviations (recorded, not silent)
+
+1. **Stepped panel, not the smooth diagonal.** The camo (and frame texture)
+   are drawn on the two SlopePanelShapes boxes (returned disjoint) — upstream's
+   own voxel shape — where upstream cuts a true atan(.5) slope face
+   (`FramedSlopePanelGeometry`). Same deviation as the slope (0.2.13), for
+   the same reason; `alt_slope` likewise has no draw effect here (declared,
+   inert; shape-independent upstream too).
+2. **Placement by template default.** A player-placed panel takes the declared
+   default (facing re-aimed by the template; rotation=up, front=false).
+   Upstream's click-face/cross rule (`withCrossOrSideRotation` + `withFront`)
+   is not reproduced — the same recorded deviation as the slope's placement
+   rule. Every (facing,rotation,front) state is settable by command/structure
+   and draws through the same boxes (unit-tested; only south/up/back is proved
+   in game this slice).
+3. **No waterlogging** (gate P8): `withWater` is not declared, as for every
+   shape in deviation 1.
+4. **Wrench SECONDARY (rotation cycle) not ported**, as for every shape since
+   0.2.9; PRIMARY facing turn + carrier is ported and unit-tested. The
+   jar's panel↔framed_slope_slab rotate_shape recipe is likewise not ported
+   (no slope-slab block ships).
+5. **Collision boxes carry the visual shape; fractional occlusion shapes not
+   ported** (gate U8/P2): `occludes: false` content shapes are the collision
+   boxes, as for the slope.
+
+### TDD red → green
+
+Red first (`slopepanel/red.log`, forwarded `BUILD_LOCAL` unset): 6 new tests
+against the missing API — 8 `FRAMED_SLOPE_PANEL` not-found errors,
+`UNIT_EXIT:101`. Green: **95 passed** (89 carried + 6), `cargo fmt --check`
+clean, clippy `-D warnings` exit 0 (`unit.log`, `lint.log`). The content
+shape tuples were generated by a script implementing the same transforms and
+cross-checked against the unit-pinned boxes for all six rotation/front anchors.
+
+### In game (phase 26, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-slopepanel.log` (copy in `slopepanel/e2e-main.log`):
+**PASS**, `EXIT:0`, phases 1–26 in one run (slope phase 25, applicator 24 and
+camoauthz 23 green in the same run). Verbatim phase-26 readbacks:
+
+```
+== 26. the framed slope panel wears its gold camo cut to half a slope ==
+  slope panel grid result: framedblocks:framed_slope_panel 6
+  slope panel state: framedblocks:framed_slope_panel[alt_slope=false,facing=south,front=false,rotation=up]
+  read: framedblocks camo 100 200 100 = none
+  interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  applied: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  minecraft:gold_block before the slope panel click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  panel east profile: high-upper=2301 low-upper=0 low-lower=0 wide=17150 in panel-panel.png
+  slope east profile: high-upper=2260 low-upper=654 low-lower=2989 wide=28248 in panel-slope.png
+  break: {... "drops":{"framedblocks:framed_slope_panel":1,"minecraft:gold_block":1} ...}
+```
+
+The recipe crafts 6 panels (3 slopes consumed back to baseline asserted);
+the exact-state panel's block entity reads `none`; a survival right click
+consumes exactly one gold (parsed count drops by 1) and the readout parses
+`minecraft:gold_block (item minecraft:gold_block)`. From phase 25's verified
+east viewpoint (player `[102,200,100]`, facing west so the south side is
+image-left): the panel reads high-upper 2,301 with **both** north regions at
+0 — its camo fills only the south half — while the full-slope control from
+the same viewpoint reads 2,260 / 654 (upper) and **2,989** in the lower-north
+region (132% of its high-upper, asserted at least 50%), because the slope's
+bottom band spans the whole depth. The break drops `framed_slope_panel` 1 +
+gold 1. Counterfactual: `SELFTEST_PANEL=1` (`e2e-selftest-slopepanel.log`)
+asserts the panel's lower-north region reached half its upper-south region
+→ **FAIL**, `EXIT:1` (low-lower 0 vs high-upper 2,301).
+
+Vision (kept shots in `slopepanel/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces 2301/0/0 and 2260/654/2989
+exactly): `panel-panel.png` shows the L-profile — a tall gold wall at left,
+one tread stepping down to the right, then empty grey floor where the north
+half would be, gold readout in chat. `panel-slope.png` shows the full
+four-step gold staircase descending right. Vision and parsed counts agree on
+both; no discrepancy.
+
+Build-route record (2026-12-13 tightening): compile/test/lint and the first
+package build ran **forwarded** (`BUILD_LOCAL` unset, remote runner); the
+forwarded check/fits step failed logged at the exact step
+(`target/horizon-mod/framedblocks.hmod: No such file or directory` — the
+target artefact is not synced remote), after which check/fits and the second
+(reproducibility) build ran scoped `BUILD_LOCAL=1` and produced byte-identical
+bytes. Game legs ran `BUILD_LOCAL` unset via `launcher-game.sh` (main leg
+`--rebuild`; selftest reused the export). The scoped build waited ~20 min as
+an adopted waiter behind other ports' legs (no framedblocks lease existed to
+duplicate; status checked first).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **95 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` | exit 0 (`lint.log`; first fmt round showed diffs in the new code only, applied) |
+| `cargo horizon-mod build` ×2 (forwarded, then scoped BUILD_LOCAL=1 after the logged forwarded check failure) | **120,438 B**, sha256 `72f7c5cc68d83dbab60c5fff14d9de79b10f646fa0fc4564cbae3ea683f44206` both times, byte-identical (`package.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (scoped, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`package.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-launcher-slopepanel.log`) | **PASS**, `EXIT:0` (phases 1–26) |
+| in game, `SELFTEST_PANEL=1` (`e2e-selftest-slopepanel.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (45 + 39 logs) |
+
+Package sha256 changed: publishable **yes** — the orchestrator appends 0.2.14
+to the retained PR (#1946); this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| panel recipe (3 framed slopes → 6 panels) | `tested` | phase 26: grid result parsed; slope count asserted consumed back to baseline |
+| panel block entity + exact state (south/up/back) | `tested` | phase 26: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 26: interact `inventory_change gold_block:-1`; count 3 → 2 parsed; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| camo drawn cut to half depth (east profile vs full slope) | `tested` | phase 26: panel 2301/0/0 (both north regions asserted ≤35% of high); slope control low-lower 2989 (≥50% asserted); screenshots read, recount exact; `SELFTEST_PANEL` fails |
+| break drops panel + camo | `tested` | phase 26: `drops:{framed_slope_panel:1, gold_block:1}` parsed |
+| panel boxes for all rotations/fronts (down flip, right/left turns, front shift, east turn) | `unit-tested only` | runtime tests (north/up/back exact, front shift, south/east turns, down flip, right/left); only south/up/back drawn in game |
+| wrench PRIMARY turn + carrier on a panel | `unit-tested only` | `frame_wrench` panel test; no in-game wrench leg this slice |
+| placement click rule (cross/side rotation + front fraction) | `not ported` (deviation 2) | gate U3/P7; template default only |
+| smooth atan(.5) diagonal camo face / alt_slope draw effect | `not ported` (deviation 1) | stepped boxes drawn instead; alt_slope declared, inert |
+| fractional occlusion shapes | `not ported` (deviation 5) | gate U8; collision boxes carried with `occludes: false` |
+| waterlogging | `not ported` | gate P8; deviation 1 remainder |
+| panel item camo preview (cut to panel shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its stepped frame model |
+| panel↔slope-slab rotate_shape recipe | `not ported` | gate U11; no slope-slab block ships |
+| everything from the 0.2.13 tables | unchanged | phases 1–25 green in the same run (slope 25, applicator 24, camoauthz 23 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.14 (supersedes 0.2.13). The framed slope panel ships: half a
+> slope in depth (up, down, right and left rotations, front or back half,
+> turning with its facing) whose camo is drawn cut to its two stepped bands
+> — upstream's own voxel shape, returned disjoint — with the same block
+> entity, hammer removal, off-hand application and break returns as the
+> other frames, crafted from three framed slopes into six panels. Its
+> `facing`/`rotation`/`front`/`alt_slope` state is declared in content;
+> placement always gives the up/back default, and the wrench turns its
+> facing (secondary mode not ported). `src/runtime.rs` gains the panel bands
+> (6 tests, 95 total); the package is 120,438 B, sha256 `72f7c5cc…06`.
+
+## Next slice
+
+The **framed extended slope panel** (deep tier), the slopepanel family's
+next registered shape (`FBContent.java:311` `BLOCK_FRAMED_EXTENDED_SLOPE_PANEL`,
+after the slope panel this slice shipped) — same deviation-1 panel family.
+Gate first on upstream semantics with file:line verdicts
+(`FramedExtendedSlopePanelBlock` + `ExtendedSlopePanelShapes`: which bands
+its shape generator keeps beyond the plain panel's two, its
+facing/rotation/front properties, and how its camo is cut) and on the pin
+surfaces (the declared-properties + tuple-shapes content route and shared
+frame block entity this slice proved). Why it fits the tier: same carrier
+and box-cut renderer as the slope panel, with the extended bands as the only
+new geometry. The in-game assertion that would prove it: place the extended
+panel, apply a gold camo, read the gold camo back parsed exact, and assert
+in a `read`-opened screenshot (east profile, phase 26's viewpoint) that gold
+fills the extended panel's region against the plain slope-panel control from
+the same viewpoint, plus a `SELFTEST_EXTPANEL` inverted leg → `FAIL`/`EXIT:1`.
+TDD red first (pure extended-panel-box rule), patch bump, its own
+counterfactual.
