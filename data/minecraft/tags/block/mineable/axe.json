@@ -9,6 +9,7 @@
     "framedblocks:framed_bouncy_cube",
     "framedblocks:framed_redstone_block",
     "framedblocks:framed_slope",
-    "framedblocks:framed_slope_panel"
+    "framedblocks:framed_slope_panel",
+    "framedblocks:framed_extended_slope_panel"
   ]
 }

@@ -23,6 +23,8 @@
   "item.framedblocks.framed_slope": "Framed Slope",
   "block.framedblocks.framed_slope_panel": "Framed Slope Panel",
   "item.framedblocks.framed_slope_panel": "Framed Slope Panel",
+  "block.framedblocks.framed_extended_slope_panel": "Framed Extended Slope Panel",
+  "item.framedblocks.framed_extended_slope_panel": "Framed Extended Slope Panel",
   "config.framedblocks.client.showSpecialCubeTypeOverlay": "Show special cube type overlay",
   "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "If enabled, special cube blocks will show a type overlay when a camo is applied.\nRequires resource reload to take effect.",
   "config.framedblocks.client.renderItemModelsWithCamo": "Render item models with camo",
