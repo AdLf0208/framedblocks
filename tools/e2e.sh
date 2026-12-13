@@ -133,6 +133,16 @@
 #      against the plain gold cube from the same viewpoint filling all —
 #      and a break drops panel + camo. The panel then crafts the framed
 #      extended slope panel (PS -> 1, gate P7 unblocked in game).
+#  29. The framed double panel: its recipe crafts (FF -> 1, ingredients
+#      consumed), a south-facing double panel stores a gold camo on EACH
+#      half by right clicks on its south face (first) and its north face
+#      (second), one item consumed each (readout parsed both), and draws
+#      both cut to their halves - from the east the upper pair fills like
+#      a full cube, against the single framed panel from the same
+#      viewpoint whose north half is empty - a break drops two framed
+#      panels plus both camos, and placing a panel into a panel's inner
+#      face replaces it with the double panel (one panel consumed, the
+#      first camo kept, the second empty).
 #  22. Save, quit, reopen: the block entity still reads the camo and draws it.
 #  23. The camo write command is operator-only (PR #1946 review item 5): the
 #      readout stays level 0, the write form needs permission 2, and a camo
@@ -269,6 +279,11 @@ SELFTEST_EXTPANEL=${SELFTEST_EXTPANEL:-0}
 # half its upper-south region's gold (a full cube), so the run must FAIL:
 # the proof the phase-28 half-depth assertion can fail.
 SELFTEST_FRAMEDPANEL=${SELFTEST_FRAMEDPANEL:-0}
+# SELFTEST_DOUBLEPANEL=1 asserts the double panel's upper-north region
+# stayed empty like a single panel's (it does not: both halves wear the
+# camo), so the run must FAIL: the proof the phase-29 both-halves
+# assertion can fail.
+SELFTEST_DOUBLEPANEL=${SELFTEST_DOUBLEPANEL:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -3155,6 +3170,205 @@ ctl wait 5 >/dev/null
 ctl command "clear @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 29. the framed double panel wears a gold camo on each half, crafts from two panels, and a panel placed into a panel makes it =="
+# Recipe first (the jar pattern FF -> 1 double panel; F = framed panel),
+# the crafting table still at (101,200,102): the top row is slots 100, 101.
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed double panel recipe"
+panels_before_dpanel=$(count_item framedblocks:framed_panel)
+ctl give framedblocks:framed_panel 2 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid framedblocks:framed_panel 100 101
+return_cursor
+echo "  framed double panel grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_double_panel 1" ] || fail "the framed double panel recipe (FF) did not give 1 framed_double_panel"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item framedblocks:framed_panel)" -eq "$panels_before_dpanel" ] || fail "the framed double panel recipe did not consume its 2 framed panels"
+# Place a south-facing double panel by its exact state, prove its block
+# entity exists (both halves `none`), then apply gold to each half by a
+# survival right click: on the south face for the first half (the player
+# stands south, phase 28's aim), on the north face for the second (the
+# player stands north on the platform's north edge). One item consumed
+# per application, readout parsed exact in the two-half form.
+DPANEL_STATE_STR='framedblocks:framed_double_panel[facing=south]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $DPANEL_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+DPANEL_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed double panel state: $DPANEL_STATE"
+frame_is "$DPANEL_STATE_STR" \
+    || fail "the placed framed double panel is not the south-facing double panel (state: $DPANEL_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the framed double panel has no block entity on its template"
+ctl give "$CAMO" 3 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+dpanel_gold_before=$(count_item "$CAMO")
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+dpanel_reply=$(ctl interact "$FX" "$FY" "$FZ")
+echo "  first-half interact: $dpanel_reply"
+ctl wait 10 >/dev/null
+dpanel_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the first-half click: $dpanel_gold_before, after: $dpanel_gold_after"
+[ "$dpanel_gold_after" -eq $((dpanel_gold_before - 1)) ] || fail "applying the camo to the double panel's first half did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / none" "the double panel's first half did not store the applied camo"
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $NORTH_POS"
+[ "$NORTH_POS" = "[100,200,98]" ] || fail "the north viewpoint teleport never verified (pos $NORTH_POS)"
+aim
+dpanel_gold_before2=$(count_item "$CAMO")
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+dpanel_reply2=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  second-half interact: $dpanel_reply2"
+ctl wait 10 >/dev/null
+dpanel_gold_after2=$(count_item "$CAMO")
+echo "  $CAMO before the second-half click: $dpanel_gold_before2, after: $dpanel_gold_after2"
+[ "$dpanel_gold_after2" -eq $((dpanel_gold_before2 - 1)) ] || fail "applying the camo to the double panel's second half did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / $CAMO (item $CAMO)" "the double panel's second half did not store the applied camo"
+# The both-halves profile is read from the east (phases 25-28's
+# viewpoint, verified by block_pos): facing west, the south half is the
+# image's left. Both halves gold fill the upper pair (south top face and
+# north top face), against the single framed panel control from the
+# same viewpoint whose north regions are empty (phase 28 measured
+# 1157/0/0). Same region boxes as phases 26-28; the lower-north box sits
+# on the dim front face (the cube control read 0 there in phase 28), so
+# the differential is the upper pair and low-lower is printed.
+doublepanel_east_shot() { # label -- sets DPANEL_HI DPANEL_LO DPANEL_LOLOW DPANEL_WIDE
+    local label=$1 attempt pos
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    pos=""
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        aim
+        ctl wait 10 >/dev/null
+        aim
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && break
+    done
+    [ "$pos" = "[102,200,100]" ] || fail "the $label east viewpoint teleport never verified (pos $pos)"
+    echo "  $label east viewpoint player: $pos"
+    local p=$SCRATCH/doublepanel-$label.png
+    shot "$p"
+    DPANEL_HI=$(count_in_box "$p" "$PRESENT" 0.39 0.31 0.46 0.40)
+    DPANEL_LO=$(count_in_box "$p" "$PRESENT" 0.52 0.31 0.58 0.39)
+    DPANEL_LOLOW=$(count_in_box "$p" "$PRESENT" 0.52 0.47 0.58 0.56)
+    DPANEL_WIDE=$(count_colour "$p" "${PRESENT}wide")
+    echo "  $label east profile: high-upper=$DPANEL_HI low-upper=$DPANEL_LO low-lower=$DPANEL_LOLOW wide=$DPANEL_WIDE in $(basename "$p")"
+}
+doublepanel_east_shot double
+DPANEL_HI_GOLD=$DPANEL_HI; DPANEL_LO_GOLD=$DPANEL_LO; DPANEL_LOLOW_GOLD=$DPANEL_LOLOW
+[ "$DPANEL_HI_GOLD" -ge 300 ] || fail "the framed double panel's south side drew almost no $PRESENT from the east ($DPANEL_HI_GOLD)"
+if [ "$SELFTEST_DOUBLEPANEL" = 1 ]; then
+    echo "== SELFTEST_DOUBLEPANEL: the double panel's upper-north region must stay empty like a single panel's (it does not) =="
+    [ $((DPANEL_LO_GOLD * 100)) -le $((DPANEL_HI_GOLD * 35)) ] \
+        || fail "selftest: the framed double panel's north half was asserted empty like a single panel's"
+fi
+[ $((DPANEL_LO_GOLD * 100)) -ge $((DPANEL_HI_GOLD * 50)) ] \
+    || fail "the framed double panel's north half drew no $PRESENT from the east, so its second camo is not cut to the north half (high=$DPANEL_HI_GOLD low=$DPANEL_LO_GOLD)"
+# Single-panel control from the same viewpoint: its north half is empty,
+# so the double-panel differential proves the second half, not the view.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $FPANEL_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the single-panel control did not store the camo"
+doublepanel_east_shot panelctrl
+[ "$DPANEL_HI" -ge 300 ] || fail "the single-panel control's south side drew almost no $PRESENT from the east ($DPANEL_HI)"
+[ $((DPANEL_LO * 100)) -le $((DPANEL_HI * 35)) ] \
+    || fail "the single-panel control filled its north half too, so the double-panel differential proves nothing (control high=$DPANEL_HI low=$DPANEL_LO)"
+# Break the double panel with both camos set (the command writes the
+# first half; the north-face click sets the second): upstream's drops are
+# two framed panels, one per half, plus each half's camo item.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $DPANEL_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / none" "the break-leg double panel's first half did not store the camo"
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $NORTH_POS"
+[ "$NORTH_POS" = "[100,200,98]" ] || fail "the break-leg north viewpoint teleport never verified (pos $NORTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+dpanel_reply3=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  break-leg second-half interact: $dpanel_reply3"
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / $CAMO (item $CAMO)" "the break-leg double panel's second half did not store the camo"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+dpanel_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $dpanel_break"
+# The reply's drops map counts item entities as first seen, so two panel
+# entities that merge into one ground stack double-count (measured: map
+# framed_panel 3 against a ground stack of 2 and nothing picked up). The
+# exact total is what landed on the ground plus what was picked up.
+dpanel_frame_drop=$(echo "$dpanel_break" | jq -r '[.on_ground[] | select(.item == "framedblocks:framed_panel") | .count] | add // 0')
+dpanel_frame_picked=$(echo "$dpanel_break" | jq -r '.picked_up["framedblocks:framed_panel"] // 0')
+dpanel_camo_drop=$(echo "$dpanel_break" | jq -r --arg i "$CAMO" '[.on_ground[] | select(.item == $i) | .count] | add // 0')
+dpanel_camo_picked=$(echo "$dpanel_break" | jq -r --arg i "$CAMO" '.picked_up[$i] // 0')
+[ $((dpanel_frame_drop + dpanel_frame_picked)) -eq 2 ] || fail "breaking the camo'd framed double panel did not drop exactly 2 framed_panel (ground $dpanel_frame_drop, picked up $dpanel_frame_picked)"
+[ $((dpanel_camo_drop + dpanel_camo_picked)) -eq 2 ] || fail "breaking the camo'd framed double panel did not drop exactly 2 $CAMO (ground $dpanel_camo_drop, picked up $dpanel_camo_picked)"
+# Placement replacement: a panel facing south wearing gold, a panel item
+# clicked on its inner (north) face from the north side, replaces it with
+# the double panel keeping the first camo (one panel item consumed).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $FPANEL_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the replacement-leg panel did not store the camo"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_panel 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_panel 1 >/dev/null
+replace_panels_before=$(count_item framedblocks:framed_panel)
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $NORTH_POS"
+[ "$NORTH_POS" = "[100,200,98]" ] || fail "the replacement north viewpoint teleport never verified (pos $NORTH_POS)"
+aim
+select_item framedblocks:framed_panel
+ctl wait 5 >/dev/null
+replace_reply=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  replacement interact: $replace_reply"
+ctl wait 20 >/dev/null
+REPLACED_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  replaced state: $REPLACED_STATE"
+frame_is "$DPANEL_STATE_STR" \
+    || fail "placing a panel into the panel's inner face did not replace it with the double panel (state: $REPLACED_STATE)"
+replace_panels_after=$(count_item framedblocks:framed_panel)
+echo "  framedblocks:framed_panel before the replacement click: $replace_panels_before, after: $replace_panels_after"
+[ "$replace_panels_after" -eq $((replace_panels_before - 1)) ] || fail "the placement replacement did not consume exactly one framed panel"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / none" "the replaced double panel did not keep the panel's camo as its first camo"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 ctl quit >/dev/null 2>&1 || true
 trap - EXIT
 sleep 1
@@ -3166,8 +3380,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold, and the camo applicator stamped diamond the same way, and the slope panel drew its half-depth profile in diamond, and the extended slope panel drew its three-band profile in diamond"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1)"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1)"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo"
 fi
 echo "EXIT:0"

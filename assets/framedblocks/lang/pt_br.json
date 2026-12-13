@@ -27,6 +27,8 @@
   "item.framedblocks.framed_extended_slope_panel": "Painel de Rampa Estendido Emoldurado",
   "block.framedblocks.framed_panel": "Painel Emoldurado",
   "item.framedblocks.framed_panel": "Painel Emoldurado",
+  "block.framedblocks.framed_double_panel": "Painel Duplo Emoldurado",
+  "item.framedblocks.framed_double_panel": "Painel Duplo Emoldurado",
   "config.framedblocks.client.showSpecialCubeTypeOverlay": "Mostrar sobreposição de tipo de cubo especial",
   "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "Se ativado, blocos de cubo especiais mostrarão uma sobreposição de tipo quando uma camuflagem for aplicada.\nRequer recarregamento de recursos para ter efeito.",
   "config.framedblocks.client.renderItemModelsWithCamo": "Renderizar modelos de itens com camuflagem",

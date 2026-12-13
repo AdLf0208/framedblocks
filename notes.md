@@ -186,7 +186,12 @@ answered true, which made a removed camo draw `Camo("")`).
    slope panel in 0.2.15 as the front panel plus the fixed north panel
    and the framed panel in 0.2.16 as the fixed half-depth panel (which
    also unblocked the extended panel's jar recipe — see those slices;
-   panels are no longer in the not-ported list, double panels are).
+   panels are no longer in the not-ported list), and the framed double
+   panel in 0.2.17 as the two panels back to back with a camo on each
+   half, including the panel placement replacement (see that slice;
+   double panels are no longer in the not-ported list either — the
+   adjustable and divided double panels, the other double blocks,
+   pillars and doors still are).
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
@@ -4041,22 +4046,292 @@ to the retained PR (#1946); this slice does not publish.
 > gives the template default, and the wrench turns its facing. `src/runtime.rs` gains
 > the panel box (4 tests, 105 total); the package is 127,263 B, sha256 `74aac882…9c52c`.
 
+## Slice 0.2.17 — the framed double panel wears a gold camo on each half, crafts from two panels, and a panel placed into a panel makes it (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.17**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/doublepanel/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `lint2.log`, `package.log`, `package2.log`, `check-forwarded.log`,
+`check-fits.log`, `verify.log`, `e2e-main.log`, `e2e-main-keep.log`, `e2e-selftest.log`,
+`e2e-main-flake-north1.log`, `e2e-main-flake-breakdrops.log`, `screens/` with
+`pixel-counts.log`); report `var/migration/slice-framedblocks-doublepanel.md`. Nothing
+is published by this slice — the orchestrator appends 0.2.17 to the retained PR
+(#1946). Registry entry toml versions were not edited by this slice.
+
+### Gate first — verdicts with citations (`doublepanel/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar
+10.6.3 cross-checked for recipe/loot/lang:
+
+- **Registration:** `common/FBContent.java:186` `BLOCK_FRAMED_DOUBLE_PANEL`
+  (`FramedDoublePanelBlock`, in `common/block/slab/`).
+- **Identity/properties:** `FramedDoublePanelBlock.createBlockStateDefinition`
+  (`FramedDoublePanelBlock.java:35-38`) adds ONLY `FramedProperties.FACING_HOR`
+  — facing only. Placement from the blueprint sets the horizontal direction
+  (`:41-44`); pick-block returns the panel item (`:47-52`);
+  `shouldNotifyBlockEntityOfWrenchRotation` is `TriState.DEFAULT` (`:65-67`), so
+  the PRIMARY wrench Y-rotates the facing and carrier-notifies both camos
+  (`FramedDoubleBlockEntity.applyExternalRotation`).
+- **Shape (the double-panel box rule):** two single panels back to back —
+  `calculateParts` (`FramedDoublePanelBlock.java:70-80`) returns the panel
+  turned by `facing` FIRST and by its opposite SECOND, and `BlockType.java:85`
+  gives the block `Shapes.block()`, the full cube. Pure rule:
+  `double_panel(facing) = [FULL]`, halves `panel(facing)` / `panel(opposite)`.
+- **Camo: TWO.** `FramedDoubleBlockEntity` keeps a second container
+  (`getCamoTwo`, `CamoList.of(getCamo(), camoContainer)`), and the merged
+  double model (`FBClient.java:291`, `wrapDoubleModel` with the default merger
+  over two `TemplateSpecs.panel()` cuts, `TemplateSpecs.java:89-95`) draws each
+  camo cut to its own half. Interaction routing is by hit half, not by face
+  alone: `hitSecondary` (`FramedDoubleBlockEntity.java:249-275`) clips the
+  click ray against both part shapes and takes the nearer; on a side face the
+  hit point's half decides. `calculateTopInteractionMode` is `BOTH` (`:83-85`).
+- **Placement replacement:** `FramedPanelBlock.canBeReplaced` (`:48-64`) — not
+  sneaking, panel item in hand, not state-cycling, and the clicked face is
+  the panel's inner face or the click lies past the centre towards it
+  (`MathUtils.fractionInDir(click, innerFace) > 0.5`, `:60-61`) — plus
+  `getReplacementState` to the double panel with the original facing
+  (`:70-75`) and `shouldWriteToCamoTwo = false` (`:78-80`);
+  `FramedSpecialBlockItem.tryReplace` (`:39-84`) copies the block entity (the
+  first camo stays first), writes a carried item camo to the second slot, and
+  the vanilla place consumes one panel item.
+- **Recipes/loot/lang (jar):** `framed_double_panel` is `FF` (2 framed panels)
+  to 1; loot is two pools each dropping a `framed_panel` carrying one split
+  camo (`framedblocks:split_camo`, custom functions); "Framed Double Panel" /
+  "Painel Duplo Emoldurado".
+
+Pin verdicts per part (full text in `gate.log`): declared `facing`, tuple
+shapes (full box on every facing), the shared frame block entity carrying a
+second `CamoTwo`/`CamoItemTwo` pair through the same `merge_data` patch, the
+`draw_camo_cut` cut per half, face+hit-point routing (`BlockClick.hit`), and
+the vanilla `FF` recipe are all present, so the subset gates GREEN.
+`blocked(can_be_replaced)`: the pin's engine replaceable test
+(`crates/horizon-world/src/level/place.rs:214-290` — replaceable state and
+not the clicked block's own item) has no mod override, and the stone-template
+panel is not replaceable, so upstream's vanilla replacement route cannot
+fire; the replacement is instead claimed in `Frame::use_item_on` (a panel
+item on a panel is never a camo application) and swaps the block with
+`LevelRef::set_block` (`NEIGHBORS | CLIENTS`), preserving the first camo.
+`blocked(BlueprintData camo list)`: upstream's double-panel blueprint copy
+(two panel items carrying both camos,
+`DoublePanelCopyBehaviour.java:11-13`) has no form in this port's
+single-camo blueprint component, so blueprint clicks on a double panel pass
+untouched rather than half-copy it. `blocked(applicator secondary handler)`:
+the applicator stamp likewise passes on a double panel. Standing
+`blocked(SpecialModelPart cut to frame shape)` item preview (deviation 7).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DOUBLE_PANEL` joins `FRAMES` (12); `CamoTwo`/`CamoItemTwo` tags; `frame_boxes` full box; `double_panel_halves(facing)` (the two panel boxes); `double_panel_half(facing, face, local)` (hit-half routing); `double_panel_replacement(facing, face, local)` (the inner-face/past-centre rule); `frame_wrench` facing arm. 6 tests. |
+| `src/lib.rs` | Double panel on the shared frame block-entity type; second-camo read/write/clear through the same patch (update tag always sends both pairs); renderer draws each camo cut to its half with per-half frame fallback; `use_item_on` routes apply/remove/screwdriver by hit half and carrier-rotates both camos on a wrench turn; blueprint/applicator pass on a double panel (blocked above); panel placement replacement in `use_item_on` (`panel_replacement_click`: not sneaking, replacement rule, `set_block` swap keeping the first camo, carried stack camo to the second slot, one panel consumed in survival); readout prints both halves (`c1 (item i1) / c2 (item i2)`, `none` per empty slot) for a double panel only; break stash holds both camo items (player, explosion and level/mob paths). |
+| content | `framed_double_panel` block fact (stone template, declared `facing`, default north, `occludes: false`, 4 shape values of the full box), empty-model blockstate, full-box block model, item model + special definition, loot (2 pools of `framed_panel`, the jar shape adapted — see deviations), mineable/axe tag, creative tab, en/pt lang, recipe `FF` to 1. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.17; description names the double panel, its two halves and the placement replacement. |
+| `tools/e2e.sh` | phase 29 + `SELFTEST_DOUBLEPANEL`. |
+
+### Deviations (recorded, not silent)
+
+1. **Placement replacement rides `use_item_on`, not `can_be_replaced`**
+   (`blocked(can_be_replaced)` above). Observable differences from upstream:
+   the state-cycling placement mode is not reproduced (no shape in this port
+   ships it), a carried stack camo on the placed panel goes to the second
+   half as upstream's `tryReplace` writes it, and an off-hand block item is
+   not applied by the replacement click (the normal placement path's
+   `tryApplyCamoImmediately` does not run when no placement happens).
+2. **Hit-half routing by hit point, not ray clip.** `hitSecondary` clips a
+   look-vector-shortened ray against both half shapes; the pin's click
+   carries face and hit point only, so `double_panel_half` takes the half
+   the point lies in along the facing axis. They differ only within a
+   look-vector sixteenth of the centre plane.
+3. **Blueprint and applicator pass on a double panel**
+   (`blocked(BlueprintData camo list)`, `blocked(applicator secondary
+   handler)`): neither tool half-copies or half-stamps a two-camo frame.
+4. **Command write sets the first camo only** (`/framedblocks camo <x> <y> <z>
+   <state>` on a double panel); the readout still names both halves.
+5. **Off-hand and carried-stack camos on placement land on the first half**
+   only, as every frame's placement path does.
+6. **Loot adapted:** the jar drops two `framed_panel` items carrying split
+   camo components (`split_camo` functions, not ported anywhere in this
+   port). Ours drops the same two plain panels from content pools and each
+   half's camo item from the native stash, the standing port pattern.
+7. **No waterlogging** (the stone template carries no `waterlogged`), as for
+   every shape in deviation 1.
+8. Deviation 1's list is updated by this slice: double panels are no longer
+   in it (the framed double panel and its placement replacement ship); the
+   adjustable/divided double panels, the other double blocks, pillars and
+   doors still are.
+
+### TDD red → green
+
+Red first (`doublepanel/red.log`, forwarded `BUILD_LOCAL` unset): 6 new
+tests against the missing API — 30 not-found errors (`FRAMED_DOUBLE_PANEL`,
+`double_panel_halves`, `double_panel_half`, `double_panel_replacement`),
+`UNIT_EXIT:101`. Green: **111 passed** (105 carried + 6), `cargo fmt
+--check` clean (first forwarded lint round showed fmt diffs in the new code
+only, applied from the diff; clippy then caught a 9-argument `wrench_click`,
+fixed by grouping the camo pairs, and one needless borrow), clippy
+`-D warnings` exit 0 (`unit.log`, `lint2.log`). The content shape values were
+generated from the full-box rule (every facing the same box).
+
+### In game (phase 29, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks/doublepanel/`)
+
+Main leg `e2e-main.log`: **PASS**, `EXIT:0`, phases 1–29 in one run
+(framedpanel 28, extendedpanel 27, slopepanel 26, slope 25, applicator 24,
+camoauthz 23 green in the same run —
+"framedpanel28+extended27+slopepanel26+slope25+applicator24+camoauthz23+earlier
+legs green same run"). A second main leg with `KEEP=1`
+(`e2e-main-keep.log`) passed again with identical counts and kept the
+screenshots. Verbatim phase-29 readbacks:
+
+```
+== 29. the framed double panel wears a gold camo on each half, crafts from two panels, and a panel placed into a panel makes it ==
+  framed double panel grid result: framedblocks:framed_double_panel 1
+  framed double panel state: framedblocks:framed_double_panel[facing=south]
+  read: framedblocks camo 100 200 100 = none / none
+  first-half interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  minecraft:gold_block before the first-half click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block) / none
+  north viewpoint player: [100,200,98]
+  second-half interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  minecraft:gold_block before the second-half click: 2, after: 1
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block) / minecraft:gold_block (item minecraft:gold_block)
+  double east profile: high-upper=1157 low-upper=967 low-lower=0 wide=21886 in doublepanel-double.png
+  panelctrl east profile: high-upper=1157 low-upper=0 low-lower=0 wide=12013 in doublepanel-panelctrl.png
+  break: {... "drops":{"framedblocks:framed_panel":2,"minecraft:gold_block":2} ...}
+  replacement interact: {... "inventory_change":{"framedblocks:framed_panel":-1} ...}
+  replaced state: framedblocks:framed_double_panel[facing=south]
+  framedblocks:framed_panel before the replacement click: 1, after: 0
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block) / none
+```
+
+The recipe crafts 1 double panel from 2 framed panels (panel count asserted
+consumed back to baseline); the exact-state double panel's readout is
+`none / none`; a survival click on its south face consumes exactly one gold
+(parsed 3 to 2) for the first half and a click on its north face from the
+verified north viewpoint `[100,200,98]` consumes exactly one more (2 to 1),
+the readout parsing `gold (item gold) / gold (item gold)`. From phases
+25-28's east viewpoint (player `[102,200,100]`, south = image-left) the
+double panel reads high-upper 1,157 with low-upper 967 (its north half's top
+face gold, asserted at least 50% of high) against the single framed panel
+control's 1,157 / 0 — the same upper pair the plain gold cube reads in
+phase 28. The break drops exactly 2 framed panels plus 2 gold (ground stack
+counts plus picked-up, parsed). The replacement leg: a gold-wearing south
+panel clicked on its inner north face with a panel item becomes
+`framed_double_panel[facing=south]`, consumes exactly one panel (1 to 0),
+and its readout keeps the gold as the first camo with the second `none`.
+Counterfactual: `SELFTEST_DOUBLEPANEL=1` (`e2e-selftest.log`) asserts the
+double panel's upper-north region stayed empty like a single panel's ->
+**FAIL**, `EXIT:1`.
+
+Vision (kept shots in `doublepanel/screens/`, opened with `read`;
+independent recount in `screens/pixel-counts.log` reproduces 1157/967/0 =
+21886 wide and 1157/0/0 = 12013 wide exactly): `doublepanel-double.png`
+shows the full gold cube, its bright top face spanning the whole depth, with
+`framedblocks camo 100 200 100 = minecraft:gold_block (item
+minecraft:gold_block) / minecraft:gold_block (item minecraft:gold_block)`
+in chat; `doublepanel-panelctrl.png` shows the thin gold panel slab at
+centre-left with empty grey floor where the north half would be and the
+single-camo readout in chat. Vision and parsed counts agree on both; no
+discrepancy.
+
+Harness defects found and fixed (no production change beyond the double
+panel): (1) the first main run's second-half click no-opped
+(`e2e-main-flake-north1.log`): the north teleport was unverified there; the
+north legs now teleport by command, verify `block_pos` is `[100,200,98]`,
+and pass the explicit `north` face to `ctl interact`, which aims the ray at
+that face or fails loudly. (2) The break assertion first read the reply's
+`drops` map (`e2e-main-flake-breakdrops.log`): that map counts item entities
+as first seen, so two panel entities merging into one ground stack read
+framed_panel 3 against a ground stack of 2 and nothing picked up; the leg
+now asserts the exact total as ground counts plus picked-up counts, which
+read 2 + 0 panels and 2 + 0 gold on the correctly dropped break.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **111 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log` first round: fmt diffs in new code only, applied; `lint2.log` clean after the argument grouping) |
+| `cargo horizon-mod build` ×2 (forwarded, then scoped BUILD_LOCAL=1 after the logged forwarded check failure) | **135,451 B**, sha256 `94b7ee69aca4c4c20a45e8b39f33612386ecdaab158132398c7bddafab3c1144` (`package.log`, `package2.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (scoped, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`check-fits.log`; the forwarded check failed logged at the exact step, `target/horizon-mod/framedblocks.hmod: No such file or directory`, CHECK_EXIT:1/FITS_EXIT:2 — target artefacts are not synced remote) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main.log`, `e2e-main-keep.log`) | **PASS**, `EXIT:0` (phases 1–29, twice) |
+| in game, `SELFTEST_DOUBLEPANEL=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (57 + 44 logs) |
+
+Build-route record (2026-12-13 tightening): test/lint and the first package
+build ran **forwarded** (`BUILD_LOCAL` unset); the forwarded check/fits step
+failed logged at the exact step (target artefact not synced remote, above),
+after which check/fits and the second (reproducibility) build ran scoped
+`BUILD_LOCAL=1`. Slot status first: no framedblocks lease or waiter was
+running (nothing to adopt, none duplicated). Game legs ran `BUILD_LOCAL`
+unset via `launcher-game.sh` (first main leg `--rebuild`; later legs reused
+the export).
+
+Package sha256 changed: publishable **yes** — the orchestrator appends
+0.2.17 to the retained PR (#1946); this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| double panel recipe (2 framed panels to 1) | `tested` | phase 29: grid result `framed_double_panel 1` parsed; panel count asserted consumed back to baseline |
+| double panel block entity + exact state (south) | `tested` | phase 29: `ctl block` state parsed exact; readout `none / none` before camos |
+| apply gold first half (south face, exactly 1 consumed) | `tested` | phase 29: count parsed 3 to 2; readout `= gold (item gold) / none` |
+| apply gold second half (north face, exactly 1 consumed) | `tested` | phase 29: verified north viewpoint; count parsed 2 to 1; readout `= gold (item gold) / gold (item gold)` |
+| both camos drawn cut to their halves (east profile vs single panel) | `tested` | phase 29: double 1157/967 (low-upper asserted at least 50% of high) vs panel control 1157/0; screenshots read, recount exact; `SELFTEST_DOUBLEPANEL` fails |
+| break drops two panels + both camos | `tested` | phase 29: ground 2 panels + 2 gold, picked up 0 + 0, parsed exact |
+| placement replacement (panel into inner face) | `tested` | phase 29: state `framed_double_panel[facing=south]` parsed; panel count 1 to 0; readout keeps first camo `gold / none` |
+| wrench PRIMARY turn + carrier on a double panel (both camos) | `unit-tested only` | `frame_wrench` double-panel test; no in-game wrench leg this slice |
+| screwdriver on the clicked half | `unit-tested only` | routed write in `screwdriver_click`; no in-game leg this slice |
+| half routing on side faces (point-half rule) | `unit-tested only` | `double_panel_half` tests (east/west side-face cases); only south/north faces clicked in game |
+| blueprint copy/stamp on a double panel | `blocked(BlueprintData camo list)` | gate D13; clicks pass untouched, recorded deviation 3 |
+| applicator stamp on a double panel | `blocked(applicator secondary handler)` | gate D14; clicks pass untouched, recorded deviation 3 |
+| command write on a double panel | `tested` (first half only) | phase 29 break leg: chat write reads `gold / none`; deviation 4 |
+| off-hand / carried-stack camo on placement | `not ported` (second half) | first-half path only, deviation 5 |
+| double panel item camo preview (cut to shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its full-box frame model |
+| fractional occlusion shapes | `not ported` | `occludes: false` with the warning shape carried, deviation 7 of the panel slices' numbering |
+| waterlogging | `not ported` | gate; deviation 7 |
+| adjustable / divided double panels | `not ported` | deviation 1 remainder; no substitute invented |
+| everything from the 0.2.16 tables | unchanged | phases 1–28 green in the same run (framedpanel 28, extendedpanel 27, slopepanel 26, slope 25, applicator 24, camoauthz 23 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.17 (supersedes 0.2.16). The framed double panel ships: two
+> framed panels back to back (facing only), a full cube wearing a camo on
+> each half cut to that half — click one face to camo one half, the other
+> face for the other — with the same hammer removal per half, wrench turns
+> carrier-rotating both camos, a two-line readout naming both halves, and
+> breaks returning two framed panels plus both camo items. Two framed
+> panels craft it, and placing a framed panel into another panel's inner
+> face replaces that panel with the double panel, keeping its camo as the
+> first half's. The blueprint and the camo applicator do not yet touch a
+> double panel. Its facing state is declared in content; a crafted or
+> placed double panel takes the template default facing, and the wrench
+> turns it. src/runtime.rs gains the double-panel box, half-routing and
+> replacement rules (6 tests, 111 total); the package is 135,451 B, sha256
+> 94b7ee69aca4c4c20a45e8b39f33612386ecdaab158132398c7bddafab3c1144.
+
 ## Next slice
 
-The **framed double panel** (deep tier), from this slice's recorded gap and the
-registration immediately after the panel: `FBContent.java:186`
-`BLOCK_FRAMED_DOUBLE_PANEL` (`FramedDoublePanelBlock` — the two-panel block upstream
-places when a panel is placed into an existing panel's inner face, the replacement
-this slice recorded as not ported). Gate first on its properties/shape/camo-cut
-with file:line verdicts (does it carry two camos or one, and what box does it draw?)
-and on the pin surfaces (declared facing, tuple shapes, shared frame block entity
-— all proved here). Why it fits the tier: same carrier and box-cut renderer, the
-full-depth box as the only new geometry if the gate confirms it; and it is the
-panel family's own completion, including the placement-replacement this slice
-deferred. The in-game assertion that would prove it: craft or place the double
-panel per the gated semantics, apply gold, read the camo back parsed exact, assert
-in a `read`-opened east-profile screenshot (phase 28's viewpoint) that gold fills
-both halves against the single-panel control, plus a `SELFTEST_DOUBLEPANEL` inverted
-leg → `FAIL`/`EXIT:1`. TDD red first (pure double-panel box rule), patch bump, its
-own counterfactual. If the gate proves a two-camo carrier is inexpressible at this
-pin, stop at `blocked(<symbol>)` for that part and ship the box/appearance subset.
+The **framed corner pillar** (deep tier), from deviation 1's remaining list
+("pillars" still not ported) and the shape family right after the panels:
+`FBContent.java` `BLOCK_FRAMED_CORNER_PILLAR` with `CommonShapes.CORNER_PILLAR`
+(`api/shapes/CommonShapes.java`, the quarter box `Block.box(0,0,8,8,16,16)`
+turned by facing) — the slab-edge half-panel this port's panel and slope
+families already imply. Gate first on its properties/shape/camo template
+(`TemplateSpecs.cornerPillar()`) and recipe with file:line verdicts, then on
+the pin surfaces (declared facing, tuple shapes and the shared frame block
+entity — all proved by the panel slices). Why it fits the tier: same carrier
+and box-cut renderer, one quarter-depth box as the only new geometry, and it
+continues the panel family's own sequence (panel, double panel, corner
+pillar). The in-game assertion that would prove it: craft or place the
+corner pillar per the gated semantics, apply gold, read the camo back parsed
+exact, assert in a read-opened east-profile screenshot (phase 29's viewpoint)
+that gold fills only its quarter against the single-panel control, plus a
+`SELFTEST_CORNERPILLAR` inverted leg to FAIL/EXIT:1. TDD red first (pure
+corner-pillar box rule), patch bump, its own counterfactual.

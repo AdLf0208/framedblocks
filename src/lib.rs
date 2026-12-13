@@ -1,4 +1,4 @@
-//! FramedBlocks for Horizon — eleven frame shapes whose camo is a real block.
+//! FramedBlocks for Horizon — twelve frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
@@ -7,8 +7,9 @@
 //! the camo block's own model; the slab, stairs, fence, fence gate, slope, slope panel and
 //! extended slope panel and panel wear its faces cut to
 //! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
-//! frame instead, so a frame is never invisible. This is the same shape at the SDK: a
-//! [`BlockEntityPart`] on the eleven frames owns the saved data, sends it to clients, and draws
+//! frame instead, so a frame is never invisible. The double panel wears two camos, one cut
+//! to each of its two half panels. This is the same shape at the SDK: a
+//! [`BlockEntityPart`] on the twelve frames owns the saved data, sends it to clients, and draws
 //! it, and a [`BlockPart`] answers a frame's right click. The camo item a break gives back
 //! rides the loot roll; a frame placed with a block item in the off hand takes it as its camo
 //! through the frame item's [`ItemPart`].
@@ -20,14 +21,15 @@ use std::sync::{Arc, Mutex};
 use mod_api::{
     self, BlockDropsEvent, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart,
     BlockEntitySubmitEvent, BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites,
-    BlockState, ClientHost, Command, CommandArgument, CommandArgumentValue, Compound, CubeFace,
-    Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, HostBlockStates, HostSide, Identifier,
-    InteractionResult, ItemDrop, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelSide,
-    LivingRef, LootDropsEvent, MenuClickedEvent, MenuClosedEvent, MenuReplace, MenuSlotBacking,
-    OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent,
-    RegisterSpecialModelRendererEvent, Registrar, RegistrationContext, RightClickBlockEvent,
-    RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase, SettingSpec,
-    SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent, UseItemOnEvent,
+    BlockState, BlockUpdateFlags, ClientHost, Command, CommandArgument, CommandArgumentValue,
+    Compound, CubeFace, Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, HostBlockStates,
+    HostSide, Identifier, InteractionResult, ItemDrop, ItemKey, ItemPart, ItemStack, LevelHost,
+    LevelRef, LevelSide, LivingRef, LootDropsEvent, MenuClickedEvent, MenuClosedEvent, MenuReplace,
+    MenuSlotBacking, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
+    RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar, RegistrationContext,
+    RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent,
+    UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -38,18 +40,19 @@ use runtime::{
     APPLICATOR_COUNT_TAG, APPLICATOR_ITEM_TAG, APPLICATOR_KEY, APPLICATOR_SELECTED_TAG,
     APPLICATOR_SLOTS, ApplicatorContent, ApplicatorGesture, BLUEPRINT_BLOCK_TAG,
     BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE, BlueprintCopy,
-    BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_READ_USAGE, CAMO_TAG,
-    CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE, CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, FRAME_SPRITE,
-    FRAMED_APPLICATOR, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CUBE,
+    BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_ITEM_TWO_TAG,
+    CAMO_READ_USAGE, CAMO_TAG, CAMO_TWO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE,
+    CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR,
+    FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
     FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_REDSTONE_BLOCK,
     FRAMED_SCREWDRIVER, FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_WRENCH, FRAMES, Held,
     ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
     MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
     applicator_apply, applicator_click, applicator_deposit, applicator_slot_key,
     applicator_withdraw, blueprint_click, blueprint_copy, blueprint_model, blueprint_stamp,
-    camo_cycle, camo_item_model, carrier_rotate, frame_boxes, frame_item_model, is_frame_block,
-    is_frame_block_entity, is_marked_cube, item_preview, marked_overlay, may_be_camo,
-    may_write_camo_by_command,
+    camo_cycle, camo_item_model, carrier_rotate, double_panel_half, double_panel_halves,
+    double_panel_replacement, frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity,
+    is_marked_cube, item_preview, marked_overlay, may_be_camo, may_write_camo_by_command,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -79,6 +82,7 @@ impl Hooks for Mod {
                 FRAMED_SLOPE_PANEL,
                 FRAMED_EXTENDED_SLOPE_PANEL,
                 FRAMED_PANEL,
+                FRAMED_DOUBLE_PANEL,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
@@ -223,8 +227,9 @@ impl Hooks for Mod {
             return;
         };
         for pos in event.blocks.clone() {
-            if let Some(stack) = explosion_camo_stack(&*host, level, pos) {
-                stash_broken(pos, stack);
+            let stacks = explosion_camo_stacks(&*host, level, pos);
+            if !stacks.is_empty() {
+                stash_broken(pos, stacks);
             }
         }
     }
@@ -239,7 +244,7 @@ impl Hooks for Mod {
         if !is_frame(host, state) {
             return;
         }
-        if let Some(stack) = take_broken(pos) {
+        for stack in take_broken(pos) {
             event.drops.push(stack);
         }
     }
@@ -358,6 +363,39 @@ impl BlockPart for Frame {
         let level = host.level(click.dimension.key().id())?;
         let (camo, camo_item) = camo_at(host, level, click.pos);
         let held_id = click.stack.map(|stack| stack.item().id(host));
+        // The double panel's two halves: which camo this click addresses is
+        // the half it touched (`hitSecondary`,
+        // `FramedDoubleBlockEntity.java:249-275`, as the pure
+        // `double_panel_half` rule reads the pin's face + hit point). Every
+        // other frame has the one camo `camo_at` read.
+        let (own_block, own_facing) = state_block_and_facing(host, event.state);
+        let is_double = own_block.as_deref() == Some(FRAMED_DOUBLE_PANEL);
+        let local = [
+            click.hit.point[0] - f64::from(click.pos[0]),
+            click.hit.point[1] - f64::from(click.pos[1]),
+            click.hit.point[2] - f64::from(click.pos[2]),
+        ];
+        let half = double_panel_half(
+            own_facing.as_deref().unwrap_or_default(),
+            click.hit.face,
+            local,
+        );
+        let (camo_two, camo_item_two) = if is_double {
+            camo_two_at(host, level, click.pos)
+        } else {
+            (None, None)
+        };
+        let second = is_double && half == DoubleHalf::Second;
+        let routed_camo = if second {
+            camo_two.as_deref()
+        } else {
+            camo.as_deref()
+        };
+        let routed_item = if second {
+            camo_item_two.as_deref()
+        } else {
+            camo_item.as_deref()
+        };
         if held_id.as_deref() == Some(FRAMED_WRENCH) {
             return wrench_click(
                 host,
@@ -365,8 +403,8 @@ impl BlockPart for Frame {
                 level,
                 click.pos,
                 click.player,
-                camo.as_deref(),
-                camo_item.as_deref(),
+                (camo.as_deref(), camo_item.as_deref()),
+                (camo_two.as_deref(), camo_item_two.as_deref()),
             );
         }
         if held_id.as_deref() == Some(FRAMED_SCREWDRIVER) {
@@ -375,9 +413,22 @@ impl BlockPart for Frame {
                 level,
                 click.pos,
                 click.player,
-                camo.as_deref(),
-                camo_item.as_deref(),
+                routed_camo,
+                routed_item,
+                second,
             );
+        }
+        if is_double
+            && (held_id.as_deref() == Some(FRAMED_BLUEPRINT)
+                || held_id.as_deref() == Some(FRAMED_APPLICATOR))
+        {
+            // The blueprint's copied form and the applicator's stamp carry
+            // one camo in this port; upstream's double-panel copy behaviour
+            // (`DoublePanelCopyBehaviour.java:11-13`) and its per-half
+            // applicator handler are `blocked(BlueprintData camo list)` /
+            // `blocked(applicator secondary handler)` here, so neither tool
+            // touches a double panel rather than half-copying it.
+            return None;
         }
         if held_id.as_deref() == Some(FRAMED_BLUEPRINT) {
             return blueprint_click_frame(
@@ -391,9 +442,35 @@ impl BlockPart for Frame {
         if held_id.as_deref() == Some(FRAMED_APPLICATOR) {
             return applicator_click_frame(host, event, level, camo.as_deref());
         }
-        match camo_plan(host, click.stack, camo.as_deref()) {
+        // Placing a panel into this panel's inner half replaces it with the
+        // double panel (`FramedPanelBlock.canBeReplaced` +
+        // `FramedSpecialBlockItem.tryReplace`): the pin has no
+        // `can_be_replaced` override a mod can answer
+        // (`blocked(can_be_replaced)`), so the click is claimed here instead —
+        // a panel item on a panel is never a camo application, and falling
+        // through places the panel beside this one as upstream does when the
+        // rule does not fire.
+        if own_block.as_deref() == Some(FRAMED_PANEL)
+            && held_id.as_deref() == Some(FRAMED_PANEL)
+            && let Some(result) = panel_replacement_click(
+                host,
+                event,
+                level,
+                own_facing.as_deref().unwrap_or_default(),
+                camo.as_deref(),
+                camo_item.as_deref(),
+            )
+        {
+            return Some(result);
+        }
+        match camo_plan(host, click.stack, routed_camo) {
             Plan::Apply { state, item } => {
-                if !write_camo(host, level, click.pos, &state, &item) {
+                let written = if second {
+                    write_camo_two(host, level, click.pos, &state, &item)
+                } else {
+                    write_camo(host, level, click.pos, &state, &item)
+                };
+                if !written {
                     return None;
                 }
                 let player = host.player(click.player)?;
@@ -404,14 +481,19 @@ impl BlockPart for Frame {
                 Some(InteractionResult::SuccessServer)
             }
             Plan::Remove => {
-                let item = runtime::camo_drop(camo_item.as_deref())?;
+                let item = runtime::camo_drop(routed_item)?;
                 let key = host.item_key(&Identifier::parse(item).ok()?)?;
                 let player = host.player(click.player)?;
                 // Upstream keeps the camo when the player has no room for the item.
                 if !give_back(host, player, ItemStack::of(key)) {
                     return None;
                 }
-                if !clear_camo(host, level, click.pos) {
+                let cleared = if second {
+                    clear_camo_two(host, level, click.pos)
+                } else {
+                    clear_camo(host, level, click.pos)
+                };
+                if !cleared {
                     return None;
                 }
                 Some(InteractionResult::SuccessServer)
@@ -432,11 +514,25 @@ impl BlockPart for Frame {
         let entity = host.block_entity(level, event.pos)?;
         let data = entity.data(host)?;
         let (camo, camo_item) = read_camo(&data);
+        let (_, camo_item_two) = read_camo_two(&data);
         // The camo block itself is only kept for the readout; the item is what drops.
         let _ = camo;
-        let item = runtime::break_camo_drop(BreakSource::Player, camo_item.as_deref())?;
-        let key = host.item_key(&Identifier::parse(item).ok()?)?;
-        stash_broken(event.pos, ItemStack::of(key));
+        // A double panel returns both its camos (upstream's two split panel
+        // drops carry one camo item each); every other frame has no second.
+        let mut stacks = Vec::new();
+        for held in [camo_item, camo_item_two].into_iter().flatten() {
+            let Some(item) = runtime::break_camo_drop(BreakSource::Player, Some(&held)) else {
+                continue;
+            };
+            let Some(key) = host.item_key(&Identifier::parse(item).ok()?) else {
+                continue;
+            };
+            stacks.push(ItemStack::of(key));
+        }
+        if stacks.is_empty() {
+            return None;
+        }
+        stash_broken(event.pos, stacks);
         // The break itself is unchanged.
         None
     }
@@ -454,12 +550,15 @@ impl BlockEntityPart for Frame {
     }
 
     /// `BlockEntity.getUpdateTag`: always both keys, so a removal's empty values reach a client
-    /// whose copy still shows the old camo (an update tag merges field by field).
+    /// whose copy still shows the old camo (an update tag merges field by field). The double
+    /// panel's second pair rides along always (empty on every other frame, whose renderer
+    /// never reads it), so a second-camo removal clears the same way.
     fn block_entity_update_tag(
         &self,
         event: &mut BlockEntityUpdateTagEvent<'_>,
     ) -> Option<Compound> {
         let (camo, camo_item) = read_camo(&event.entity.nbt);
+        let (camo_two, camo_item_two) = read_camo_two(&event.entity.nbt);
         let mut tag = Compound::new();
         tag.insert(
             CAMO_TAG.into(),
@@ -468,6 +567,14 @@ impl BlockEntityPart for Frame {
         tag.insert(
             CAMO_ITEM_TAG.into(),
             Tag::String(camo_item.as_deref().unwrap_or("").into()),
+        );
+        tag.insert(
+            CAMO_TWO_TAG.into(),
+            Tag::String(camo_two.as_deref().unwrap_or("").into()),
+        );
+        tag.insert(
+            CAMO_ITEM_TWO_TAG.into(),
+            Tag::String(camo_item_two.as_deref().unwrap_or("").into()),
         );
         Some(tag)
     }
@@ -490,6 +597,36 @@ impl BlockEntityPart for Frame {
                 .and_then(|state| state.properties().iter().find(|(name, _)| *name == key))
                 .map(|(_, value)| (*value).to_owned())
         });
+        if event.block == FRAMED_DOUBLE_PANEL {
+            // Two camos, each cut to its own half panel (`FBClient.java:291`
+            // merged double model): the first on the half towards `facing`,
+            // the second on the opposite half; an empty or model-less half
+            // draws the frame texture on its half, as the single frames do.
+            let (camo_two, _) = read_camo_two(&event.entity.nbt);
+            let facing = own_state
+                .as_ref()
+                .and_then(|state| {
+                    state
+                        .properties()
+                        .iter()
+                        .find(|(name, _)| *name == "facing")
+                        .map(|(_, value)| *value)
+                })
+                .unwrap_or("north");
+            let (first_boxes, second_boxes) = double_panel_halves(facing);
+            for (slot_camo, half_boxes) in [
+                (camo.as_deref(), &first_boxes),
+                (camo_two.as_deref(), &second_boxes),
+            ] {
+                let drawn = slot_camo.is_some_and(|held| {
+                    draw_camo_cut(host, event.pos, held, event.draw, half_boxes)
+                });
+                if !drawn {
+                    draw_frame(event.draw, half_boxes);
+                }
+            }
+            return;
+        }
         match runtime::render(block) {
             Render::Camo(block) => {
                 let drawn = if event.block == FRAMED_CUBE || is_marked_cube(event.block) {
@@ -534,6 +671,65 @@ impl BlockEntityPart for Frame {
     }
 }
 
+/// Placing a panel into a panel's inner half replaces it with the double
+/// panel (`FramedPanelBlock.createBlockItem` +
+/// `FramedSpecialBlockItem.tryReplace`, `FramedPanelBlock.java:67-82`,
+/// `FramedSpecialBlockItem.java:39-84`): the replaced state keeps the
+/// panel's facing, its camo stays the first camo, a camo the placed stack
+/// itself carries lands on the second half, and one panel item is consumed
+/// in survival. The pin cannot answer vanilla's `can_be_replaced` for a
+/// mod block (`blocked(can_be_replaced)` — the engine's replaceable test,
+/// `place.rs:214-290`, has no mod override), so the click is claimed in
+/// `use_item_on` before the placement falls through, which is also where a
+/// camo application would be. A sneaking click never replaces (upstream's
+/// `canBeReplaced` shift gate, `FramedPanelBlock.java:52`).
+fn panel_replacement_click(
+    host: &mut dyn ServerHost,
+    event: &mut UseItemOnEvent<'_>,
+    level: LevelRef,
+    facing: &str,
+    camo: Option<&str>,
+    camo_item: Option<&str>,
+) -> Option<InteractionResult> {
+    let click = event.click;
+    let player = host.player(click.player)?;
+    if sneaking(host, player) {
+        return None;
+    }
+    let local = [
+        click.hit.point[0] - f64::from(click.pos[0]),
+        click.hit.point[1] - f64::from(click.pos[1]),
+        click.hit.point[2] - f64::from(click.pos[2]),
+    ];
+    if !double_panel_replacement(facing, click.hit.face, local) {
+        return None;
+    }
+    let new_state = host.block_state_id(&format!("{FRAMED_DOUBLE_PANEL}[facing={facing}]"))?;
+    let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
+    if !matches!(
+        level.set_block(&mut *host, click.pos, new_state, flags),
+        Ok(true)
+    ) {
+        return None;
+    }
+    // The replaced panel's camo stays the first camo (upstream's
+    // `wrapInStateCopy` copies the block entity; the swap may have recreated
+    // it, so it is written again either way).
+    if let (Some(state), Some(item)) = (camo, camo_item) {
+        write_camo(host, level, click.pos, state, item);
+    }
+    if let Some(stack) = click.stack
+        && item_camo_state(stack).is_some()
+    {
+        apply_stack_camo(host, level, click.pos, stack, true);
+    }
+    if runtime::consumes(player.is_creative(&*host) == Some(true)) {
+        let living = host.living(player.entity())?;
+        consume_one(host, living, click.hand, click.stack);
+    }
+    Some(InteractionResult::SuccessServer)
+}
+
 /// The frame item: a frame placed with a block item in the off hand takes it as its camo
 /// (upstream's `AbstractFramedBlock.setPlacedBy` -> `tryApplyCamoImmediately`).
 struct FrameItem;
@@ -551,7 +747,7 @@ impl ItemPart for FrameItem {
         // `applyImplicitComponents`); an off-hand block item then applies
         // only to a frame still uncamo'd, as `tryApplyCamoImmediately` does.
         if camo_at(host, level, event.pos).0.is_none() {
-            apply_stack_camo(host, level, event.pos, event.stack);
+            apply_stack_camo(host, level, event.pos, event.stack, false);
         }
         if camo_at(host, level, event.pos).0.is_some() {
             return;
@@ -675,6 +871,7 @@ fn apply_stack_camo(
     level: LevelRef,
     pos: [i32; 3],
     stack: &ItemStack,
+    second: bool,
 ) -> bool {
     let Some(state) = item_camo_state(stack) else {
         return false;
@@ -696,7 +893,11 @@ fn apply_stack_camo(
         .and_then(|block| host.block_item(block))
         .map(|item| item.id(host))
         .unwrap_or_default();
-    write_camo(host, level, pos, &canonical, &item)
+    if second {
+        write_camo_two(host, level, pos, &canonical, &item)
+    } else {
+        write_camo(host, level, pos, &canonical, &item)
+    }
 }
 
 /// The blueprint on a frame (`FramedBlueprintItem.useOn`): a sneak click
@@ -1554,8 +1755,8 @@ fn wrench_click(
     level: LevelRef,
     pos: [i32; 3],
     player_uuid: u128,
-    camo: Option<&str>,
-    camo_item: Option<&str>,
+    camo: (Option<&str>, Option<&str>),
+    camo_two: (Option<&str>, Option<&str>),
 ) -> Option<InteractionResult> {
     let player = host.player(player_uuid)?;
     let spin = if sneaking(host, player) {
@@ -1574,14 +1775,27 @@ fn wrench_click(
     for (name, value) in &plan.writes {
         host.set_block_property(pos, name, value);
     }
-    if let (Some(carrier), Some(camo)) = (plan.carrier, camo)
-        && let Some((_, defs, camo_props)) = camo_parts(host, camo)
-    {
-        let writes = carrier_rotate(&camo_props, &defs, carrier);
-        if !writes.is_empty()
-            && let Some(rotated) = rotated_camo(host, camo, &writes)
-        {
-            write_camo(host, level, pos, &rotated, camo_item.unwrap_or_default());
+    if let Some(carrier) = plan.carrier {
+        // Both camos of a double panel carrier-rotate with the frame
+        // (`FramedDoubleBlockEntity.applyExternalRotation` rotates its second
+        // container too); every other frame has no second to rotate.
+        for (held, held_item, second) in [(camo.0, camo.1, false), (camo_two.0, camo_two.1, true)] {
+            let Some(held) = held else { continue };
+            let Some((_, defs, camo_props)) = camo_parts(host, held) else {
+                continue;
+            };
+            let writes = carrier_rotate(&camo_props, &defs, carrier);
+            if writes.is_empty() {
+                continue;
+            }
+            let Some(rotated) = rotated_camo(host, held, &writes) else {
+                continue;
+            };
+            if second {
+                write_camo_two(host, level, pos, &rotated, held_item.unwrap_or_default());
+            } else {
+                write_camo(host, level, pos, &rotated, held_item.unwrap_or_default());
+            }
         }
     }
     Some(InteractionResult::SuccessServer)
@@ -1598,6 +1812,7 @@ fn screwdriver_click(
     player_uuid: u128,
     camo: Option<&str>,
     camo_item: Option<&str>,
+    second: bool,
 ) -> Option<InteractionResult> {
     let camo = camo?;
     let player = host.player(player_uuid)?;
@@ -1609,8 +1824,14 @@ fn screwdriver_click(
         return Some(InteractionResult::Fail);
     };
     let rotated = rotated_camo(host, camo, &writes)?;
-    write_camo(host, level, pos, &rotated, camo_item.unwrap_or_default())
-        .then_some(InteractionResult::SuccessServer)
+    // On a double panel the screwdriver turns the camo of the half clicked
+    // (`rotateCamo(camo, secondary)`, `FramedBlockEntity.java:132-134`).
+    let written = if second {
+        write_camo_two(host, level, pos, &rotated, camo_item.unwrap_or_default())
+    } else {
+        write_camo(host, level, pos, &rotated, camo_item.unwrap_or_default())
+    };
+    written.then_some(InteractionResult::SuccessServer)
 }
 
 /// What the glue does with a click, in owned strings: [`runtime::camo_action`] borrows its
@@ -1741,7 +1962,34 @@ fn describe_camo(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Strin
     if !ours {
         return format!("framedblocks camo {x} {y} {z} = another block entity");
     }
-    let stored = entity.data(host).and_then(|data| {
+    let data = entity.data(host);
+    // A double panel stores two camos; its readout names both, first half
+    // then second, each slot in the single-frame form or `none`.
+    let is_double = level
+        .block_state(host, pos)
+        .and_then(|state| host.block_state_string(state))
+        .and_then(|text| CamoState::parse(&text).map(|parsed| parsed.block().to_owned()))
+        .as_deref()
+        == Some(FRAMED_DOUBLE_PANEL);
+    if is_double {
+        let slot = |pair: Option<(Option<String>, Option<String>)>| match pair {
+            Some((Some(camo), Some(item))) => {
+                format!("{} (item {item})", canonical_state(host, &camo))
+            }
+            Some((Some(camo), None)) => {
+                format!("{} (no item)", canonical_state(host, &camo))
+            }
+            _ => "none".to_owned(),
+        };
+        let first = data.as_ref().map(read_camo);
+        let second = data.as_ref().map(read_camo_two);
+        return format!(
+            "framedblocks camo {x} {y} {z} = {} / {}",
+            slot(first),
+            slot(second)
+        );
+    }
+    let stored = data.and_then(|data| {
         let (camo, item) = read_camo(&data);
         Some((camo?, item))
     });
@@ -1767,6 +2015,25 @@ fn canonical_state(host: &dyn ServerHost, stored: &str) -> String {
         .unwrap_or_else(|| stored.to_owned())
 }
 
+/// A frame state's block id and its `facing` value (empty when the state
+/// carries none), for the double panel's half routing and the panel
+/// placement replacement.
+fn state_block_and_facing(
+    host: &dyn ServerHost,
+    state: BlockState,
+) -> (Option<String>, Option<String>) {
+    let text = host.block_state_string(state).unwrap_or_default();
+    let Some(parsed) = CamoState::parse(&text) else {
+        return (None, None);
+    };
+    let facing = parsed
+        .properties()
+        .iter()
+        .find(|(name, _)| *name == "facing")
+        .map(|(_, value)| (*value).to_owned());
+    (Some(parsed.block().to_owned()), facing)
+}
+
 /// Whether `state` is one of this port's frames, whatever shape or properties it carries.
 fn is_frame(host: &dyn ServerHost, state: BlockState) -> bool {
     host.block_state_string(state)
@@ -1790,12 +2057,36 @@ fn camo_at(
     read_camo(&data)
 }
 
+/// The double panel's second camo block and camo item, from its block
+/// entity's saved data (empty on every other frame).
+fn camo_two_at(
+    host: &dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+) -> (Option<String>, Option<String>) {
+    let Some(entity) = host.block_entity(level, pos) else {
+        return (None, None);
+    };
+    let Some(data) = entity.data(host) else {
+        return (None, None);
+    };
+    read_camo_two(&data)
+}
+
 /// The camo's state string (`minecraft:grass_block[snowy=true]`) and the item a break gives
 /// back, from a saved compound.
 fn read_camo(compound: &Compound) -> (Option<String>, Option<String>) {
     (
         string_tag(compound, CAMO_TAG),
         string_tag(compound, CAMO_ITEM_TAG),
+    )
+}
+
+/// The second camo's state string and item, from a saved compound.
+fn read_camo_two(compound: &Compound) -> (Option<String>, Option<String>) {
+    (
+        string_tag(compound, CAMO_TWO_TAG),
+        string_tag(compound, CAMO_ITEM_TWO_TAG),
     )
 }
 
@@ -1824,10 +2115,46 @@ fn clear_camo(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool
     patch_camo(host, level, pos, "", "")
 }
 
+/// Stores the second camo on a double panel's block entity.
+fn write_camo_two(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    state: &str,
+    item: &str,
+) -> bool {
+    patch_camo_keys(
+        host,
+        level,
+        pos,
+        CAMO_TWO_TAG,
+        CAMO_ITEM_TWO_TAG,
+        state,
+        item,
+    )
+}
+
+/// Clears the second camo with empty values a client merges over the old ones.
+fn clear_camo_two(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    patch_camo_keys(host, level, pos, CAMO_TWO_TAG, CAMO_ITEM_TWO_TAG, "", "")
+}
+
 fn patch_camo(
     host: &mut dyn ServerHost,
     level: LevelRef,
     pos: [i32; 3],
+    state: &str,
+    item: &str,
+) -> bool {
+    patch_camo_keys(host, level, pos, CAMO_TAG, CAMO_ITEM_TAG, state, item)
+}
+
+fn patch_camo_keys(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    state_tag: &str,
+    item_tag: &str,
     state: &str,
     item: &str,
 ) -> bool {
@@ -1845,8 +2172,8 @@ fn patch_camo(
         return false;
     }
     let mut patch = Compound::new();
-    patch.insert(CAMO_TAG.into(), Tag::String(state.into()));
-    patch.insert(CAMO_ITEM_TAG.into(), Tag::String(item.into()));
+    patch.insert(state_tag.into(), Tag::String(state.into()));
+    patch.insert(item_tag.into(), Tag::String(item.into()));
     matches!(entity.merge_data(host, patch), Ok(true))
 }
 
@@ -1977,26 +2304,39 @@ fn draw_camo_cut(
     drawn
 }
 
-/// The camo item stack a frame at `pos` returns on an explosion break, resolved while its
-/// block entity still exists (`explosion_detonate` runs before any block is hit). `None`
-/// for a position that is not one of this port's frames, and for an uncamo'd frame.
-fn explosion_camo_stack(
-    host: &dyn ServerHost,
-    level: LevelRef,
-    pos: [i32; 3],
-) -> Option<ItemStack> {
-    let entity = host.block_entity(level, pos)?;
+/// The camo item stacks a frame at `pos` returns on an explosion break, resolved while its
+/// block entity still exists (`explosion_detonate` runs before any block is hit): one per
+/// set camo, so a double panel returns both. Empty for a position that is not one of this
+/// port's frames, and for an uncamo'd frame.
+fn explosion_camo_stacks(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<ItemStack> {
+    let Some(entity) = host.block_entity(level, pos) else {
+        return Vec::new();
+    };
     let ours = entity
         .kind(host)
         .is_some_and(|kind| is_frame_block_entity(Some(&kind.id(host))));
     if !ours {
-        return None;
+        return Vec::new();
     }
-    let data = entity.data(host)?;
+    let Some(data) = entity.data(host) else {
+        return Vec::new();
+    };
     let (_, camo_item) = read_camo(&data);
-    let item = runtime::break_camo_drop(BreakSource::Explosion, camo_item.as_deref())?;
-    let key = host.item_key(&Identifier::parse(item).ok()?)?;
-    Some(ItemStack::of(key))
+    let (_, camo_item_two) = read_camo_two(&data);
+    let mut stacks = Vec::new();
+    for held in [camo_item, camo_item_two].into_iter().flatten() {
+        let Some(item) = runtime::break_camo_drop(BreakSource::Explosion, Some(&held)) else {
+            continue;
+        };
+        let Some(id) = Identifier::parse(item).ok() else {
+            continue;
+        };
+        let Some(key) = host.item_key(&id) else {
+            continue;
+        };
+        stacks.push(ItemStack::of(key));
+    }
+    stacks
 }
 
 /// Appends the camo item to a level-side or mob break's drops. The block
@@ -2015,12 +2355,7 @@ fn block_drops_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, sour
         return;
     };
     let (_, camo_item) = read_camo(&data);
-    let Some(item) = runtime::break_camo_drop(source, camo_item.as_deref()) else {
-        return;
-    };
-    let Some(key) = cached_item_key(item) else {
-        return;
-    };
+    let (_, camo_item_two) = read_camo_two(&data);
     let [x, y, z] = [event.pos.x, event.pos.y, event.pos.z];
     let (position, velocity, pickup_delay) = event.drops.first().map_or_else(
         || {
@@ -2032,12 +2367,21 @@ fn block_drops_camo(level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>, sour
         },
         |first| (first.position, first.velocity, first.pickup_delay),
     );
-    event.drops.push(ItemDrop::new(
-        ItemStack::of(key),
-        position,
-        velocity,
-        pickup_delay,
-    ));
+    // One drop per set camo: both for a double panel, the one for the rest.
+    for held in [camo_item, camo_item_two].into_iter().flatten() {
+        let Some(item) = runtime::break_camo_drop(source, Some(&held)) else {
+            continue;
+        };
+        let Some(key) = cached_item_key(item) else {
+            continue;
+        };
+        event.drops.push(ItemDrop::new(
+            ItemStack::of(key),
+            position,
+            velocity,
+            pickup_delay,
+        ));
+    }
 }
 
 /// Item identities by registry id, resolved from a `ServerHost` — the only
@@ -2098,27 +2442,29 @@ fn bump_tick_clock() {
     *clock = clock.saturating_add(1);
 }
 
-/// The frames broken this tick — by a player or by a blast — by position, with the camo item
-/// the loot roll gives back. The block entity is gone by the time `loot_drops` runs, so the
-/// item is resolved while the block entity is still readable.
-static BROKEN_FRAMES: Mutex<BTreeMap<[i32; 3], ItemStack>> = Mutex::new(BTreeMap::new());
+/// The frames broken this tick — by a player or by a blast — by position, with the camo
+/// items the loot roll gives back (both camos of a double panel, the one of every other
+/// frame). The block entity is gone by the time `loot_drops` runs, so the items are
+/// resolved while the block entity is still readable.
+static BROKEN_FRAMES: Mutex<BTreeMap<[i32; 3], Vec<ItemStack>>> = Mutex::new(BTreeMap::new());
 
-fn broken_frames() -> &'static Mutex<BTreeMap<[i32; 3], ItemStack>> {
+fn broken_frames() -> &'static Mutex<BTreeMap<[i32; 3], Vec<ItemStack>>> {
     &BROKEN_FRAMES
 }
 
-fn stash_broken(pos: [i32; 3], stack: ItemStack) {
+fn stash_broken(pos: [i32; 3], stacks: Vec<ItemStack>) {
     broken_frames()
         .lock()
         .expect("the broken-frame stash lock is held for one map insert")
-        .insert(pos, stack);
+        .insert(pos, stacks);
 }
 
-fn take_broken(pos: [i32; 3]) -> Option<ItemStack> {
+fn take_broken(pos: [i32; 3]) -> Vec<ItemStack> {
     broken_frames()
         .lock()
         .expect("the broken-frame stash lock is held for one map removal")
         .remove(&pos)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

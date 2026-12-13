@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships eleven frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel}`),
+// `AbstractFramedBlock.getAppearance`). This port ships twelve frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -55,8 +55,12 @@ pub const FRAMED_EXTENDED_SLOPE_PANEL: &str = "framedblocks:framed_extended_slop
 /// The panel frame (`FBContent.BLOCK_FRAMED_PANEL`): the fixed half-depth
 /// panel, whose state carries `facing` only.
 pub const FRAMED_PANEL: &str = "framedblocks:framed_panel";
+/// The double panel frame (`FBContent.BLOCK_FRAMED_DOUBLE_PANEL`): two panels
+/// back to back, a full cube carrying two camos, whose state carries
+/// `facing` only.
+pub const FRAMED_DOUBLE_PANEL: &str = "framedblocks:framed_double_panel";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 11] = [
+pub const FRAMES: [&str; 12] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -68,6 +72,7 @@ pub const FRAMES: [&str; 11] = [
     FRAMED_SLOPE_PANEL,
     FRAMED_EXTENDED_SLOPE_PANEL,
     FRAMED_PANEL,
+    FRAMED_DOUBLE_PANEL,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -134,6 +139,11 @@ pub const FRAME_SPRITE: &str = "framedblocks:block/framed_block";
 pub const CAMO_TAG: &str = "Camo";
 /// The block entity compound entry holding the item a break gives back.
 pub const CAMO_ITEM_TAG: &str = "CamoItem";
+/// The double panel's second camo block's id entry (upstream's second
+/// `CamoContainer`, `FramedDoubleBlockEntity.CAMO_TWO_NBT_KEY`).
+pub const CAMO_TWO_TAG: &str = "CamoTwo";
+/// The double panel's second camo item entry.
+pub const CAMO_ITEM_TWO_TAG: &str = "CamoItemTwo";
 
 /// What a player holds when right-clicking a framed block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -277,7 +287,8 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_SLOPE
         | FRAMED_SLOPE_PANEL
         | FRAMED_EXTENDED_SLOPE_PANEL
-        | FRAMED_PANEL => {
+        | FRAMED_PANEL
+        | FRAMED_DOUBLE_PANEL => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -724,6 +735,10 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_SLOPE_PANEL => slope_panel(&get("facing"), &get("rotation"), flag("front")),
         FRAMED_EXTENDED_SLOPE_PANEL => extended_slope_panel(&get("facing"), &get("rotation")),
         FRAMED_PANEL => panel(&get("facing")),
+        // The double panel's own shape is the full cube (`Shapes.block()`,
+        // `BlockType.java:85`); its two camos are cut to the two half panels
+        // by [`double_panel_halves`].
+        FRAMED_DOUBLE_PANEL => vec![FULL],
         _ => vec![FULL],
     }
 }
@@ -989,6 +1004,110 @@ fn panel(facing: &str) -> Vec<Cuboid> {
         _ => 0,
     };
     vec![turn(([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]), turns)]
+}
+
+/// Which half of a double panel a click landed on: the first half is the
+/// panel turned by the block's `facing`, the second the panel turned by its
+/// opposite (`DoubleBlockParts.stateOne/stateTwo`,
+/// `FramedDoublePanelBlock.java:70-80`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoubleHalf {
+    /// The half towards `facing` (upstream's first camo).
+    First,
+    /// The half towards the opposite of `facing` (upstream's second camo).
+    Second,
+}
+
+/// The horizontal direction opposite `facing`, or `""` for none of the four.
+fn opposite_horizontal(facing: &str) -> &'static str {
+    match facing {
+        "north" => "south",
+        "south" => "north",
+        "east" => "west",
+        "west" => "east",
+        _ => "",
+    }
+}
+
+/// The two camo cuts of a double panel facing `facing`: the first camo wears
+/// the panel box turned by `facing`, the second the panel box turned by its
+/// opposite (`calculateParts`, `FramedDoublePanelBlock.java:70-80`, drawn by
+/// the merged double model at `FBClient.java:291`).
+#[must_use]
+pub fn double_panel_halves(facing: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    (panel(facing), panel(opposite_horizontal(facing)))
+}
+
+/// How far into the block the local fraction `local` (0 to 1 along each axis)
+/// points along `dir` (`MathUtils.fractionInDir`, `MathUtils.java:25-33` for
+/// a point already inside the block).
+fn fraction_towards(local: [f64; 3], dir: [i32; 3]) -> f64 {
+    match dir {
+        [1, 0, 0] => local[0],
+        [-1, 0, 0] => 1.0 - local[0],
+        [0, 1, 0] => local[1],
+        [0, -1, 0] => 1.0 - local[1],
+        [0, 0, 1] => local[2],
+        [0, 0, -1] => 1.0 - local[2],
+        _ => 0.0,
+    }
+}
+
+/// The direction vector of a horizontal facing, or `[0, 0, 0]` for none.
+fn horizontal_vector(facing: &str) -> [i32; 3] {
+    match facing {
+        "north" => [0, 0, -1],
+        "south" => [0, 0, 1],
+        "east" => [1, 0, 0],
+        "west" => [-1, 0, 0],
+        _ => [0, 0, 0],
+    }
+}
+
+/// Which half of a double panel facing `facing` the click on `face` at the
+/// local point `local` (fractions of the block) touched. Upstream decides by
+/// clipping the click ray against both half shapes and taking the nearer
+/// (`hitSecondary`, `FramedDoubleBlockEntity.java:249-275`): on a face along
+/// the facing axis that is the half that face belongs to; on a side face it
+/// is the half the hit point lies in. The pin's click carries the face and
+/// the hit point but no ray, so the point's half stands in for the clip —
+/// they differ only within a look-vector's sixteenth of the centre plane.
+#[must_use]
+pub fn double_panel_half(facing: &str, face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    let towards = horizontal_vector(facing);
+    if towards == [0, 0, 0] {
+        return DoubleHalf::First;
+    }
+    if face == towards {
+        return DoubleHalf::First;
+    }
+    if face == [-towards[0], -towards[1], -towards[2]] && towards != [0, 0, 0] {
+        return DoubleHalf::Second;
+    }
+    // A side face (or an unrecognised facing/face): the half the point is in,
+    // along the facing axis.
+    let along = fraction_towards(local, towards);
+    if along >= 0.5 {
+        DoubleHalf::First
+    } else {
+        DoubleHalf::Second
+    }
+}
+
+/// Whether placing a panel with this click replaces the clicked panel with
+/// the double panel: `FramedPanelBlock.canBeReplaced`
+/// (`FramedPanelBlock.java:60-61`) — the clicked face is the panel's inner
+/// face (the opposite of its `facing`), or the click lies past the block's
+/// centre towards that inner face. The sneaking, blueprint-context and
+/// state-cycling conditions upstream adds are the caller's; the replaced
+/// state keeps the panel's facing (`getReplacementState`, `:70-75`).
+#[must_use]
+pub fn double_panel_replacement(facing: &str, face: [i32; 3], local: [f64; 3]) -> bool {
+    let inner = horizontal_vector(opposite_horizontal(facing));
+    if inner == [0, 0, 0] {
+        return false;
+    }
+    face == inner || fraction_towards(local, inner) > 0.5
 }
 
 /// What the client draws in the frame's place.
@@ -1975,6 +2094,135 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_PANEL));
         assert!(is_frame_block(FRAMED_PANEL));
         assert!(!is_camo_block(FRAMED_PANEL));
+    }
+
+    #[test]
+    fn a_framed_double_panel_is_the_full_box_whatever_its_facing() {
+        // `BlockType.FRAMED_DOUBLE_PANEL` (`BlockType.java:85`): `Shapes.block()`,
+        // the full cube — two panels back to back (`FramedDoublePanelBlock.java:70-80`).
+        for facing in ["north", "south", "east", "west"] {
+            let boxes = frame_boxes(FRAMED_DOUBLE_PANEL, &|key| {
+                (key == "facing").then(|| facing.to_owned())
+            });
+            assert_eq!(boxes, vec![FULL], "{facing}");
+            assert_eq!(volume(&boxes), 4096.0, "{facing}");
+        }
+    }
+
+    #[test]
+    fn a_framed_double_panel_halves_are_the_two_panels_back_to_back() {
+        // `calculateParts` (`FramedDoublePanelBlock.java:70-80`): FIRST is the
+        // panel turned by `facing`, SECOND the panel turned by its opposite.
+        let (first, second) = double_panel_halves("south");
+        assert_eq!(first, vec![([0.0, 0.0, 8.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(second, vec![([0.0, 0.0, 0.0], [16.0, 16.0, 8.0])]);
+        let (first, second) = double_panel_halves("east");
+        assert_eq!(first, vec![([8.0, 0.0, 0.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(second, vec![([0.0, 0.0, 0.0], [8.0, 16.0, 16.0])]);
+    }
+
+    #[test]
+    fn a_click_on_a_framed_double_panel_lands_on_the_half_it_touched() {
+        // The interaction half (`hitSecondary`,
+        // `FramedDoubleBlockEntity.java:249-275`): the outer face of a half is
+        // that half's; a side face reads the hit point's half along the facing
+        // axis. Local coordinates are fractions of the block.
+        assert_eq!(
+            double_panel_half("south", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_panel_half("south", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_panel_half("south", [1, 0, 0], [1.0, 0.5, 0.25]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_panel_half("south", [1, 0, 0], [1.0, 0.5, 0.75]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_panel_half("east", [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_panel_half("east", [-1, 0, 0], [0.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_panel_half("east", [0, 0, 1], [0.25, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_panel_half("west", [0, 0, -1], [0.75, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn placing_a_panel_into_another_panels_inner_half_makes_the_double_panel() {
+        // `FramedPanelBlock.canBeReplaced` (`FramedPanelBlock.java:60-61`): the
+        // clicked face is the panel's inner face (the opposite of its facing),
+        // or the click lies past the centre towards that inner face
+        // (`MathUtils.fractionInDir(click, innerFace) > 0.5`).
+        assert!(double_panel_replacement(
+            "south",
+            [0, 0, -1],
+            [0.5, 0.5, 0.0]
+        ));
+        assert!(!double_panel_replacement(
+            "south",
+            [0, 0, 1],
+            [0.5, 0.5, 1.0]
+        ));
+        assert!(double_panel_replacement(
+            "south",
+            [1, 0, 0],
+            [1.0, 0.5, 0.25]
+        ));
+        assert!(!double_panel_replacement(
+            "south",
+            [1, 0, 0],
+            [1.0, 0.5, 0.75]
+        ));
+        assert!(double_panel_replacement(
+            "east",
+            [-1, 0, 0],
+            [0.0, 0.5, 0.5]
+        ));
+        assert!(double_panel_replacement(
+            "east",
+            [0, 0, -1],
+            [0.25, 0.5, 0.0]
+        ));
+        assert!(!double_panel_replacement(
+            "east",
+            [0, 0, -1],
+            [0.75, 0.5, 0.0]
+        ));
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_double_panel_facing_and_notifies_the_camos() {
+        // `FramedDoublePanelBlock.java:65-67`: `TriState.DEFAULT`, so PRIMARY
+        // Y-rotates the facing and carrier-notifies (both camos upstream).
+        let spin = frame_wrench(
+            FRAMED_DOUBLE_PANEL,
+            &pair_props(&[("facing", "east")]),
+            Spin::Clockwise,
+        )
+        .expect("double panel turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "south")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_framed_double_panel_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_DOUBLE_PANEL));
+        assert!(is_frame_block(FRAMED_DOUBLE_PANEL));
+        assert!(!is_camo_block(FRAMED_DOUBLE_PANEL));
     }
 
     #[test]

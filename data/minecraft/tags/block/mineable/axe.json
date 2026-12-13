@@ -11,6 +11,7 @@
     "framedblocks:framed_slope",
     "framedblocks:framed_slope_panel",
     "framedblocks:framed_extended_slope_panel",
-    "framedblocks:framed_panel"
+    "framedblocks:framed_panel",
+    "framedblocks:framed_double_panel"
   ]
 }
