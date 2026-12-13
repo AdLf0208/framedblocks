@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships twelve frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel}`),
+// `AbstractFramedBlock.getAppearance`). This port ships thirteen frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -59,8 +59,11 @@ pub const FRAMED_PANEL: &str = "framedblocks:framed_panel";
 /// back to back, a full cube carrying two camos, whose state carries
 /// `facing` only.
 pub const FRAMED_DOUBLE_PANEL: &str = "framedblocks:framed_double_panel";
+/// The corner pillar frame (`FBContent.BLOCK_FRAMED_CORNER_PILLAR`): the
+/// quarter box turned by facing, whose state carries `facing` only.
+pub const FRAMED_CORNER_PILLAR: &str = "framedblocks:framed_corner_pillar";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 12] = [
+pub const FRAMES: [&str; 13] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -73,6 +76,7 @@ pub const FRAMES: [&str; 12] = [
     FRAMED_EXTENDED_SLOPE_PANEL,
     FRAMED_PANEL,
     FRAMED_DOUBLE_PANEL,
+    FRAMED_CORNER_PILLAR,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -288,7 +292,8 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_SLOPE_PANEL
         | FRAMED_EXTENDED_SLOPE_PANEL
         | FRAMED_PANEL
-        | FRAMED_DOUBLE_PANEL => {
+        | FRAMED_DOUBLE_PANEL
+        | FRAMED_CORNER_PILLAR => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -735,6 +740,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_SLOPE_PANEL => slope_panel(&get("facing"), &get("rotation"), flag("front")),
         FRAMED_EXTENDED_SLOPE_PANEL => extended_slope_panel(&get("facing"), &get("rotation")),
         FRAMED_PANEL => panel(&get("facing")),
+        FRAMED_CORNER_PILLAR => corner_pillar(&get("facing")),
         // The double panel's own shape is the full cube (`Shapes.block()`,
         // `BlockType.java:85`); its two camos are cut to the two half panels
         // by [`double_panel_halves`].
@@ -1004,6 +1010,24 @@ fn panel(facing: &str) -> Vec<Cuboid> {
         _ => 0,
     };
     vec![turn(([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]), turns)]
+}
+
+/// A framed corner pillar (`CommonShapes.CORNER_PILLAR`,
+/// `api/shapes/CommonShapes.java:36-39`: `Block.box(0,0,0,8,16,8)` for
+/// NORTH — the northwest quarter, its first outer face north and the
+/// counter-clockwise neighbour west — turned by `facing` only
+/// (`CornerPillarShapes.java:19-20`). The camo is cut to this same quarter
+/// upstream (`TemplateSpecs.cornerPillar()`, `TemplateSpecs.java:97-102`:
+/// the slab-edge template rotated Z R90, horizontally rotated by facing).
+/// An unrecognised facing reads as north, the placed default.
+fn corner_pillar(facing: &str) -> Vec<Cuboid> {
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    vec![turn(([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]), turns)]
 }
 
 /// Which half of a double panel a click landed on: the first half is the
@@ -2094,6 +2118,47 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_PANEL));
         assert!(is_frame_block(FRAMED_PANEL));
         assert!(!is_camo_block(FRAMED_PANEL));
+    }
+
+    #[test]
+    fn a_framed_corner_pillar_is_the_northwest_quarter_box() {
+        // `CommonShapes.CORNER_PILLAR` (`api/shapes/CommonShapes.java:36-39`):
+        // `Block.box(0,0,0,8,16,8)` for NORTH, turned by facing only
+        // (`CornerPillarShapes.java:19-20` keys the shape on FACING_HOR alone).
+        let boxes = frame_boxes(FRAMED_CORNER_PILLAR, &props(&[("facing", "north")]));
+        assert_eq!(boxes, vec![([0.0, 0.0, 0.0], [8.0, 16.0, 8.0])]);
+        assert_eq!(volume(&boxes), 1024.0);
+    }
+
+    #[test]
+    fn a_framed_corner_pillar_turns_with_its_facing() {
+        // The quarter turns clockwise from above with the facing: north is
+        // its northwest quarter (north + west outer faces), east its
+        // northeast, south its southeast, west its southwest.
+        let south = frame_boxes(FRAMED_CORNER_PILLAR, &props(&[("facing", "south")]));
+        assert_eq!(south, vec![([8.0, 0.0, 8.0], [16.0, 16.0, 16.0])]);
+        let east = frame_boxes(FRAMED_CORNER_PILLAR, &props(&[("facing", "east")]));
+        assert_eq!(east, vec![([8.0, 0.0, 0.0], [16.0, 16.0, 8.0])]);
+        let west = frame_boxes(FRAMED_CORNER_PILLAR, &props(&[("facing", "west")]));
+        assert_eq!(west, vec![([0.0, 0.0, 8.0], [8.0, 16.0, 16.0])]);
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_corner_pillar_facing_and_notifies_the_camo() {
+        // `FramedCornerPillarBlock` (shouldNotify = DEFAULT, `:52-54`):
+        // PRIMARY Y-rotates the facing and notifies the block entity.
+        let pillar_props = pair_props(&[("facing", "south")]);
+        let spin = frame_wrench(FRAMED_CORNER_PILLAR, &pillar_props, Spin::Clockwise)
+            .expect("pillar turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_framed_corner_pillar_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_CORNER_PILLAR));
+        assert!(is_frame_block(FRAMED_CORNER_PILLAR));
+        assert!(!is_camo_block(FRAMED_CORNER_PILLAR));
     }
 
     #[test]

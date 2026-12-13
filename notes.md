@@ -189,9 +189,11 @@ answered true, which made a removed camo draw `Camo("")`).
    panels are no longer in the not-ported list), and the framed double
    panel in 0.2.17 as the two panels back to back with a camo on each
    half, including the panel placement replacement (see that slice;
-   double panels are no longer in the not-ported list either — the
-   adjustable and divided double panels, the other double blocks,
-   pillars and doors still are).
+   double panels are no longer in the not-ported list either), and the
+   framed corner pillar in 0.2.18 as the quarter box turned by facing
+   (see that slice; the corner pillar is no longer in the not-ported
+   list either — the adjustable and divided double panels, the other
+   double blocks, the straight/threeway pillars and doors still are).
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
@@ -4335,3 +4337,242 @@ exact, assert in a read-opened east-profile screenshot (phase 29's viewpoint)
 that gold fills only its quarter against the single-panel control, plus a
 `SELFTEST_CORNERPILLAR` inverted leg to FAIL/EXIT:1. TDD red first (pure
 corner-pillar box rule), patch bump, its own counterfactual.
+
+## Slice 0.2.18 — the framed corner pillar wears its gold camo cut to its quarter (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.18**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/cornerpillar/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `lint2.log`, `package.log`, `package2.log`, `package3.log`,
+`check-forwarded.log`, `check-fits.log`, `verify.log`, `e2e-main.log`, `e2e-main-keep.log`,
+`e2e-selftest.log`, `e2e-main-flake29replace.log`, `e2e-main-flake29replace2.log`,
+`e2e-main-flake30teleport.log`, `screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-cornerpillar.md`. Nothing is published by this slice —
+the orchestrator appends 0.2.18 to the retained PR (#1946). Registry entry toml versions
+were not edited by this slice.
+
+### Gate first — verdicts with citations (`cornerpillar/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar
+10.6.3 cross-checked for recipe/loot/lang:
+
+- **Registration:** `common/FBContent.java:191` `BLOCK_FRAMED_CORNER_PILLAR`
+  (`FramedCornerPillarBlock`, in `common/block/pillar/`).
+- **Identity/properties:** `FramedCornerPillarBlock.createBlockStateDefinition`
+  (`FramedCornerPillarBlock.java:28-31`) adds ONLY `FramedProperties.FACING_HOR`
+  — facing only. Placement is `withHalfOrQuarterFacing` + `withWater`
+  (`:34-38`); `shouldNotifyBlockEntityOfWrenchRotation` is `TriState.DEFAULT`
+  (`:52-54`), so the PRIMARY wrench Y-rotates the facing and carrier-notifies
+  the camo (`BlockUtils.rotate`, `:42-44`).
+- **Shape (the corner-pillar box rule):** `CommonShapes.CORNER_PILLAR`
+  (`api/shapes/CommonShapes.java:36-39`) — `Block.box(0,0,0,8,16,8)` for NORTH
+  (the northwest quarter: first outer face north, its counter-clockwise
+  neighbour west), turned by facing only (`CornerPillarShapes.java:19-20`
+  keys states on `FACING_HOR` alone; `BlockType.java:90` names the generator).
+  Note: the 0.2.17 Next-slice text paraphrased the box as `(0,0,8,8,16,16)`;
+  the clone at `d048526f` reads `(0,0,0,8,16,8)`, and the clone wins — the
+  turn mapping is this port's proven panel turn (north NW -> east NE, south
+  SE, west SW).
+- **Camo cut:** `TemplateSpecs.cornerPillar()` (`TemplateSpecs.java:97-102`) —
+  the slab-edge template rotated Z R90, horizontally rotated by facing;
+  registered at `client/FBClient.java:296`. The camo is cut to the same
+  quarter box, which is exactly this port's `frame_boxes` pattern.
+- **Recipes/loot/lang (jar):** `framed_corner_pillar` is `F/F` (2 framed
+  cubes) to 4; loot drops itself; "Framed Corner Pillar" / "Pilar de Canto
+  Emoldurado".
+
+Pin verdicts per part (full text in `gate.log`): declared `facing`, tuple
+shapes (one quarter box per facing), the shared frame block entity, the
+`frame_boxes` camo cut, the wrench facing arm and the vanilla `F/F` recipe
+are all present (the panel slice's surfaces), so the subset gates GREEN.
+Not ported: the placement quarter-facing rule (template-default deviation,
+as for every shape), waterlogging (the stone template carries no
+`waterlogged`), and the standing `blocked(SpecialModelPart cut to frame
+shape)` item preview (deviation 7; the corner pillar item draws its
+quarter-box frame model).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_CORNER_PILLAR` joins `FRAMES` (13); `corner_pillar(facing)` in `frame_boxes` — the north-west quarter box turned by facing; `frame_wrench` gains the corner-pillar facing-turn + carrier (PRIMARY). 4 tests. |
+| `src/lib.rs` | `framed_corner_pillar` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop). Docs to thirteen frames. |
+| content | `framed_corner_pillar` block fact (stone template, declared `facing`, default north, `occludes: false`, 4 shape values of the one quarter box), empty-model blockstate, quarter-box block model, item model + special item definition, loot, mineable/axe tag, creative tab, en/pt lang, recipe `F/F` to 4. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.18; description names the corner pillar and its two-cube craft. |
+| `tools/e2e.sh` | phase 30 + `SELFTEST_CORNERPILLAR`; two harness fixes in earlier phases (below). |
+
+### Deviations (recorded, not silent)
+
+1. **Placement by template default, no quarter-facing rule.** A player-placed
+   corner pillar takes the declared default (facing re-aimed by the template).
+   Upstream's `withHalfOrQuarterFacing` (the targeted XZ quarter picks the
+   facing) is not reproduced, as for every shape in this port; every facing
+   state is settable by command/structure and draws through the same box
+   (unit-tested; only south drawn in game).
+2. **No waterlogging** (`withWater` upstream; the stone template carries no
+   `waterlogged`), as for every shape in deviation 1.
+3. **Fractional occlusion shapes not ported** (`occludes: false`; the
+   collision box carries the visual shape), as for the panel family.
+4. Deviation 1's list is updated by this slice: the corner pillar is no
+   longer in it (the framed corner pillar ships); the straight pillar, the
+   threeway corner pillars, the adjustable/divided double panels, the other
+   double blocks and doors still are.
+
+### TDD red → green
+
+Red first (`cornerpillar/red.log`, forwarded `BUILD_LOCAL` unset): 4 new
+tests against the missing API — 8 `FRAMED_CORNER_PILLAR` not-found errors,
+`UNIT_EXIT:101`. Green: **115 passed** (111 carried + 4), `cargo fmt
+--check` clean (first forwarded lint round showed one fmt diff in the new
+test, applied from the diff), clippy `-D warnings` exit 0 (`unit.log`,
+`lint2.log`).
+
+### In game (phase 30, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks/cornerpillar/`)
+
+Main legs `e2e-main.log` (canonical copy `framedblocks-e2e/e2e-launcher-cornerpillar.log`)
+and `e2e-main-keep.log` (identical counts, screenshots kept): **PASS**,
+`EXIT:0`, phases 1–30 in one run (doublepanel 29, framedpanel 28,
+extendedpanel 27, slopepanel 26, slope 25, applicator 24, camoauthz 23 and
+earlier legs green in the same run). Verbatim phase-30 readbacks:
+
+```
+== 30. the framed corner pillar wears its gold camo cut to its quarter, crafted from two framed cubes ==
+  framed corner pillar grid result: framedblocks:framed_corner_pillar 4
+  framed corner pillar state: framedblocks:framed_corner_pillar[facing=south]
+  read: framedblocks camo 100 200 100 = none
+  south viewpoint player: [100,200,102]
+  corner pillar interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  minecraft:gold_block before the corner pillar click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  corner east profile: high-upper=1157 low-upper=0 low-lower=0 wide=8074 top-west=90 in cornerpillar-corner.png
+  panelctrl east profile: high-upper=1157 low-upper=0 low-lower=0 wide=12013 top-west=217 in cornerpillar-panelctrl.png
+  break: {... "drops":{"framedblocks:framed_corner_pillar":1,"minecraft:gold_block":1} ...}
+```
+
+The recipe crafts 4 corner pillars from 2 framed cubes (cube count asserted
+consumed back to baseline); the exact-state corner pillar's block entity
+reads `none`; a survival right click on its south face from the verified
+south viewpoint `[100,200,102]` (feet x=100.8, east of centre, so the aim
+ray crosses the south face inside the quarter) consumes exactly one gold
+(parsed 3 to 2) and the readout parses
+`minecraft:gold_block (item minecraft:gold_block)`. From phases 25-29's
+east viewpoint (player `[102,200,100]`, south = image-left) the corner
+pillar reads high-upper 1,157 with **both** north regions at 0 — its camo
+fills only the south-east quarter — and its wide total 8,074 reads strictly
+below the single framed panel control's 12,013 from the same viewpoint
+(its top face and south face are the panel's halves; its top-west region
+box reads 90 against the panel's 217). The break drops
+`framed_corner_pillar` 1 + gold 1. Counterfactual:
+`SELFTEST_CORNERPILLAR=1` (`e2e-selftest.log`) asserts the corner pillar's
+upper-north region reached half its upper-south region (a full cube, which
+it is not) -> **FAIL**, `EXIT:1`.
+
+Vision (kept shots in `cornerpillar/screens/`, opened with `read`;
+independent recount in `screens/pixel-counts.log` reproduces 1157/0/0/90
+and 1157/0/0/217 exactly on the region boxes): `cornerpillar-corner.png`
+shows a stubby gold chunk at centre-left — a short bright top square ending
+halfway back, gold east face below, empty grey floor where the panel's
+west half and the north half would be, gold readout in chat;
+`cornerpillar-panelctrl.png` shows the thin gold panel slab with its bright
+top strip extending the full depth. Vision and parsed counts agree on
+both; no discrepancy.
+
+Harness defects found and fixed (no production change beyond the corner
+pillar): (1) phase 29's replacement leg failed twice on the panel recount
+(`e2e-main-flake29replace.log`, `e2e-main-flake29replace2.log`): the
+interact reply shows `framed_panel:-1` and the state replaced correctly,
+but the break-leg ground panels were picked up at the north viewpoint
+between the before/after counts (1 -> 2 measured); the leg now kills ground
+item entities before counting, the phase-13 pattern. (2) Phase 30's first
+south viewpoint teleported into the crafting table cell (101,200,102),
+which pushed the player out to `[102,200,102]`
+(`e2e-main-flake30teleport.log`); the legs now teleport to feet x=100.8 in
+the player's own cell and verify `[100,200,102]`.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **115 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log` first round: one fmt diff in the new test, applied; `lint2.log` clean) |
+| `cargo horizon-mod build` ×2 (forwarded, then scoped BUILD_LOCAL=1 after the logged forwarded check/fits failure at the exact step: CHECK against the stale root artefact and FITS_EXIT:2, target artefacts not synced remote) | **138,465 B**, sha256 `18349531d34e1b346dc2e54bb86f9d3294931f807f1b98d36c62b8284df2c8d6` (`package.log`, `package2.log`); a third scoped build is `cmp`-identical (`package3.log`, BUILD2_IDENTICAL) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (scoped, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`check-fits.log`; forwarded logged in `check-forwarded.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main.log`, `e2e-main-keep.log`) | **PASS**, `EXIT:0` (phases 1–30, twice, identical phase-30 counts) |
+| in game, `SELFTEST_CORNERPILLAR=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (64 + 46 logs) |
+
+Build-route record (2026-12-13 tightening): test/lint and the first package
+build ran **forwarded** (`BUILD_LOCAL` unset, remote runner); the forwarded
+check/fits step failed logged at the exact step (it checked the stale
+0.2.17 root artefact remotely and fits exited 2 — target artefacts are not
+synced remote), after which check/fits and the reproducibility builds ran
+scoped `BUILD_LOCAL=1`. Slot status first: no framedblocks lease or waiter
+was running (nothing to adopt, none duplicated; 5/5 running, 14 waiting).
+Game legs ran `BUILD_LOCAL` unset via `launcher-game.sh` (first main leg
+`--rebuild`; later legs reused the export).
+
+Package sha256 changed: publishable **yes** — the orchestrator appends
+0.2.18 to the retained PR (#1946); this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| corner pillar recipe (2 framed cubes to 4) | `tested` | phase 30: grid result `framed_corner_pillar 4` parsed; cube count asserted consumed back to baseline |
+| corner pillar block entity + exact state (south) | `tested` | phase 30: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 30: count parsed 3 to 2 from the verified south viewpoint; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| camo drawn cut to its quarter (east profile vs single panel) | `tested` | phase 30: corner 1157/0/0 wide=8074 (both north regions asserted at most 35% of high; wide asserted strictly below the panel control's 12013) vs panel control 1157/0/0 wide=12013; screenshots read, recount exact; `SELFTEST_CORNERPILLAR` fails |
+| break drops corner pillar + camo | `tested` | phase 30: drops parsed (`framed_corner_pillar` 1 + gold 1) |
+| corner-pillar boxes for all facings (east/west turns) | `unit-tested only` | runtime tests (north exact + volume, south/east/west turns, wrench); only south drawn in game |
+| wrench PRIMARY turn + carrier on a corner pillar | `unit-tested only` | `frame_wrench` corner-pillar test; no in-game wrench leg this slice |
+| placement quarter-facing rule (`withHalfOrQuarterFacing`) | `not ported` (deviation 1) | gate U6; template default only |
+| fractional occlusion shapes | `not ported` (deviation 3) | collision box carried with `occludes: false` |
+| waterlogging | `not ported` | gate; deviation 2 |
+| corner pillar item camo preview (cut to shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its quarter-box frame model |
+| everything from the 0.2.17 tables | unchanged | phases 1–29 green in the same run (doublepanel 29, framedpanel 28, extendedpanel 27, slopepanel 26, slope 25, applicator 24, camoauthz 23 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.18 (supersedes 0.2.17). The framed corner pillar ships: the
+> quarter box turned by facing (facing only — upstream's
+> `CommonShapes.CORNER_PILLAR`, the northwest quarter for north), its camo
+> drawn cut to that quarter, with the same block entity, hammer removal,
+> wrench turns carrier-rotating the camo, off-hand application and break
+> returns as the other frames, crafted from two framed cubes into four
+> corner pillars. Its facing state is declared in content; a crafted or
+> placed corner pillar takes the template default facing, and the wrench
+> turns it. `src/runtime.rs` gains the corner-pillar box (4 tests, 115
+> total); the package is 138,465 B, sha256
+> `18349531d34e1b346dc2e54bb86f9d3294931f807f1b98d36c62b8284df2c8d6`.
+
+## Next slice
+
+The **framed pillar** (deep tier), from deviation 1's remaining list (the
+straight pillar is the next pillar registration after the corner pillar):
+`FBContent.java:278` `BLOCK_FRAMED_PILLAR` (`FramedPillarBlock`,
+`common/block/pillar/FramedPillarBlock.java`) with
+`BlockType.FRAMED_PILLAR` (`BlockType.java:177`, `PillarShapes.PILLAR`) and
+`TemplateSpecs.PILLAR` (`createAxisSpec`, `TemplateSpecs.java:68`). Gate
+first on its properties/shape/camo template with file:line verdicts — its
+state adds `BlockStateProperties.AXIS` (`FramedPillarBlock.java:38-41`), the
+wrench cycles the axis in both modes (`:51-53`), placement sets the axis
+from the clicked face (`:43-49`), and its jar recipe is shapeless (1 framed
+corner pillar -> 1 framed pillar, just unblocked by this slice) — then on
+the pin surfaces (declared `axis` property, tuple shapes, shared frame
+block entity — all proved by the corner-pillar slice; the axis cycle in
+`frame_wrench` is new work, the carrier rotation for axis camos already
+exists). Why it fits the tier: same carrier and box-cut renderer, one axis
+box as the only new geometry, and it continues the pillar family this slice
+started. The in-game assertion that would prove it: shapeless-craft the
+framed pillar from a framed corner pillar (ingredient consumed parsed),
+place it by exact state, apply gold, read the camo back parsed exact,
+assert in a read-opened east-profile screenshot (phase 30's viewpoint) that
+gold fills the pillar's full-height box against the corner-pillar control
+from the same viewpoint, plus a `SELFTEST_PILLAR` inverted leg ->
+`FAIL`/`EXIT:1`. TDD red first (pure pillar axis-box rule), patch bump, its
+own counterfactual.
