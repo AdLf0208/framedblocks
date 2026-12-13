@@ -182,9 +182,11 @@ answered true, which made a removed camo draw `Camo("")`).
    in 0.2.9 / 0.2.8 below; the framed blueprint shipped in 0.2.10 as a
    stamp-on-frame subset, the camo applicator in 0.2.12 as a chest-menu
    subset, the framed slope in 0.2.13 as a stepped wedge, the framed
-   slope panel in 0.2.14 as half that wedge and the framed extended
+   slope panel in 0.2.14 as half that wedge, the framed extended
    slope panel in 0.2.15 as the front panel plus the fixed north panel
-   — see those slices.)
+   and the framed panel in 0.2.16 as the fixed half-depth panel (which
+   also unblocked the extended panel's jar recipe — see those slices;
+   panels are no longer in the not-ported list, double panels are).
 2. ~~**Default-state block camos.**~~ **Superseded by 0.2.2**: the camo is a
    block **state** (`minecraft:grass_block[snowy=true]`), drawn with its
    properties; a *block item* still gives its block's default state (there is no
@@ -3818,21 +3820,243 @@ to the retained PR (#1946); this slice does not publish.
 > facing (secondary mode not ported). `src/runtime.rs` gains the extended bands
 > (6 tests, 101 total); the package is 124,152 B, sha256 `1eb93693…6c3`.
 
+
+## Slice 0.2.16 — the framed panel wears its gold camo cut to its half depth, and panel plus slope panel craft the extended panel (2026-12-13)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.16**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/framedpanel/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `lint2.log`, `package.log`, `package2.log`, `check-forwarded.log`,
+`check-fits.log`, `verify.log`, `e2e-main.log`, `e2e-selftest.log`,
+`e2e-main-flake27.log`, `e2e-main-flake28cubelolow.log`,
+`screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-framedpanel.md`. Nothing is published by this slice —
+the orchestrator appends 0.2.16 to the retained PR (#1946).
+
+### Gate first — verdicts with citations (`framedpanel/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar
+10.6.3 cross-checked for recipe/loot/lang:
+
+- **Registration:** `common/FBContent.java:185` `BLOCK_FRAMED_PANEL`
+  (`FramedPanelBlock`, in `common/block/slab/`).
+- **Identity/properties:** `FramedPanelBlock.createBlockStateDefinition` adds ONLY
+  `FramedProperties.FACING_HOR` (the vanilla horizontal facing,
+  `FramedProperties.java:11`) — facing only, no rotation/front/alt. Placement is
+  `withTargetOrHorizontalFacing` + `withWater`; `rotate`/`mirror` go through
+  `BlockUtils`, and `shouldNotifyBlockEntityOfWrenchRotation` is `TriState.DEFAULT`,
+  so the PRIMARY wrench Y-rotates the facing and carrier-notifies the camo
+  (`IFramedBlock.handleUse`, `api/block/IFramedBlock.java:174-192`, default
+  `rotate` at `:553`).
+- **Shape (the panel-box rule):** `CommonShapes.PANEL`
+  (`api/shapes/CommonShapes.java:25-28`) — `Block.box(0,0,0,16,16,8)` for NORTH,
+  "indexed by the direction towards the outer face", turned by facing only
+  (`PANEL_GENERATOR` at `:64`, keyed on `FACING_HOR` alone at `:89-95`). The same
+  box the extended slope panel unions in (0.2.15).
+- **Camo cut:** `TemplateSpecs.panel()` (`client/model/geometry/templated/TemplateSpecs.java:89-95`)
+  — the slab model rotated X R270, horizontally rotated by facing, copycat predicate
+  `ofNotAxis(facing axis)`; registered at `client/FBClient.java:290`. The camo is cut
+  to the same half-depth box, which is exactly this port's `frame_boxes` pattern.
+- **Special placement (not ported):** placing a panel into an existing panel's inner
+  face (or past its centre) replaces it with the framed double panel
+  (`FramedPanelBlock.createBlockItem`, `getReplacementState` to
+  `BLOCK_FRAMED_DOUBLE_PANEL`, `FBContent.java:186`) — no double panel ships, so the
+  replacement is recorded not ported below; a player-placed panel takes the template
+  default facing, as for every shape here.
+- **Recipes/loot/lang (jar):** `framed_panel` is `F/F/F` (3 framed cubes) → 6 panels;
+  `framed_extended_slope_panel` is `PS` (P = `framedblocks:framed_panel`,
+  S = `framedblocks:framed_slope_panel`) → 1 — the 0.2.15 gate-P7 recipe, unblocked
+  by shipping the panel. Loot drops itself; "Framed Panel" / "Painel Emoldurado".
+  The `rotate_shape` recipes (slab to panel, panel to slab) are a custom recipe type
+  and are not ported.
+
+Pin verdicts per part (full text in `gate.log`): declared properties exist
+(`state_properties`, pin `mod_content.rs:1496-1523` in the prior gates' reading) so
+the panel declares `facing` only on the stone template (4 states); shapes select by
+`facing` alone, 4 values of one box; the BE carrier and camo cut are the proven
+`block_entity_type` + `frame_boxes` surfaces (the extended panel already draws this
+box). GREEN for the subset: no `blocked(<symbol>)` piece beyond the standing
+`blocked(SpecialModelPart cut to frame shape)` item preview (deviation 7; the panel
+is a shaped frame, its item draws its frame model). Not ported: the double-panel
+placement replacement, `rotate_shape` recipes, waterlogging (`withWater` upstream;
+the stone template carries no `waterlogged`), fractional occlusion shapes
+(`occludes: false`, the collision box carries, as for the slope family), and the
+target-facing placement rule (template-default deviation, as for every shape).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_PANEL` joins `FRAMES` (11); `panel(facing)` in `frame_boxes` — the fixed north box `Block.box(0,0,0,16,16,8)` turned by facing; `frame_wrench` gains the panel facing-turn + carrier (PRIMARY). 4 tests. |
+| `src/lib.rs` | `framed_panel` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop). Docs to eleven frames. |
+| content | `framed_panel` block fact (stone template, declared `facing`, default north, `occludes: false`, 4 shape values of the one box, generated and cross-checked against the unit anchors), empty-model blockstate, one-box block model, item model + special item definition, loot, mineable/axe tag, creative tab, en/pt lang. Both jar recipes carried: panel (`F/F/F` → 6) and extended panel (`PS` → 1, gate P7 resolved). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.16; description names the panel and the PS craft. |
+| `tools/e2e.sh` | phase 28 + `SELFTEST_FRAMEDPANEL`. |
+
+### Deviations (recorded, not silent)
+
+1. **Placement by template default, no double-panel replacement.** A player-placed
+   panel takes the declared default (facing re-aimed by the template). Upstream's
+   target-facing placement and its place-into-panel replacement by the double panel
+   are not reproduced (no double panel ships); every facing state is settable by
+   command/structure and draws through the same box (unit-tested; only south drawn
+   in game).
+2. **No waterlogging** (gate P9 in the slope slices' numbering): `withWater` is not
+   declared, as for every shape in deviation 1.
+3. **Fractional occlusion shapes not ported** (`occludes: false`; the collision box
+   carries the visual shape), as for the slope family.
+4. **No `rotate_shape` recipes** (slab↔panel conversions): a custom recipe type with
+   a wrench tool; not carried, as for the slope family's conversions.
+5. Deviation 1's list is updated by this slice: panels are no longer in it (the
+   framed panel ships); the extended panel's recipe row is resolved (below).
+
+### TDD red → green
+
+Red first (`framedpanel/red.log`, forwarded `BUILD_LOCAL` unset): 4 new tests
+against the missing API — 8 `FRAMED_PANEL` not-found errors, `UNIT_EXIT:101`.
+Green: **105 passed** (101 carried + 4), `cargo fmt --check` clean (first forwarded
+lint round showed fmt diffs in the new code only, applied by hand from the diff),
+clippy `-D warnings` exit 0 (`unit.log`, `lint2.log`). The content shape values were
+generated by a script implementing the same turn and cross-checked against the
+unit-pinned north/south/east/west anchors exactly.
+
+### In game (phase 28, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks-e2e/`)
+
+Main leg `e2e-launcher-framedpanel.log` (copy in `framedpanel/e2e-main.log`):
+**PASS**, `EXIT:0`, phases 1–28 in one run (extended panel phase 27, slope panel 26,
+slope 25, applicator 24 and camoauthz 23 green in the same run —
+"extendedpanel+slope+panel+applicator+camoauthz+earlier legs green same run").
+Verbatim phase-28 readbacks:
+
+```
+== 28. the framed panel wears its gold camo cut to its half depth, and panel plus slope panel craft the extended panel ==
+  framed panel grid result: framedblocks:framed_panel 6
+  framed panel state: framedblocks:framed_panel[facing=south]
+  read: framedblocks camo 100 200 100 = none
+  interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  applied: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  minecraft:gold_block before the framed panel click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  panel east profile: high-upper=1157 low-upper=0 low-lower=0 wide=12013 in framedpanel-panel.png
+  cube east profile: high-upper=1157 low-upper=967 low-lower=0 wide=21886 in framedpanel-cube.png
+  break: {... "drops":{"framedblocks:framed_panel":1,"minecraft:gold_block":1} ...}
+  extended panel grid result: framedblocks:framed_extended_slope_panel 1
+```
+
+The recipe crafts 6 panels from 3 framed cubes (cube count asserted consumed back
+to baseline); the exact-state panel's block entity reads `none`; a survival right
+click consumes exactly one gold (parsed 3 → 2) and the readout parses
+`minecraft:gold_block (item minecraft:gold_block)`. From phases 25–27's east
+viewpoint (player `[102,200,100]`, facing west so the south side is image-left):
+the panel reads high-upper 1,157 with **both** north regions at 0 — its camo fills
+only the south half — while the plain gold cube control from the same viewpoint
+reads 1,157 / 967 (its north top face gold, asserted at least 50% of high). The
+break drops `framed_panel` 1 + gold 1. The extended panel then crafts from panel +
+slope panel (`PS` → 1 parsed, both ingredient counts asserted consumed) — gate P7
+unblocked in the same run. Counterfactual: `SELFTEST_FRAMEDPANEL=1`
+(`framedpanel/e2e-selftest.log`) asserts the panel's lower-north region reached
+half its upper-south region (a full cube, which it is not) → **FAIL**, `EXIT:1`
+(low-lower 0 vs high-upper 1,157).
+
+Vision (kept shots in `framedpanel/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces 1157/0/0 = 12013 wide and
+1157/967/0 = 21886 wide exactly): `framedpanel-panel.png` shows the thin gold
+panel slab at centre-left (bright top face, gold front face) with empty grey floor
+where the north half would be and the gold readout in chat;
+`framedpanel-cube.png` shows the full gold cube. Vision and parsed counts agree on
+both; no discrepancy.
+
+Harness defects found and fixed (no production change beyond the panel):
+(1) the first main run flaked at phase 27's plain-panel control (low-upper 853,
+kept as `e2e-main-flake27.log`): the kept screenshot shows the control drawn
+correctly (thin gold L, empty north floor) with a dropped gold item entity sitting
+in the low-upper region box — the four east-shot helpers (phases 25–28) now clear
+ground item entities before the measured shot, the phase-13 pattern; the re-run
+reads the control 2301/0/0 as before.
+(2) the second run failed at my own cube-control derivation (`e2e-main-flake28cubelolow.log`):
+the cube's low-lower box reads 0 on the correctly drawn cube (that box sits on the
+cube's dim front face, outside the gold predicate — unlike phase 26's slope control
+front band), so the cube differential is the upper pair only, as phase 25 already
+had it; low-lower on the cube is printed, not asserted. The panel's own north boxes
+assert as derived (both 0).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **105 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint2.log`; first round showed fmt diffs in the new code only, applied) |
+| `cargo horizon-mod build` ×2 (forwarded, then scoped BUILD_LOCAL=1 after the logged forwarded check failure) | **127,263 B**, sha256 `74aac882b7b5dc5c7654c318af4a772fc7a232aba105b032d89195498cd9c52c` both times, byte-identical (`package.log`, `package2.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (scoped, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` (`check-fits.log`; the forwarded check failed logged at the exact step, `target/horizon-mod/framedblocks.hmod: No such file or directory`, CHECK_EXIT:1/FITS_EXIT:2 — target artefacts are not synced remote) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-launcher-framedpanel.log`) | **PASS**, `EXIT:0` (phases 1–28) |
+| in game, `SELFTEST_FRAMEDPANEL=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (52 + 42 logs) |
+
+Build-route record (2026-12-13 tightening): test/lint and the first package build ran
+**forwarded** (`BUILD_LOCAL` unset); the forwarded check/fits step failed logged at
+the exact step (target artefact not synced remote, above), after which check/fits
+and the second (reproducibility) build ran scoped `BUILD_LOCAL=1` and produced
+byte-identical bytes. Slot status first: no framedblocks lease or waiter was
+running (nothing to adopt, none duplicated). Game legs ran `BUILD_LOCAL` unset via
+`launcher-game.sh` (first main leg `--rebuild`; the following legs reused the export).
+
+Package sha256 changed: publishable **yes** — the orchestrator appends 0.2.16
+to the retained PR (#1946); this slice does not publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| panel recipe (3 framed cubes → 6 panels) | `tested` | phase 28: grid result parsed; cube count asserted consumed back to baseline |
+| panel block entity + exact state (south) | `tested` | phase 28: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 28: count parsed before/after −1; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| camo drawn cut to half depth (east profile vs full cube) | `tested` | phase 28: panel 1157/0/0 (both north regions asserted at most 35% of high) vs cube control 1157/967 (low-upper asserted at least 50% of high; low-lower printed — dim front face, see harness note); screenshots read, recount exact; `SELFTEST_FRAMEDPANEL` fails |
+| break drops panel + camo | `tested` | phase 28: drops parsed (`framed_panel` 1 + gold 1) |
+| extended panel recipe (panel + slope panel → 1) | `tested` (gate P7 resolved) | phase 28: grid result `framed_extended_slope_panel 1` parsed; both ingredient counts asserted consumed back to baseline |
+| panel boxes for all facings (east/west turns) | `unit-tested only` | runtime tests (north exact + volume, south/east/west turns, wrench); only south drawn in game |
+| wrench PRIMARY turn + carrier on a panel | `unit-tested only` | `frame_wrench` panel test; no in-game wrench leg this slice |
+| double-panel placement replacement (place into a panel's inner face) | `not ported` (deviation 1) | gate: no double panel ships; recorded, no substitute invented |
+| placement target-facing rule | `not ported` (deviation 1) | gate; template default only |
+| fractional occlusion shapes | `not ported` (deviation 3) | collision box carried with `occludes: false` |
+| waterlogging | `not ported` | gate; deviation 2 |
+| panel item camo preview (cut to panel shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its one-box frame model |
+| `rotate_shape` recipes (slab to panel, panel to slab) | `not ported` | custom recipe type; gate |
+| everything from the 0.2.15 tables | unchanged | phases 1–27 green in the same run (extended panel 27, slope panel 26, slope 25, applicator 24, camoauthz 23 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.16 (supersedes 0.2.15). The framed panel ships: the fixed half-depth
+> panel (facing only), its camo drawn cut to that half — upstream's `CommonShapes.PANEL`
+> box, the same box the extended slope panel unions in — with the same block entity,
+> hammer removal, off-hand application and break returns as the other frames, crafted
+> from three framed cubes into six panels. A framed panel plus a framed slope panel
+> now craft the framed extended slope panel (the jar `PS` recipe, previously blocked
+> on the missing panel). Placing a panel into another panel's inner face does not yet
+> make the double panel. Its `facing` state is declared in content; placement always
+> gives the template default, and the wrench turns its facing. `src/runtime.rs` gains
+> the panel box (4 tests, 105 total); the package is 127,263 B, sha256 `74aac882…9c52c`.
+
 ## Next slice
 
-The **framed panel** (deep tier), from deviation 1's remaining not-ported
-list and this slice's blocked recipe ingredient: `FBContent.java:185`
-`BLOCK_FRAMED_PANEL` (`FramedPanelBlock`, the fixed half-depth panel of
-`CommonShapes.PANEL` — facing only, the same box this slice unioned in).
-Gate first on its properties/shape/camo-cut with file:line verdicts and on
-the pin surfaces (declared facing, tuple shapes, shared frame block entity
-— all proved here). Why it fits the tier: same carrier and box-cut renderer,
-one new box as the only new geometry; and shipping it unblocks the extended
-slope panel's jar recipe (`PS` → 1, gate P7). The in-game assertion that
-would prove it: craft the panel (3 framed cubes → 6 panels, ingredients
-consumed parsed), place one, apply gold, read the camo back parsed exact,
-assert in a `read`-opened east-profile screenshot (phase 27's viewpoint)
-that gold fills only its half-depth region against the full-cube control,
-then craft the extended panel from panel + slope panel (`PS` → 1) in the
-same run, plus a `SELFTEST_FRAMEDPANEL` inverted leg → `FAIL`/`EXIT:1`.
-TDD red first (pure panel-box rule), patch bump, its own counterfactual.
+The **framed double panel** (deep tier), from this slice's recorded gap and the
+registration immediately after the panel: `FBContent.java:186`
+`BLOCK_FRAMED_DOUBLE_PANEL` (`FramedDoublePanelBlock` — the two-panel block upstream
+places when a panel is placed into an existing panel's inner face, the replacement
+this slice recorded as not ported). Gate first on its properties/shape/camo-cut
+with file:line verdicts (does it carry two camos or one, and what box does it draw?)
+and on the pin surfaces (declared facing, tuple shapes, shared frame block entity
+— all proved here). Why it fits the tier: same carrier and box-cut renderer, the
+full-depth box as the only new geometry if the gate confirms it; and it is the
+panel family's own completion, including the placement-replacement this slice
+deferred. The in-game assertion that would prove it: craft or place the double
+panel per the gated semantics, apply gold, read the camo back parsed exact, assert
+in a `read`-opened east-profile screenshot (phase 28's viewpoint) that gold fills
+both halves against the single-panel control, plus a `SELFTEST_DOUBLEPANEL` inverted
+leg → `FAIL`/`EXIT:1`. TDD red first (pure double-panel box rule), patch bump, its
+own counterfactual. If the gate proves a two-camo carrier is inexpressible at this
+pin, stop at `blocked(<symbol>)` for that part and ship the box/appearance subset.

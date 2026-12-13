@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships ten frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel}`),
+// `AbstractFramedBlock.getAppearance`). This port ships eleven frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -52,8 +52,11 @@ pub const FRAMED_SLOPE_PANEL: &str = "framedblocks:framed_slope_panel";
 /// a slope panel unioned with the fixed north panel, whose state carries
 /// `facing`, `rotation` (up/down/right/left) and `alt_slope` — no `front`.
 pub const FRAMED_EXTENDED_SLOPE_PANEL: &str = "framedblocks:framed_extended_slope_panel";
+/// The panel frame (`FBContent.BLOCK_FRAMED_PANEL`): the fixed half-depth
+/// panel, whose state carries `facing` only.
+pub const FRAMED_PANEL: &str = "framedblocks:framed_panel";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 10] = [
+pub const FRAMES: [&str; 11] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -64,6 +67,7 @@ pub const FRAMES: [&str; 10] = [
     FRAMED_SLOPE,
     FRAMED_SLOPE_PANEL,
     FRAMED_EXTENDED_SLOPE_PANEL,
+    FRAMED_PANEL,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -272,7 +276,8 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_FENCE_GATE
         | FRAMED_SLOPE
         | FRAMED_SLOPE_PANEL
-        | FRAMED_EXTENDED_SLOPE_PANEL => {
+        | FRAMED_EXTENDED_SLOPE_PANEL
+        | FRAMED_PANEL => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -718,6 +723,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_SLOPE => slope(&get("facing"), &get("slope_type")),
         FRAMED_SLOPE_PANEL => slope_panel(&get("facing"), &get("rotation"), flag("front")),
         FRAMED_EXTENDED_SLOPE_PANEL => extended_slope_panel(&get("facing"), &get("rotation")),
+        FRAMED_PANEL => panel(&get("facing")),
         _ => vec![FULL],
     }
 }
@@ -966,6 +972,23 @@ fn extended_slope_panel(facing: &str, rotation: &str) -> Vec<Cuboid> {
         .into_iter()
         .map(|cuboid| turn(cuboid, turns))
         .collect()
+}
+
+/// A framed panel (`CommonShapes.PANEL`, `api/shapes/CommonShapes.java:25-28`:
+/// `Block.box(0,0,0,16,16,8)` for NORTH, "indexed by the direction towards
+/// the outer face", turned by facing only — `PANEL_GENERATOR` keys states on
+/// `FACING_HOR` alone, `:89-95`). The camo is cut to this same box upstream
+/// (`TemplateSpecs.panel()`, `TemplateSpecs.java:89-95`: the slab model
+/// rotated X R270 and horizontally rotated by facing). An unrecognised
+/// facing reads as north, the placed default.
+fn panel(facing: &str) -> Vec<Cuboid> {
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    vec![turn(([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]), turns)]
 }
 
 /// What the client draws in the frame's place.
@@ -1916,6 +1939,42 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_EXTENDED_SLOPE_PANEL));
         assert!(is_frame_block(FRAMED_EXTENDED_SLOPE_PANEL));
         assert!(!is_camo_block(FRAMED_EXTENDED_SLOPE_PANEL));
+    }
+
+    #[test]
+    fn a_framed_panel_is_the_fixed_half_depth_box() {
+        // `CommonShapes.PANEL` (`api/shapes/CommonShapes.java:25-28`):
+        // `Block.box(0,0,0,16,16,8)` for NORTH, turned by facing only.
+        let boxes = frame_boxes(FRAMED_PANEL, &props(&[("facing", "north")]));
+        assert_eq!(boxes, vec![([0.0, 0.0, 0.0], [16.0, 16.0, 8.0])]);
+        assert_eq!(volume(&boxes), 2048.0);
+    }
+
+    #[test]
+    fn a_framed_panel_turns_with_its_facing() {
+        let south = frame_boxes(FRAMED_PANEL, &props(&[("facing", "south")]));
+        assert_eq!(south, vec![([0.0, 0.0, 8.0], [16.0, 16.0, 16.0])]);
+        let east = frame_boxes(FRAMED_PANEL, &props(&[("facing", "east")]));
+        assert_eq!(east, vec![([8.0, 0.0, 0.0], [16.0, 16.0, 16.0])]);
+        let west = frame_boxes(FRAMED_PANEL, &props(&[("facing", "west")]));
+        assert_eq!(west, vec![([0.0, 0.0, 0.0], [8.0, 16.0, 16.0])]);
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_panel_facing_and_notifies_the_camo() {
+        // `FramedPanelBlock` (shouldNotify = DEFAULT) + `IFramedBlock.java:174-192`:
+        // PRIMARY Y-rotates the facing and notifies the block entity.
+        let panel_props = pair_props(&[("facing", "south")]);
+        let spin = frame_wrench(FRAMED_PANEL, &panel_props, Spin::Clockwise).expect("panel turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_framed_panel_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_PANEL));
+        assert!(is_frame_block(FRAMED_PANEL));
+        assert!(!is_camo_block(FRAMED_PANEL));
     }
 
     #[test]
