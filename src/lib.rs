@@ -1,15 +1,15 @@
-//! FramedBlocks for Horizon — thirteen frame shapes whose camo is a real block.
+//! FramedBlocks for Horizon — fourteen frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
 //! (`minecraft:grass_block[snowy=true]`), split by [`camo_state`] and drawn with the properties
 //! the state carries; a block item still gives its block's default state. The full cube wears
 //! the camo block's own model; the slab, stairs, fence, fence gate, slope, slope panel and
-//! extended slope panel and panel and corner pillar wear its faces cut to
+//! extended slope panel and panel and corner pillar and pillar wear its faces cut to
 //! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
 //! frame instead, so a frame is never invisible. The double panel wears two camos, one cut
 //! to each of its two half panels. This is the same shape at the SDK: a
-//! [`BlockEntityPart`] on the thirteen frames owns the saved data, sends it to clients, and draws
+//! [`BlockEntityPart`] on the fourteen frames owns the saved data, sends it to clients, and draws
 //! it, and a [`BlockPart`] answers a frame's right click. The camo item a break gives back
 //! rides the loot roll; a frame placed with a block item in the off hand takes it as its camo
 //! through the frame item's [`ItemPart`].
@@ -20,16 +20,16 @@ use std::sync::{Arc, Mutex};
 
 use mod_api::{
     self, BlockDropsEvent, BlockEntityDrawContext, BlockEntityEvent, BlockEntityPart,
-    BlockEntitySubmitEvent, BlockEntityUpdateTagEvent, BlockKey, BlockPart, BlockSprites,
-    BlockState, BlockUpdateFlags, ClientHost, Command, CommandArgument, CommandArgumentValue,
-    Compound, CubeFace, Direction, ExplosionDetonateEvent, Flow, Hand, Hooks, HostBlockStates,
-    HostSide, Identifier, InteractionResult, ItemDrop, ItemKey, ItemPart, ItemStack, LevelHost,
-    LevelRef, LevelSide, LivingRef, LootDropsEvent, MenuClickedEvent, MenuClosedEvent, MenuReplace,
-    MenuSlotBacking, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent, PlayerRef,
-    RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar, RegistrationContext,
-    RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent, ServerTickPhase,
-    SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState, UseItemEvent,
-    UseItemOnEvent,
+    BlockEntitySubmitEvent, BlockEntityUpdateTagEvent, BlockFace, BlockKey, BlockPart,
+    BlockSprites, BlockState, BlockUpdateFlags, ClientHost, Command, CommandArgument,
+    CommandArgumentValue, Compound, CubeFace, Direction, ExplosionDetonateEvent, Flow, Hand, Hooks,
+    HostBlockStates, HostSide, Identifier, InteractionResult, ItemDrop, ItemKey, ItemPart,
+    ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent, MenuClickedEvent,
+    MenuClosedEvent, MenuReplace, MenuSlotBacking, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent,
+    PlayerRef, RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar,
+    RegistrationContext, RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent,
+    ServerTickPhase, SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState,
+    UseItemEvent, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -44,7 +44,7 @@ use runtime::{
     CAMO_READ_USAGE, CAMO_TAG, CAMO_TWO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE,
     CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR,
     FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CORNER_PILLAR, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
-    FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_REDSTONE_BLOCK,
+    FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR, FRAMED_REDSTONE_BLOCK,
     FRAMED_SCREWDRIVER, FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_WRENCH, FRAMES, Held,
     ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
     MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
@@ -53,6 +53,7 @@ use runtime::{
     camo_cycle, camo_item_model, carrier_rotate, double_panel_half, double_panel_halves,
     double_panel_replacement, frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity,
     is_marked_cube, item_preview, marked_overlay, may_be_camo, may_write_camo_by_command,
+    pillar_axis_for_face,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -84,6 +85,7 @@ impl Hooks for Mod {
                 FRAMED_PANEL,
                 FRAMED_DOUBLE_PANEL,
                 FRAMED_CORNER_PILLAR,
+                FRAMED_PILLAR,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
@@ -738,6 +740,25 @@ struct FrameItem;
 #[mod_api::horizon_part]
 impl ItemPart for FrameItem {
     fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
+        // A framed pillar takes its axis from the clicked face
+        // (`FramedPillarBlock.getStateForPlacement`, `:43-49`): the face's
+        // axis, written over the template default before anything else reads
+        // the placed state.
+        if event.stack.item().id(&*host) == FRAMED_PILLAR {
+            let face = match event.face {
+                BlockFace::Down => "down",
+                BlockFace::Up => "up",
+                BlockFace::North => "north",
+                BlockFace::South => "south",
+                BlockFace::West => "west",
+                BlockFace::East => "east",
+                _ => "",
+            };
+            let axis = pillar_axis_for_face(face);
+            if !axis.is_empty() {
+                host.set_block_property(event.pos, "axis", axis);
+            }
+        }
         let Some(placer) = event.placer else {
             return;
         };

@@ -31,6 +31,8 @@
   "item.framedblocks.framed_double_panel": "Painel Duplo Emoldurado",
   "block.framedblocks.framed_corner_pillar": "Pilar de Canto Emoldurado",
   "item.framedblocks.framed_corner_pillar": "Pilar de Canto Emoldurado",
+  "block.framedblocks.framed_pillar": "Pilar Emoldurado",
+  "item.framedblocks.framed_pillar": "Pilar Emoldurado",
   "config.framedblocks.client.showSpecialCubeTypeOverlay": "Mostrar sobreposição de tipo de cubo especial",
   "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "Se ativado, blocos de cubo especiais mostrarão uma sobreposição de tipo quando uma camuflagem for aplicada.\nRequer recarregamento de recursos para ter efeito.",
   "config.framedblocks.client.renderItemModelsWithCamo": "Renderizar modelos de itens com camuflagem",

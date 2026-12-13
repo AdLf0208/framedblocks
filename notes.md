@@ -4576,3 +4576,246 @@ gold fills the pillar's full-height box against the corner-pillar control
 from the same viewpoint, plus a `SELFTEST_PILLAR` inverted leg ->
 `FAIL`/`EXIT:1`. TDD red first (pure pillar axis-box rule), patch bump, its
 own counterfactual.
+
+## Slice 0.2.19 — the framed pillar wears its gold camo cut to its central column (2026-12-13/14)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.19**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/pillar/` (`gate.log`, `red.log`, `unit.log`,
+`unit2.log`, `lint.log`, `lint2.log`, `lint3.log`, `package.log`, `package2.log`,
+`package3.log`, `package4.log`, `check-forwarded.log`, `check-forwarded2.log`,
+`check-fits.log`, `verify.log`, `e2e-main-keep.log`, `e2e-main2-keep.log`,
+`e2e-main3-keep.log`, `e2e-main.log`, `e2e-main4-keep.log`, `e2e-selftest.log`,
+`screens/` with `pixel-counts.log`); report
+`var/migration/slice-framedblocks-pillar.md`. Nothing is published by this slice —
+the orchestrator appends 0.2.19 to the retained PR (#1946). Registry entry toml versions
+were not edited by this slice.
+
+**Adoption record.** The first pillar agent died mid-work (`state=error`) after the
+gate, TDD red, the unit/lint/package/check legs and a first main game leg. This
+finish-only adoption verified that on-disk state first (gate GREEN, version 0.2.19,
+package 142,660 B sha256 `6ef039f7…2fdf2d3`, 119 unit tests), adopted it without
+redoing the gate or the Rust code, and found the first main leg red at phase 31
+(`e2e-main-keep.log`: `framed pillar grid result: null null`, FAIL, EXIT:1). The
+fixes below are the only production/harness changes made during adoption.
+
+### Gate first — verdicts with citations (`pillar/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar
+10.6.3 cross-checked for recipe/loot/lang:
+
+- **Registration:** `common/FBContent.java:278` `BLOCK_FRAMED_PILLAR`
+  (`FramedPillarBlock::new`, `BlockType.FRAMED_PILLAR`; the same class is used
+  for `FRAMED_POST` at `:282`, not this slice).
+- **Identity/properties:** `FramedPillarBlock.createBlockStateDefinition`
+  (`FramedPillarBlock.java:37-40`) adds ONLY `BlockStateProperties.AXIS`.
+- **Placement axis from face:** `:43-49` sets `AXIS` from the clicked face
+  (`getClickedFace().getAxis()`).
+- **Wrench axis cycle:** `:52-55` cycles `AXIS` in both directions/modes
+  (x→y→z→x); no block-entity notification override, so the camo does not
+  rotate (`IFramedBlock.java:568-570` default).
+- **Shape:** `BlockType.java:177` `PillarShapes.PILLAR`
+  (`PillarShapes.java:15,21-24,30-32`): the central 8x8 column
+  (min 4, max 12) spanning the full block along its axis, keyed on AXIS.
+- **Camo cut:** `TemplateSpecs.java:68` `PILLAR = createAxisSpec(...)` — the
+  camo is cut to the same axis box; item model source axis is Y (`:68-70`).
+- **Recipes (jar):** `framed_pillar` shapeless 1 framed corner pillar to 1
+  framed pillar (`FramedRecipeProvider.java:805-807`), and the reverse
+  (`:810-812`). Loot drops itself; framing-saw recipe not carried, as for
+  every frame.
+
+Pin verdicts per part (full text in `gate.log`): declared `axis`, tuple
+shapes, the shared frame block entity, the `frame_boxes` camo cut, the new
+wrench cycle arm, the placement-axis glue (`OnBlockPlacedByEvent` face to
+`set_block_property`) and both shapeless recipes are all present, so the
+subset gated GREEN. Not ported: structural Rotation X/Z swap (no pin surface
+gated), waterlogging, the framing-saw recipe, and the standing
+`blocked(SpecialModelPart cut to frame shape)` item preview (deviation 7).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` (adopted) | `FRAMED_PILLAR` joins `FRAMES` (14); `pillar(axis)` in `frame_boxes` — the central column per axis; `pillar_axis_for_face` pure rule; `frame_wrench` gains the pillar axis cycle with carrier `None`. 4 tests. |
+| `src/lib.rs` (adopted) | `framed_pillar` added to the one frame block-entity type's block list; placement glue sets `axis` from the clicked face for a placed pillar. |
+| content (adopted) | `framed_pillar` block fact (stone template, declared `axis`, default y, `occludes: false`, 3 shape values of the one column box), blockstate/model/item model + definition, loot, mineable/axe tag, creative tab, en/pt lang, both shapeless recipes. |
+| `data/framedblocks/recipe/framed_pillar.json`, `framed_corner_pillar_from_pillar.json` (adoption fix) | Ingredients in the vanilla 26.3 string form (`"framedblocks:framed_corner_pillar"`), not the object form (`{"item": ...}`) the first agent shipped. The pin's `Ingredient::parse` fails an object without a `type` key (`ingredient_parser.rs:12-16,192`), so both shapeless recipes were silently dropped at load and the phase-31 craft read `null null`. 264 other ports' shapeless recipes use the string form. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.19; description names the pillar and its shapeless craft. |
+| `tools/e2e.sh` (adoption fixes) | Phase 31 + `SELFTEST_PILLAR`; reverse-recipe assertion corrected to pillars-1 (the crafted pillar is consumed from the inventory it was counted in); east-profile boxes moved from phases 25-30's top-face strips (which read 0/0 on the pillar) onto its east face (south half x 0.46-0.50, north half x 0.50-0.54, y 0.26-0.45). |
+
+### Deviations (recorded, not silent)
+
+1. **Structural rotation not ported.** Upstream's `rotate(state, Rotation)`
+   swaps X/Z axis under a 90-degree Y turn (`FramedPillarBlock.java:58-65`); no pin
+   surface was gated for template rotation, so only the wrench axis cycle
+   (the player-visible rotation) is reproduced.
+2. **No waterlogging** (`withWater` upstream; the stone template carries no
+   `waterlogged`), as for every shape.
+3. **Fractional occlusion shapes not ported** (`occludes: false`; the
+   collision box carries the visual shape), as for the panel family.
+4. Deviation 1's list is updated by this slice: the straight pillar is no
+   longer in it (the framed pillar ships, with its placement-axis rule
+   ported — unlike the facing templates); the threeway corner pillars, the
+   framed post, the adjustable/divided double panels, the other double
+   blocks and doors still are.
+
+### TDD red to green
+
+Red first (`pillar/red.log`, forwarded `BUILD_LOCAL` unset): new tests against
+the missing API — `FRAMED_PILLAR` / `pillar_axis_for_face` not-found errors
+(17 errors, exit 101). Green: **119 passed** (115 carried + 4; `unit.log`
+adopted, `unit2.log` re-run forwarded during adoption), `cargo fmt --check`
+clean and clippy `-D warnings` exit 0 (`lint.log` first round: one fmt diff,
+applied; `lint2.log`, `lint3.log` clean).
+
+### In game (phase 31, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks/pillar/`)
+
+Main leg `e2e-main4-keep.log` (canonical copy `e2e-main.log`): **PASS**,
+`EXIT:0`, phases 1-31 in one run (cornerpillar 30, doublepanel 29,
+framedpanel 28, extendedpanel 27, slopepanel 26, slope 25, applicator 24,
+camoauthz 23 and earlier legs green in the same run). Verbatim phase-31
+readbacks:
+
+```
+== 31. the framed pillar wears its gold camo cut to its central column, crafted shapelessly from a framed corner pillar ==
+  framed pillar grid result: framedblocks:framed_pillar 1
+  framed corner pillar (reverse) grid result: framedblocks:framed_corner_pillar 1
+  framed pillar state: framedblocks:framed_pillar[axis=y]
+  read: framedblocks camo 100 200 100 = none
+  south viewpoint player: [100,200,102]
+  pillar interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  minecraft:gold_block before the pillar click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  framed pillar after the wrench click: framedblocks:framed_pillar[axis=z]
+  framed pillar after the sneaking wrench click: framedblocks:framed_pillar[axis=x]
+  framed pillar after the second wrench click: framedblocks:framed_pillar[axis=y]
+  placed framed pillar state: framedblocks:framed_pillar[axis=x]
+  pillar east profile: high-upper=1126 low-upper=1104 low-lower=0 mid-upper=0 wide=6372 top-west=0 in pillar-pillar.png
+  cornerctrl east profile: high-upper=2518 low-upper=0 low-lower=0 mid-upper=670 wide=8065 top-west=90 in pillar-cornerctrl.png
+  break: {... "drops":{"framedblocks:framed_pillar":1,"minecraft:gold_block":1} ...}
+```
+
+Both shapeless directions craft 1-for-1 with the ingredient consumed parsed
+(forward: corner pillar back to baseline, pillar +1; reverse: pillar 1 to 0,
+corner pillar +1). The exact-state axis=y pillar's block entity reads `none`;
+a survival right click from the verified south viewpoint `[100,200,102]`
+consumes exactly one gold (parsed 3 to 2) and the readout parses
+`minecraft:gold_block (item minecraft:gold_block)`. The wrench cycles the
+axis y to z (plain click), z to x (sneaking click, same direction), x to y, with the
+gold readout unchanged throughout (no carrier rotation, per upstream). A
+pillar placed against a stone block's east face takes `axis=x` off the y
+default (`placed framed pillar state: framedblocks:framed_pillar[axis=x]`),
+its block entity reading `none`. From phases 25-30's east viewpoint (player
+`[102,200,100]`, south = image-left), the pillar's east face fills both
+halves in the centred front-face boxes (south 1,126 / north 1,104) against
+the south corner-pillar control from the same viewpoint filling only its
+south half (2,518 / 0): the north differential proves the central column,
+not the view. The break drops `framed_pillar` 1 + gold 1. Counterfactual:
+`SELFTEST_PILLAR=1` (`e2e-selftest.log`, identical counts 1126/1104) asserts
+the pillar's north half stayed empty like a corner pillar's -> **FAIL**,
+`EXIT:1`.
+
+Vision (kept shots in `pillar/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces 1126/1104/6372 and
+2518/0/8065 exactly): `pillar-pillar.png` shows a narrow full-height gold
+column dead centre — bright top square, gold front face spanning both
+halves — with grey floor either side and the gold readout in chat;
+`pillar-cornerctrl.png` shows the wider gold chunk shifted to the south
+(its top extends left, its front face ends at the centre and the north half
+is grey floor). Vision and parsed counts agree on both; no discrepancy.
+
+Defects found during adoption and fixed (red evidence kept): (1) the shipped
+shapeless recipes used object ingredients, which the pin drops at load —
+phase 31 read `null null` (`e2e-main-keep.log`, the adopted first leg);
+fixed to the string form, both directions then craft in game. (2) The
+reverse-recipe assertion expected the pillar count to survive its own craft
+(`e2e-main2-keep.log`: grid result correct, `before 1, now 0`); corrected to
+pillars-1. (3) The east-profile boxes inherited from the panel phases sat on
+the top face and read 0/0 on the centred column (`e2e-main3-keep.log`, wide
+still 7,297); moved onto the east face (south 1,126 / north 1,104 on the
+same kept shot).
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **119 passed**, 0 failed (`unit.log` adopted; `unit2.log` re-run forwarded) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log` first round: one fmt diff, applied; `lint2.log`, `lint3.log` clean, LINT_EXIT:0) |
+| `cargo horizon-mod build` x2 (forwarded, BUILD_LOCAL unset) | **142,648 B**, sha256 `b5c1c7acdc264a8751e6ad6358d51f26c62a567a1508b44332dfe0e8725b14e8` both times (`package3.log`, `package4.log`); delivered root bytes are the build output copied to the port root |
+| `cargo horizon-mod check` / `fits --build 11cd443` (forwarded first, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` / `FITS_EXIT:0` on the new root bytes (`check-forwarded2.log`); the adopted pre-fix bytes also passed locally (`check-fits.log` on `6ef039f7...`; forwarded attempt `check-forwarded.log` FITS_EXIT:2 on the then-stale 0.2.18 root) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main4-keep.log`, canonical `e2e-main.log`) | **PASS**, `EXIT:0` (phases 1-31) |
+| in game, `SELFTEST_PILLAR=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | exit 0 / exit 0 (re-run fresh after this section; counts in the slice report) |
+
+Build-route record (2026-12-13 tightening): test/lint and both package builds
+ran **forwarded** (`BUILD_LOCAL` unset, remote runner) and check/fits ran
+forwarded first on the copied root artefact — no scoped `BUILD_LOCAL=1` step
+was needed in adoption (the adopted `check-fits.log` from the first agent was
+scoped after its forwarded FITS_EXIT:2). Slot status first at adoption: no
+framedblocks lease or waiter was running (nothing to adopt, none duplicated;
+5/5 running, 9 waiting). Game legs ran `BUILD_LOCAL` unset via
+`launcher-game.sh` (main legs `--rebuild` for the fixed recipe, reuse after).
+
+Package sha256 changed during adoption: publishable **yes** — the
+orchestrator appends 0.2.19 to the retained PR (#1946); this slice does not
+publish.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| pillar shapeless recipe (1 corner pillar to 1 pillar) | `tested` | phase 31: grid result `framed_pillar 1` parsed; corner count asserted back to baseline |
+| reverse shapeless (1 pillar to 1 corner pillar) | `tested` | phase 31: grid result `framed_corner_pillar 1`; pillar count asserted 1 to 0, corner +1 |
+| pillar block entity + exact state (axis=y) | `tested` | phase 31: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 31: count parsed 3 to 2 from the verified south viewpoint; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| wrench axis cycle y to z to x to y, camo untouched | `tested` | phase 31: states parsed exact after plain, sneaking and plain clicks; gold readout unchanged each time |
+| placement axis from clicked face (east to x) | `tested` | phase 31: placed state `axis=x` parsed exact from `[101,200,100]`; readout `none` |
+| camo drawn cut to its central column (east face vs corner control) | `tested` | phase 31: pillar south/north front halves 1126/1104 wide=6372 vs corner control 2518/0 wide=8065; screenshots read, recount exact; `SELFTEST_PILLAR` fails |
+| break drops pillar + camo | `tested` | phase 31: drops parsed (`framed_pillar` 1 + gold 1) |
+| pillar boxes for all axes (x/z turns) | `unit-tested only` | runtime tests (per-axis exact boxes + volume); axis=y drawn in game, axis=x placed, axis=z reached by wrench |
+| structural Rotation X/Z swap | `not ported` (deviation 1) | gate U7; no pin surface gated |
+| fractional occlusion shapes | `not ported` (deviation 3) | collision box carried with `occludes: false` |
+| waterlogging | `not ported` | gate; deviation 2 |
+| pillar item camo preview (cut to shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7; item draws its axis=Y frame model |
+| framing-saw pillar recipe | `not ported` | gate U10; no framing-saw recipe type anywhere in the package |
+| everything from the 0.2.18 tables | unchanged | phases 1-30 green in the same run (cornerpillar 30, doublepanel 29, framedpanel 28, extendedpanel 27, slopepanel 26 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.19 (supersedes 0.2.18). The framed pillar ships: the central
+> 8x8 column along its axis (axis only — upstream's `PillarShapes.PILLAR`),
+> its camo drawn cut to that column, its axis taken from the clicked face
+> on placement and cycled by the wrench in both spins without touching the
+> camo, with the same block entity, hammer removal, off-hand application
+> and break returns as the other frames, crafted shapelessly from one
+> framed corner pillar (and back). `src/runtime.rs` gains the pillar box,
+> the face-to-axis rule and the wrench arm (4 tests, 119 total); the
+> package is 142,648 B, sha256
+> `b5c1c7acdc264a8751e6ad6358d51f26c62a567a1508b44332dfe0e8725b14e8`.
+
+## Next slice
+
+The **framed post** (deep tier), from deviation 1's remaining list and the
+next registration after the pillar: `FBContent.java:282` `FRAMED_POST`
+(same `FramedPillarBlock` class as the pillar, `BlockType.FRAMED_POST`).
+Gate first on its shape/template/recipe with file:line verdicts — its state
+is expected to reuse the AXIS property, placement-axis and wrench-cycle
+rules gated for the pillar (`FramedPillarBlock.java:37-55`), with its own
+box (the post's `BlockType` shape generator) and jar recipe to confirm —
+then on the pin surfaces (declared `axis`, tuple shapes, shared frame
+block entity — all proved by the pillar slice). Why it fits the tier: same
+carrier, box-cut renderer and axis rules, one new box as the only new
+geometry, and it continues the pillar family this slice started. The
+in-game assertion that would prove it: craft the framed post per its gated
+jar recipe (ingredient consumed parsed), place it by exact state, apply
+gold, read the camo back parsed exact, cycle its axis with the wrench
+parsed exact, assert in a read-opened east-profile screenshot (phase 31's
+viewpoint) that gold fills the post's box against the framed pillar
+control from the same viewpoint, plus a `SELFTEST_POST` inverted leg to
+`FAIL`/`EXIT:1`. TDD red first (pure post box rule), patch bump, its own
+counterfactual.
