@@ -35,6 +35,8 @@
   "item.framedblocks.framed_pillar": "Framed Pillar",
   "block.framedblocks.framed_post": "Framed Post",
   "item.framedblocks.framed_post": "Framed Post",
+  "block.framedblocks.framed_slab_corner": "Framed Slab Corner",
+  "item.framedblocks.framed_slab_corner": "Framed Slab Corner",
   "config.framedblocks.client.showSpecialCubeTypeOverlay": "Show special cube type overlay",
   "config.framedblocks.client.showSpecialCubeTypeOverlay.tooltip": "If enabled, special cube blocks will show a type overlay when a camo is applied.\nRequires resource reload to take effect.",
   "config.framedblocks.client.renderItemModelsWithCamo": "Render item models with camo",

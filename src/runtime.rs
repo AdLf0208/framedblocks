@@ -69,8 +69,12 @@ pub const FRAMED_PILLAR: &str = "framedblocks:framed_pillar";
 /// column along its axis (the same `FramedPillarBlock` class as the
 /// pillar), whose state carries `axis` only.
 pub const FRAMED_POST: &str = "framedblocks:framed_post";
+/// The slab corner frame (`FBContent.BLOCK_FRAMED_SLAB_CORNER`): the
+/// quarter slab of its facing and half, whose state carries `facing`
+/// and `top`.
+pub const FRAMED_SLAB_CORNER: &str = "framedblocks:framed_slab_corner";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 15] = [
+pub const FRAMES: [&str; 16] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -86,6 +90,7 @@ pub const FRAMES: [&str; 15] = [
     FRAMED_CORNER_PILLAR,
     FRAMED_PILLAR,
     FRAMED_POST,
+    FRAMED_SLAB_CORNER,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -297,7 +302,13 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// which on this port's slab template is `type` bottom<->top (a double slab
 /// has no half to cycle) and never notifies; the cube, the marked cubes and
 /// the fence do not turn at all (the fence's `rotate` returns the state
-/// itself) — `None`, the click upstream answers FAIL.
+/// itself) — `None`, the click upstream answers FAIL. The slab corner's
+/// PRIMARY is the same facing turn with the carrier notified
+/// (`FramedSlabCornerBlock.rotate:51-56` delegates PRIMARY to the default
+/// rotation and `shouldNotifyBlockEntityOfWrenchRotation:69-71` returns
+/// the mode default, TriState.DEFAULT for PRIMARY); its SECONDARY TOP
+/// cycle is [`slab_corner_wrench_secondary`], unreachable in game until
+/// the wrench-mode toggle this port has deferred globally is ported.
 pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
     match block {
         FRAMED_STAIRS
@@ -307,7 +318,8 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_EXTENDED_SLOPE_PANEL
         | FRAMED_PANEL
         | FRAMED_DOUBLE_PANEL
-        | FRAMED_CORNER_PILLAR => {
+        | FRAMED_CORNER_PILLAR
+        | FRAMED_SLAB_CORNER => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -339,6 +351,88 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
                 writes: vec![("type".to_owned(), flipped.to_owned())],
                 carrier: None,
             })
+        }
+        _ => None,
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a framed slab corner
+/// (`FramedSlabCornerBlock.java:51-56`): cycle `TOP`, and never notify
+/// the block entity (the mode default is TriState.FALSE for SECONDARY,
+/// `WrenchRotationMode.java:50-55`, returned at `:69-71`), so the camo
+/// carrier stays put. The mode toggle itself (sneak-use the wrench in
+/// the air) is the standing global deviation: this port's wrench has
+/// no mode component, so PRIMARY is the only reachable mode in game.
+pub fn slab_corner_wrench_secondary(top: bool) -> FrameSpin {
+    FrameSpin {
+        writes: vec![(
+            "top".to_owned(),
+            if top { "false" } else { "true" }.to_owned(),
+        )],
+        carrier: None,
+    }
+}
+
+/// The fraction of a block cell a click coordinate falls in along an
+/// axis, inverted for a negative direction (`MathUtils.fractionInDir`,
+/// `api/util/MathUtils.java:25-33`).
+fn fraction_in_dir(coord: f64, positive: bool) -> f64 {
+    let frac = coord - coord.floor();
+    if positive { frac } else { 1.0 - frac }
+}
+
+/// The facing and half a placed framed slab corner takes from the
+/// clicked face and the absolute click point
+/// (`FramedSlabCornerBlock.getStateForPlacement:37-43`:
+/// `withHalfOrQuarterFacing()` then `withTop()`,
+/// `PlacementStateBuilder.java:183-221,262-287`). On a vertical face
+/// the clicked XZ quarter picks the facing and the face itself picks
+/// the half (UP is the bottom half, DOWN the top); on a horizontal
+/// face the clicked half against the counter-clockwise neighbour
+/// picks the facing and the clicked vertical half picks TOP. `None`
+/// for a face that is neither.
+pub fn slab_corner_placement(face: &str, click: [f64; 3]) -> Option<(&'static str, bool)> {
+    let clockwise = |dir: &str| match dir {
+        "north" => "east",
+        "east" => "south",
+        "south" => "west",
+        _ => "north",
+    };
+    let opposite = |dir: &str| match dir {
+        "north" => "south",
+        "south" => "north",
+        "east" => "west",
+        _ => "east",
+    };
+    match face {
+        "up" | "down" => {
+            let x = fraction_in_dir(click[0], true);
+            let z = fraction_in_dir(click[2], true);
+            let mut dir = if z > 0.5 { "south" } else { "north" };
+            if (x > 0.5) != (dir == "south") {
+                dir = clockwise(dir);
+            }
+            Some((dir, face == "down"))
+        }
+        "north" | "south" | "east" | "west" => {
+            let counter_clockwise = match face {
+                "north" => "west",
+                "west" => "south",
+                "south" => "east",
+                _ => "north",
+            };
+            let (coord, positive) = match counter_clockwise {
+                "north" => (click[2], false),
+                "south" => (click[2], true),
+                "west" => (click[0], false),
+                _ => (click[0], true),
+            };
+            let facing = if fraction_in_dir(coord, positive) > 0.5 {
+                clockwise(opposite(face))
+            } else {
+                opposite(face)
+            };
+            Some((facing, fraction_in_dir(click[1], true) >= 0.5))
         }
         _ => None,
     }
@@ -803,6 +897,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_EXTENDED_SLOPE_PANEL => extended_slope_panel(&get("facing"), &get("rotation")),
         FRAMED_PANEL => panel(&get("facing")),
         FRAMED_CORNER_PILLAR => corner_pillar(&get("facing")),
+        FRAMED_SLAB_CORNER => slab_corner(&get("facing"), flag("top")),
         FRAMED_PILLAR => pillar(&get("axis")),
         FRAMED_POST => post(&get("axis")),
         // The double panel's own shape is the full cube (`Shapes.block()`,
@@ -1092,6 +1187,26 @@ fn corner_pillar(facing: &str) -> Vec<Cuboid> {
         _ => 0,
     };
     vec![turn(([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]), turns)]
+}
+
+/// A framed slab corner (`SlabCornerShapes.java:19-21`: the quarter
+/// boxes `(0,0,0,8,8,8)` bottom and `(0,8,0,8,16,8)` top, both for
+/// NORTH — the northwest quarter — turned by `facing` with the same
+/// horizontal rotations as the corner pillar, `TOP` selecting the
+/// half, `SlabCornerShapes.java:24-27`). The camo is cut to this same
+/// box upstream (`TemplateSpecs.java:36`, the top/bottom horizontal
+/// facing spec). An unrecognised facing reads as north and an absent
+/// `top` as the bottom half, the placed defaults
+/// (`FramedSlabCornerBlock.java:27`).
+fn slab_corner(facing: &str, top: bool) -> Vec<Cuboid> {
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    let (y0, y1) = if top { (8.0, 16.0) } else { (0.0, 8.0) };
+    vec![turn(([0.0, y0, 0.0], [8.0, y1, 8.0]), turns)]
 }
 
 /// A framed pillar (`PillarShapes.PILLAR`, `common/data/shapes/pillar/
@@ -2273,6 +2388,114 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_CORNER_PILLAR));
         assert!(is_frame_block(FRAMED_CORNER_PILLAR));
         assert!(!is_camo_block(FRAMED_CORNER_PILLAR));
+    }
+
+    #[test]
+    fn a_framed_slab_corner_is_the_quarter_box_of_its_half() {
+        // `SlabCornerShapes.java:19-21`: `Block.box(0,0,0,8,8,8)` for the
+        // bottom half and `(0,8,0,8,16,8)` for the top, both keyed
+        // up by facing NORTH (the northwest quarter) with TOP selecting
+        // the half (`common/data/shapes/slab/SlabCornerShapes.java:24-27`).
+        let bottom = frame_boxes(
+            FRAMED_SLAB_CORNER,
+            &props(&[("facing", "north"), ("top", "false")]),
+        );
+        assert_eq!(bottom, vec![([0.0, 0.0, 0.0], [8.0, 8.0, 8.0])]);
+        let top = frame_boxes(
+            FRAMED_SLAB_CORNER,
+            &props(&[("facing", "north"), ("top", "true")]),
+        );
+        assert_eq!(top, vec![([0.0, 8.0, 0.0], [8.0, 16.0, 8.0])]);
+        assert_eq!(volume(&bottom), 512.0);
+        assert_eq!(volume(&top), 512.0);
+    }
+
+    #[test]
+    fn a_framed_slab_corner_turns_with_its_facing_in_both_halves() {
+        // The same horizontal rotations as the corner pillar (the shared
+        // `makeHorizontalRotations` with source NORTH), with TOP moving
+        // the box between the lower and upper half.
+        let south = frame_boxes(
+            FRAMED_SLAB_CORNER,
+            &props(&[("facing", "south"), ("top", "false")]),
+        );
+        assert_eq!(south, vec![([8.0, 0.0, 8.0], [16.0, 8.0, 16.0])]);
+        let east_top = frame_boxes(
+            FRAMED_SLAB_CORNER,
+            &props(&[("facing", "east"), ("top", "true")]),
+        );
+        assert_eq!(east_top, vec![([8.0, 8.0, 0.0], [16.0, 16.0, 8.0])]);
+        let west = frame_boxes(
+            FRAMED_SLAB_CORNER,
+            &props(&[("facing", "west"), ("top", "false")]),
+        );
+        assert_eq!(west, vec![([0.0, 0.0, 8.0], [8.0, 8.0, 16.0])]);
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_slab_corner_facing_and_cycles_its_top() {
+        // `FramedSlabCornerBlock.java:51-56,69-71`: PRIMARY is the default
+        // Y rotation and notifies the block entity (the mode default is
+        // TriState.DEFAULT for PRIMARY), so the camo carrier-rotates;
+        // SECONDARY cycles TOP and never notifies (TriState.FALSE).
+        let corner_props = pair_props(&[("facing", "south"), ("top", "false")]);
+        let spin = frame_wrench(FRAMED_SLAB_CORNER, &corner_props, Spin::Clockwise)
+            .expect("slab corner turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let second = slab_corner_wrench_secondary(false);
+        assert_eq!(second.writes, pair_props(&[("top", "true")]));
+        assert_eq!(second.carrier, None);
+        assert_eq!(
+            slab_corner_wrench_secondary(true).writes,
+            pair_props(&[("top", "false")])
+        );
+    }
+
+    #[test]
+    fn a_placed_framed_slab_corner_takes_its_quarter_and_half_from_the_click() {
+        // `PlacementStateBuilder.withHalfOrQuarterFacing` (:201-221) on a
+        // vertical face: the clicked XZ quarter picks the facing, and
+        // withTop (:262-287) reads UP as bottom, DOWN as top.
+        assert_eq!(
+            slab_corner_placement("up", [100.25, 200.0, 100.25]),
+            Some(("north", false))
+        );
+        assert_eq!(
+            slab_corner_placement("up", [100.75, 200.0, 100.25]),
+            Some(("east", false))
+        );
+        assert_eq!(
+            slab_corner_placement("up", [100.75, 200.0, 100.75]),
+            Some(("south", false))
+        );
+        assert_eq!(
+            slab_corner_placement("up", [100.25, 200.0, 100.75]),
+            Some(("west", false))
+        );
+        assert_eq!(
+            slab_corner_placement("down", [100.75, 200.0, 100.75]),
+            Some(("south", true))
+        );
+        // A horizontal face: the clicked half along the face's
+        // counter-clockwise picks the facing (`withHalfOrHorizontalFacing`,
+        // :183-199) and the clicked vertical half picks TOP.
+        assert_eq!(
+            slab_corner_placement("east", [100.0, 200.75, 100.25]),
+            Some(("north", true))
+        );
+        assert_eq!(
+            slab_corner_placement("east", [100.0, 200.25, 100.75]),
+            Some(("west", false))
+        );
+        assert_eq!(slab_corner_placement("sideways", [0.0, 0.0, 0.0]), None);
+    }
+
+    #[test]
+    fn a_framed_slab_corner_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_SLAB_CORNER));
+        assert!(is_frame_block(FRAMED_SLAB_CORNER));
+        assert!(!is_camo_block(FRAMED_SLAB_CORNER));
     }
 
     #[test]

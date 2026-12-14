@@ -5251,26 +5251,338 @@ does not publish and did not edit the entry.
 > total); the package is 147,684 B, sha256
 > `9a3c25186da95016b8ffb27b2f670a7b0d9872faff1aa0511b7420915039c2af`.
 
-## Next slice
+## Slice 0.2.21 gate — the framed half pillar is blocked on the framed slab corner (2026-12-14, audit-only)
 
-The **framed half pillar** (deep tier), the next registration in the
-same family after the pillar: `FBContent.java:279` `FRAMED_HALF_PILLAR`
-(`FramedHalfPillarBlock`, `BlockType.FRAMED_HALF_PILLAR` — between the
-pillar at `:278` and the post at `:282`). Gate first on its class,
-state (expected `facing`-keyed like the corner pillar, to confirm from
-the artefact), its `BlockType` shape generator and jar recipe with
-file:line verdicts, plus the mesh inventory (zero builtin/entity,
-parents already carried or new) — then on the pin surfaces (declared
-`facing`, tuple shapes, shared frame block entity, the corner-pillar
-facing/wrench routes, all proved). Why it fits the tier: same carrier
-and box-cut renderer, one new facing-keyed box as the only new
-geometry, continuing the pillar family this slice and 0.2.19 started.
-The in-game assertion that would prove it: craft the framed half
-pillar per its gated jar recipe (ingredient consumed parsed), place it
-by exact state, apply gold, read the camo back parsed exact, turn it
-with the wrench parsed exact with the camo carrier behaviour per its
-gated class, assert in a read-opened east-profile screenshot (phase
-31's viewpoint) that gold fills the half pillar's box against the
-framed corner-pillar control from the same viewpoint, plus a
-`SELFTEST_HALFPILLAR` inverted leg to `FAIL`/`EXIT:1`. TDD red first
-(pure half-pillar box rule), patch bump, its own counterfactual.
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.21** —
+no package byte changed (delivered `framedblocks.hmod` re-read: 147,684 B, sha256
+`9a3c25186da95016b8ffb27b2f670a7b0d9872faff1aa0511b7420915039c2af`), so this is an audit-only
+slice: gate first, no TDD red, no bump. Class **content**, tier **deep** (unchanged).
+Licence LGPL-3.0-only (rank 1). Slot status first: 5/5 running, 23 waiting, no framedblocks
+lease or waiter (nothing adopted, none duplicated); `BUILD_LOCAL` unset confirmed. Full gate:
+`ports/_shared/evidence/framedblocks/halfpillar/gate.log`.
+
+### Gate verdicts (artefact-cited; the brief's hypotheses corrected where they were wrong)
+
+- **Registration / class:** `FBContent.java:279` `FRAMED_HALF_PILLAR`
+  (`FramedHalfPillarBlock`, its own class at
+  `common/block/pillar/FramedHalfPillarBlock.java:25-34`, not the pillar/post class).
+- **State CONFIRMED facing-keyed, but six-direction:** `:37-40` adds only
+  `BlockStateProperties.FACING`; the shape switch (`HalfPillarShapes.java:25-32`)
+  covers NORTH/EAST/SOUTH/WEST/UP/DOWN. Not the corner pillar's horizontal-only facing.
+- **Shape:** `BlockType.java:178` (`HalfPillarShapes::generate`);
+  `HalfPillarShapes.java:17-22` — the pillar's 8x8 cross-section (4..12) extruded over
+  the half toward `facing` (north `[4,4,0]-[12,12,8]`, up `[4,8,4]-[12,16,12]`, etc.),
+  512 texels^3. Camo cut: `TemplateSpecs.java:69` `createFacingSpec`.
+- **Placement:** `:43-48` `withTargetFacing()` — facing is the opposite of the clicked
+  face (`PlacementStateBuilder.java:164-175`). Not the corner-pillar quadrant route, not
+  the pillar axis rule.
+- **Wrench:** `:51-53` cycles `FACING` in both modes (`RotationDirection.java:38-49`:
+  clockwise next, counterclockwise previous, in DOWN,UP,NORTH,SOUTH,WEST,EAST order);
+  no notify override, so `IFramedBlock.java:568-570` default FALSE — carrier **None**,
+  unlike the corner pillar's carrier-rotating arm. Item-model source facing=DOWN (`:66-68`).
+- **Recipe (the blocker):** jar `framed_half_pillar.json` is shapeless 1x
+  **`framedblocks:framed_slab_corner`** to 1x framed half pillar (cross-checked at
+  `FramedRecipeProvider.java:815-818` and in the generated resources). The framed slab
+  corner is **not shipped** by this port (no such id in `FRAMES`, `src/`, `data/` or
+  `assets/`), and it is its own family — `FramedSlabCornerBlock.java:33` FACING_HOR+TOP,
+  quadrant placement (`:39`, `PlacementStateBuilder.java:201-221`), wrench secondary
+  cycles TOP (`:51-56`) — not pillar/post glue. Shipping the half pillar without its
+  only recipe would fail the brief's craft leg and the parity rule.
+- **Mesh:** jar blockstate `{"" -> framed_cube}`; jar item model parented on
+  `framed_cube`; no block-model file (templated geometry). Zero builtin/entity parents
+  in the jar; the only new mesh would be a plain-elements down-box item model
+  (`[4,0,4]-[12,8,12]`, item source facing=DOWN), parents/texture already carried.
+- **Pin surfaces:** declared six-value `facing` enum, tuple shapes keyed on facing,
+  shared frame BE, and the new box/wrench/placement arms are all present at `11cd443`
+  (gate P1-P6). The recipe ingredient is the one absent part:
+  **`blocked(framedblocks:framed_slab_corner)`**.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| framed half pillar block/box/placement/wrench | `blocked(framedblocks:framed_slab_corner)` | gate U1-U10, P1-P6 in the gate log; pin surfaces present, recipe ingredient absent from the port |
+| half-pillar craft (shapeless from slab corner) | `blocked(framedblocks:framed_slab_corner)` | jar recipe cited in the gate log (U11); reverse recipe also in jar |
+| everything from the 0.2.21 tables | unchanged | phases 1-33 green on the unchanged 0.2.21 bytes (post evidence); no code, content or package byte changed here |
+
+### Next slice
+
+The **framed slab corner** (deep tier), `FBContent.java:184`
+(`FramedSlabCornerBlock`, `BlockType.FRAMED_SLAB_CORNER` between the slab edge family
+and the slope slabs): gate first on its class/state (`FACING_HOR`+`TOP`), its
+`SlabCornerShapes` quarter boxes and jar recipe (shaped 4 framed slab to 8 slab
+corners — framed slab already ships, so it is craftable standalone), plus the mesh
+inventory — then on the pin surfaces (declared facing/top, tuple shapes, shared frame
+BE, the corner-pillar facing route for its quadrant placement). Why it fits the tier:
+same carrier and box-cut renderer, one new quarter-box geometry, and it is the exact
+ingredient the half pillar's jar recipe consumes, so it unblocks the half-pillar slice
+above. The in-game assertion that would prove it: craft the framed slab corner per its
+gated jar recipe (4 framed slabs consumed parsed, 8 corners out), place it by exact
+state (`facing`/`top`), apply gold, read the camo back parsed exact, turn it with the
+wrench parsed exact with its gated carrier behaviour, assert in a read-opened
+screenshot that gold fills the quarter box against a framed slab control, plus a
+`SELFTEST_SLABCORNER` inverted leg to `FAIL`/`EXIT:1`. TDD red first (pure slab-corner
+box rule), patch bump 0.2.22, its own counterfactual — then re-dispatch the half
+pillar unchanged.
+
+## Slice 0.2.22 — the framed slab corner (2026-12-14)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.22**
+(real behaviour change; verified unused before the bump — the port was at 0.2.21 and
+no `0.2.22` occurred in the manifest, Cargo.toml, src/, data/, assets/ or e2e.sh).
+Class **content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/slabcorner/` (`gate.log`, `red.log`, `unit.log`,
+`lint.log`, `lint2.log`, `package.log`, `package2.log`, `check-fits.log`, `verify.log`
+via the tool, `e2e-main-keep.log`, `e2e-main.log`, `e2e-selftest.log`,
+`screens/slabcorner-corner.png`, `screens/slabcorner-slabctrl.png`,
+`screens/pixel-counts.log`); report `var/migration/slice-framedblocks-slabcorner.md`.
+Nothing is published by this slice — 0.2.21 stands on PR #1946; the publisher appends
+0.2.22. Registry entry toml versions were not edited by this slice. Slot status first:
+5/5 running, 23 waiting, no framedblocks lease or waiter (nothing adopted, none
+duplicated); `BUILD_LOCAL` unset throughout.
+
+### Gate first — verdicts with citations (`slabcorner/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar
+10.6.3 cross-checked for recipe/loot/lang/mesh:
+
+- **Registration VERIFIED:** `common/FBContent.java:184` `BLOCK_FRAMED_SLAB_CORNER`
+  (`FramedSlabCornerBlock::new`, `BlockType.FRAMED_SLAB_CORNER`).
+- **Class/state:** `FramedSlabCornerBlock.java:24` extends `FramedBlock`; `:31-34`
+  adds only `FramedProperties.FACING_HOR` (`FramedProperties.java:11`) and `TOP`
+  (`:16`); default `top=false` (`:27`), facing default north. Item-model source
+  facing=SOUTH (`:74-76`).
+- **Shape:** `BlockType.java:83` (`SlabCornerShapes::generate`);
+  `SlabCornerShapes.java:19-21` — bottom `(0,0,0,8,8,8)`, top `(0,8,0,8,16,8)`,
+  horizontal rotations with source NORTH. Same source/helper as the corner
+  pillar (`CommonShapes.java:36-39`, `ShapeUtils.java:254-274`), so the port's
+  corner-pillar turns apply verbatim to XZ; TOP selects the half. Camo cut:
+  `TemplateSpecs.java:36` `createTopBottomHorFacingSpec`.
+- **Placement:** `:37-43` `withHalfOrQuarterFacing()` + `withTop()`
+  (`PlacementStateBuilder.java:201-221,262-287`, fractions per
+  `MathUtils.java:25-33`): vertical face XZ quarter picks facing, UP/DOWN picks
+  the half; horizontal face counter-clockwise half picks facing, vertical half
+  picks TOP. Unlike the corner pillar slice (which left its placement rule
+  unported), the SDK's `OnBlockPlacedByEvent` carries face + click, so the rule
+  is ported here.
+- **Wrench:** `:51-56` PRIMARY = default Y rotation, SECONDARY cycles TOP;
+  `:69-71` notify = mode default (`WrenchRotationMode.java:50-55`): PRIMARY
+  DEFAULT (carrier rotates), SECONDARY FALSE (carrier None). This port's
+  wrench is PRIMARY-only globally (no mode component; the standing deferred
+  toggle of the slope slices), so PRIMARY is proved in game and the SECONDARY
+  TOP cycle is gated and unit-tested as `slab_corner_wrench_secondary`.
+- **Recipe (jar, SHAPED):** `framed_slab_corner.json` FF/FF, key
+  `framedblocks:framed_slab`, result 8 (cross-checked
+  `FramedRecipeProvider.java:214-219`). The framed slab already ships.
+- **Mesh (zero builtin/entity in the jar):** jar blockstate
+  `{"" -> framedblocks:block/framed_cube}`, jar item model parented on
+  `framed_cube`, no block-model file (templated geometry). Port pattern: plain
+  elements block model (no parent) with the one SE-bottom element
+  `[8,0,8]-[16,8,16]` for the item-model source state, item model parented on
+  it, special-camo item definition — as for the corner pillar. Every
+  parent/texture already carried.
+
+Pin verdicts per part (full text in `gate.log`): declared facing+top, tuple
+shapes (8 facing/top values), the shared frame block entity, the `frame_boxes`
+camo cut, the PRIMARY wrench arm, the quadrant placement glue and the shaped
+recipe are all present (the last three as new work on slab/corner-pillar
+routes), so the subset gated GREEN. Not ported: structural rotate/mirror
+(`:59-66`, deviation as for the corner pillar), waterlogging, the framing-saw
+recipe, the reverse half-pillar recipe (its ingredient ships next slice), the
+in-game SECONDARY wrench toggle (standing global deviation), and the standing
+`blocked(SpecialModelPart cut to frame shape)` item preview (deviation 7; the
+item draws its facing=south, top=false frame model).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_SLAB_CORNER` joins `FRAMES` (16); `slab_corner(facing, top)` in `frame_boxes` — the corner-pillar quarter turns at the TOP-selected half; `frame_wrench` gains the slab-corner PRIMARY facing-turn arm with carrier `Some(spin)`; `slab_corner_wrench_secondary(top)` pure SECONDARY plan (TOP cycle, carrier `None`); `slab_corner_placement(face, click)` pure quadrant+top placement rule. 5 tests. |
+| `src/lib.rs` | `framed_slab_corner` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop); `on_block_placed_by` writes facing+top from the placement rule for a placed slab corner (the face match shared with the pillar/post axis write). Docs to sixteen frames. |
+| content | `framed_slab_corner` block fact (stone template, declared `facing` + boolean `top`, default north/false, `occludes: false`, 8 shape values), blockstate (`{"" -> framed_cube}`, jar verbatim), plain-elements quarter block model, item model + special item definition, loot, mineable/axe tag, creative tab, en/pt lang, shaped recipe FF/FF to 8. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.22; description names the slab corner and its four-into-eight craft. |
+| `tools/e2e.sh` | Phase 34 + `SELFTEST_SLABCORNER`. |
+
+### Deviations (recorded, not silent)
+
+1. **SECONDARY wrench mode not reachable in game** (the standing global
+   deviation): upstream's wrench carries a mode component toggled by
+   sneak-use in air; this port's wrench has none, so only PRIMARY exists in
+   game for every frame. The slab corner's SECONDARY rule (cycle TOP,
+   carrier None) is implemented pure (`slab_corner_wrench_secondary`) and
+   unit-tested; its in-game toggle remains deferred with the slope slices'.
+2. **Structural rotation/mirror not ported** (as for the corner pillar):
+   upstream's `rotate(BlockState, Rotation)` / `mirrorCornerBlock` (`:59-66`);
+   only placement and the PRIMARY wrench turn are reproduced.
+3. **No waterlogging** (the stone template carries no `waterlogged`), as for
+   every shape.
+4. **Fractional occlusion shapes not ported** (`occludes: false`), as for the
+   corner pillar.
+5. Deviation 1's remaining list is updated by this slice: the framed slab
+   corner is no longer in it (it ships, with its quadrant placement rule
+   ported — unlike the corner pillar's); the half pillar (unblocked by this
+   slice, re-dispatch pending), the threeway corner pillars, the
+   straight/threeway pillars, the adjustable/divided double panels, the other
+   double blocks and doors still are. The half-pillar section above keeps its
+   `blocked(framedblocks:framed_slab_corner)` rows until that re-dispatch.
+
+### TDD red to green
+
+Red first (`slabcorner/red.log`, forwarded `BUILD_LOCAL` unset): 5 new tests
+against the missing API — 19 not-found errors (`FRAMED_SLAB_CORNER`,
+`slab_corner_placement`, `slab_corner_wrench_secondary`), `UNIT_EXIT:101`.
+Green: **131 passed** (126 carried + 5), `cargo fmt --check` clean (first
+forwarded lint round showed one fmt diff in the new import block only, applied
+from the diff), clippy `-D warnings` exit 0 (`lint.log`, `lint2.log`).
+
+### In game (phase 34, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks/slabcorner/`)
+
+Main leg `e2e-main-keep.log` (canonical copy `e2e-main.log`): **PASS**,
+`EXIT:0`, phases 1-34 in one run (post 33, blueprint-consume 32, pillar 31,
+cornerpillar 30 and earlier legs green in the same run). Verbatim phase-34
+readbacks:
+
+```
+== 34. the framed slab corner wears its gold camo cut to its quarter slab, crafted four slabs into eight corners ==
+  framed slab corner grid result: framedblocks:framed_slab_corner 8
+  framed slab corner state: framedblocks:framed_slab_corner[facing=south,top=true]
+  read: framedblocks camo 100 200 100 = none
+  south viewpoint player: [100,200,102]
+  slab corner interact: {... "inventory_change":{"minecraft:gold_block":-1} ...}
+  minecraft:gold_block before the slab corner click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  framed slab corner after the wrench click: framedblocks:framed_slab_corner[facing=west,top=true]
+  framed slab corner after the sneaking wrench click: framedblocks:framed_slab_corner[facing=south,top=true]
+  framed slab corner after the second wrench click: framedblocks:framed_slab_corner[facing=west,top=true]
+  slab corner placement (up face) interact: {... "inventory_change":{"framedblocks:framed_slab_corner":-1} ...}
+  placed framed slab corner state: framedblocks:framed_slab_corner[facing=south,top=false]
+  slab corner placement (east face) interact: {... "inventory_change":{"framedblocks:framed_slab_corner":-1} ...}
+  placed framed slab corner state: framedblocks:framed_slab_corner[facing=north,top=true]
+  corner east profile: up-south=4971 up-north=0 low-south=0 wide=8065 in slabcorner-corner.png
+  slabctrl east profile: up-south=5047 up-north=4948 low-south=0 wide=21877 in slabcorner-slabctrl.png
+  break: {... "drops":{"framedblocks:framed_slab_corner":1,"minecraft:gold_block":1} ...}
+```
+
+The shaped recipe crafts 8 corners with the 4 framed slabs consumed parsed
+(slabs back to baseline, corners +8). The exact-state south/true corner's
+block entity reads `none`; a survival right click from the verified south
+viewpoint `[100,200,102]` consumes exactly one gold (parsed 3 to 2) and the
+readout parses `minecraft:gold_block (item minecraft:gold_block)`. The
+wrench PRIMARY turns south to west (plain), west to south (sneaking:
+counter-clockwise), south to west (plain), with the gold readout unchanged
+throughout (the carrier rotates; a gold camo carries no facing/top).
+Placement proves the quadrant rule twice in game: on the platform's up face
+from a south-east viewpoint it lands `facing=south,top=false` off the
+north/false default, and against a stone east face from a close north-east
+viewpoint it lands `facing=north,top=true`; both consumed one corner item
+(parsed) and read `none`. From phase 31's east viewpoint (player
+`[102,200,100]`), the south/true corner fills only the up-south region
+(4,971 gold, up-north 0, low-south 0, wide 8,065) against the framed-slab
+(type=top) control from the same viewpoint (up-south 5,047, up-north 4,948,
+wide 21,877): the up-north differential proves the quarter, not the view.
+The break drops `framed_slab_corner` 1 + gold 1. Counterfactual:
+`SELFTEST_SLABCORNER=1` (`e2e-selftest.log`, identical counts 4971/0/8065)
+asserts the corner's up-north reached half its up-south -> **FAIL**,
+`EXIT:1`.
+
+Vision (kept shots in `slabcorner/screens/`, opened with `read`; independent
+recount in `screens/pixel-counts.log` reproduces 4971/0/8065 and
+5047/4948/21877 exactly): `slabcorner-corner.png` shows gold filling only
+the south (image-left) upper quarter — gold top face over the left half,
+frame texture on the north side; `slabcorner-slabctrl.png` shows the
+full-depth gold top slab. Vision and parsed counts agree on both; no
+discrepancy.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **131 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log` first round: one fmt diff in the new import block only, applied; `lint2.log` clean, LINT_EXIT:0) |
+| `cargo horizon-mod build` x2 (forwarded, BUILD_LOCAL unset) | **152,534 B**, sha256 `39def07c116f698cecd00459ee572ef6c8b859ba564d83a5dc97500caaf4468a` both times, byte-identical (`package.log`, `package2.log`); delivered root bytes are the build output copied to the port root |
+| `cargo horizon-mod check` + `fits --build 11cd443` (forwarded, HORIZON_SDK_BASE set) | **both forwarded, exit 0** (`check-fits.log`: `framedblocks 0.2.22 (native-mod, format native-1/11cd4438…/e59da909…, for 26.3)`, 152534 bytes, same sha256; `11cd443  made for`). No scoped BUILD_LOCAL=1 step was needed: unlike the post slice's forwarded fits failure (`FITS_EXIT:2` no-remote-SDK), fits passed forwarded first here |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 |
+| in game, main (`e2e-main.log`) | **PASS**, `EXIT:0` (phases 1-34) |
+| in game, `SELFTEST_SLABCORNER=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` / `check-skills.py --notes` | re-run fresh after this section; counts in the slice report |
+
+Build-route record: every step ran **forwarded** (`BUILD_LOCAL` unset) —
+red, unit, both lint rounds, both package builds, check and fits; no scoped
+step was used. Slot status first: no framedblocks lease or waiter was
+running (nothing to adopt, none duplicated; 5/5 running, 23 waiting). Game
+legs ran `BUILD_LOCAL` unset via `launcher-game.sh` (main leg `--rebuild`
+with `KEEP=1`, then two harness-only re-runs reusing that build; selftest
+leg reused the export). Harness-only defects found and fixed along the way
+(no production byte changed after the first build): the gold/wrench legs
+use the top half because `ctl interact` re-aims at centre-inset points
+whose ray crosses the south face above a bottom quarter; one placement
+viewpoint stood off the platform edge; intermediate failed logs were
+removed from the evidence dir so only the canonical pair remains.
+
+Package sha256 changed: publishable **yes** — the publisher appends
+0.2.22 to the retained PR (#1946, surgery already done); this slice does
+not publish and did not edit the entry.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| slab corner shaped recipe (FF/FF, 4 framed slabs to 8 corners) | `tested` | phase 34: grid result `framed_slab_corner 8` parsed; slabs back to baseline, corners +8 |
+| slab corner block entity + exact state (south/top=true) | `tested` | phase 34: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 34: count parsed 3 to 2 from the verified south viewpoint; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| wrench PRIMARY facing turn with carrier (south-west-south-west) | `tested` | phase 34: states parsed exact after plain, sneaking and plain clicks; gold readout unchanged |
+| placement quadrant from clicked face+point (up SE to south,false; east north-upper to north,true) | `tested` | phase 34: both placed states parsed exact, one corner item consumed each (parsed), readout `none` |
+| camo drawn cut to its SE upper quarter (east face vs slab control) | `tested` | phase 34: corner up-south 4971/up-north 0 wide 8065 vs slab control 5047/4948 wide 21877; screenshots read, recount exact; `SELFTEST_SLABCORNER` fails |
+| break drops corner + camo | `tested` | phase 34: drops parsed (`framed_slab_corner` 1 + gold 1) |
+| SECONDARY wrench TOP cycle (carrier None) | `unit-tested only` | runtime test (`slab_corner_wrench_secondary`); in-game toggle is the standing global wrench-mode deviation 1 |
+| slab corner boxes for all 8 facing/top states | `unit-tested only` | runtime tests (per-state exact boxes + volume); south/true drawn in game, south/false and north/true placed, west/true reached by wrench |
+| structural Rotation/mirror | `not ported` (deviation 2) | gate U9; no pin surface gated |
+| waterlogging | `not ported` | gate; deviation 3 |
+| fractional occlusion shapes | `not ported` (deviation 4) | collision box carried with `occludes: false` |
+| slab corner item camo preview (cut to shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7 standing; item draws its south/false frame model |
+| framing-saw slab corner recipe | `not ported` | gate U13; no framing-saw recipe type anywhere in the package |
+| reverse recipe (half pillar to slab corner) | `blocked(framedblocks:framed_half_pillar)` | jar recipe exists; the half pillar ships next slice |
+| framed half pillar (from the gate above) | `blocked(framedblocks:framed_slab_corner)` lifted by this slice | its own section above keeps the blocked rows until re-dispatch; next slice below |
+| everything from the 0.2.21 tables | unchanged | phases 1-33 green in the same run (post 33, blueprint-consume 32, pillar 31, cornerpillar 30 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.22 (supersedes 0.2.21). The framed slab corner ships: the
+> quarter slab of its facing and its lower or upper half (facing and top —
+> upstream's SlabCornerShapes quarter boxes), its camo drawn cut to that
+> quarter, its facing and half taken from the clicked quarter when placed
+> (the corner-pillar quadrant placement route, plus the top rule), its
+> facing turned by the wrench PRIMARY with the camo carrier rotating,
+> with the same block entity, hammer removal, off-hand application and
+> break returns as the other frames, crafted four framed slabs into
+> eight corners. `src/runtime.rs` gains the slab-corner box, the
+> placement rule and the SECONDARY top-cycle rule (5 tests, 131 total);
+> the package is 152,534 B, sha256
+> `39def07c116f698cecd00459ee572ef6c8b859ba564d83a5dc97500caaf4468a`.
+
+### Next slice
+
+The **framed half pillar re-dispatch** (deep tier), unchanged from the
+halfpillar gate section above: `FBContent.java:279` `FRAMED_HALF_PILLAR`
+(`FramedHalfPillarBlock`, six-direction `FACING` only), its
+`HalfPillarShapes` boxes (the pillar 8x8 cross-section extruded over the
+half toward facing), placement by opposite clicked face
+(`withTargetFacing`), wrench facing cycle in both modes with carrier
+**None**, and its jar recipes (shapeless 1 slab corner to 1 half pillar —
+now craftable, this slice — and back). Why it fits the tier: same carrier
+and box-cut renderer, one new extruded-box geometry, and its only recipe
+ingredient now ships. The in-game assertion that would prove it: craft
+the half pillar per its jar recipe (1 slab corner consumed parsed, 1 out),
+place it by exact state (six facings), apply gold, read the camo back
+parsed exact, cycle its facing with the wrench parsed exact with carrier
+None, place it against a face and read the opposite facing parsed, assert
+in a read-opened east-profile screenshot that gold fills the half-pillar
+box against the corner-pillar control, plus a `SELFTEST_HALFPILLAR`
+inverted leg to `FAIL`/`EXIT:1` (phase 35). TDD red first (pure
+half-pillar box rule), bump 0.2.23.
