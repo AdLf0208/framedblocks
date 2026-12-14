@@ -158,6 +158,16 @@
 #      face north-half upper -> north,true), the wrench PRIMARY turns
 #      its facing with the carrier notified, and a break drops corner
 #      plus camo.
+#  35. The framed half pillar: its shapeless recipe crafts (1 framed
+#      slab corner -> 1 half pillar, and back, ingredients consumed
+#      parsed), a south-facing half pillar stores gold by right click
+#      (one consumed, readout parsed) and draws it cut to its half
+#      toward facing from the east (both depth halves partly gold
+#      against the south corner-pillar control whose north half is
+#      empty), a player placement takes the opposite of the clicked
+#      face as its facing (east face -> west; up face -> down), the
+#      wrench cycles its six-direction facing with the camo carrier
+#      never rotating, and a break drops half pillar plus camo.
 #  22. Save, quit, reopen: the block entity still reads the camo and draws it.
 #  23. The camo write command is operator-only (PR #1946 review item 5): the
 #      readout stays level 0, the write form needs permission 2, and a camo
@@ -322,6 +332,11 @@ SELFTEST_POST=${SELFTEST_POST:-0}
 # the north half empty), so the run must FAIL: the proof the phase-34
 # quarter assertion can fail.
 SELFTEST_SLABCORNER=${SELFTEST_SLABCORNER:-0}
+# SELFTEST_HALFPILLAR=1 asserts the half pillar's north (low) region
+# stayed below a third of its south (high) region from the east (it does
+# not: the east half box spans the centre of both depth halves), so the
+# run must FAIL: the proof the phase-35 half-box assertion can fail.
+SELFTEST_HALFPILLAR=${SELFTEST_HALFPILLAR:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -4404,6 +4419,286 @@ scorner_camo_drop=$(echo "$scorner_break" | jq -r --arg i "$CAMO" '.drops[$i] //
 ctl command "clear @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 35. the framed half pillar wears its gold camo cut to its half toward facing, crafted shapelessly from a framed slab corner =="
+# Start from a known-empty inventory and ground (phase 34's drops may
+# still be about): kill the ground items and clear, the phase-31 pattern,
+# so the craft counts below are exact.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipes first (the jar shapeless pair): 1 framed slab corner -> 1
+# framed half pillar, and back. The crafting table still at
+# (101,200,102), the single shapeless ingredient in slot 100.
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed half pillar recipe"
+corners_before_half=$(count_item framedblocks:framed_slab_corner)
+halfs_before_half=$(count_item framedblocks:framed_half_pillar)
+ctl give framedblocks:framed_slab_corner 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_slab_corner 1 >/dev/null
+fill_grid framedblocks:framed_slab_corner 100
+return_cursor
+echo "  framed half pillar grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_half_pillar 1" ] || fail "the framed half pillar shapeless recipe did not give 1 framed_half_pillar"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item framedblocks:framed_slab_corner)" -eq "$corners_before_half" ] || fail "the framed half pillar shapeless recipe did not consume its framed slab corner"
+[ "$(count_item framedblocks:framed_half_pillar)" -eq $((halfs_before_half + 1)) ] || fail "the framed half pillar shapeless recipe did not give exactly 1 framed half pillar"
+# The reverse shapeless (jar framed_slab_corner_from_half_pillar): the
+# just-crafted half pillar goes back to a slab corner.
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the reverse framed half pillar recipe"
+halfs_before_revhalf=$(count_item framedblocks:framed_half_pillar)
+corners_before_revhalf=$(count_item framedblocks:framed_slab_corner)
+fill_grid framedblocks:framed_half_pillar 100
+return_cursor
+echo "  framed slab corner (reverse) grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_slab_corner 1" ] || fail "the reverse shapeless recipe did not give 1 framed_slab_corner"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item framedblocks:framed_half_pillar)" -eq $((halfs_before_revhalf - 1)) ] || fail "the reverse shapeless recipe did not consume its framed half pillar (before $halfs_before_revhalf, now $(count_item framedblocks:framed_half_pillar))"
+[ "$(count_item framedblocks:framed_slab_corner)" -eq $((corners_before_revhalf + 1)) ] || fail "the reverse shapeless recipe did not give exactly 1 framed slab corner"
+# Place a south-facing half pillar by its exact state (the pillar
+# cross-section over the south half: x centre, z south half, y centre
+# band), prove its block entity exists (`none`), then apply gold by a
+# survival right click from phase 30's verified south viewpoint: the
+# centre aim crosses the south face inside the box (x 4..12 and the
+# middle y band both contain the centre).
+HALF_STATE_STR='framedblocks:framed_half_pillar[facing=south]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $HALF_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+HALF_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed half pillar state: $HALF_STATE"
+frame_is "$HALF_STATE_STR" \
+    || fail "the placed framed half pillar is not the south-facing framed half pillar (state: $HALF_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the framed half pillar has no block entity on its template"
+ctl give "$CAMO" 3 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+half_gold_before=$(count_item "$CAMO")
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+half_reply=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  half pillar interact: $half_reply"
+ctl wait 10 >/dev/null
+half_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the half pillar click: $half_gold_before, after: $half_gold_after"
+[ "$half_gold_after" -eq $((half_gold_before - 1)) ] || fail "applying the camo to the framed half pillar did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the framed half pillar did not store the applied camo"
+# The wrench cycles the six-direction FACING in the DOWN, UP, NORTH,
+# SOUTH, WEST, EAST order (south -> west plain, west -> south sneaking,
+# south -> west plain) and never notifies the block entity, so the camo
+# carrier never rotates and the gold readout stays exact throughout.
+# After the first turn the box is the west half, whose south face the
+# centre aim from the x=100.8 viewpoint crosses east of the box, so the
+# later clicks stand at the standard viewpoint (x=100: the aim crosses
+# the south face inside the west half), with shift held across the
+# sneaking click as in the slab corner leg.
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+ctl interact "$FX" "$FY" "$FZ" south >/dev/null
+ctl wait 20 >/dev/null
+HALF_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed half pillar after the wrench click: $HALF_WRENCH1"
+frame_is 'framedblocks:framed_half_pillar[facing=west]' \
+    || fail "the wrench did not cycle the framed half pillar facing south -> west (state: $HALF_WRENCH1)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the wrench click changed the framed half pillar's camo (its carrier must never rotate)"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+echo "  keys while shift is held: $(ctl state | jq -c .keys)"
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+HALF_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed half pillar after the sneaking wrench click: $HALF_WRENCH2"
+frame_is 'framedblocks:framed_half_pillar[facing=south]' \
+    || fail "the sneaking wrench did not cycle the framed half pillar facing west -> south (state: $HALF_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the sneaking wrench click changed the framed half pillar's camo (its carrier must never rotate)"
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+HALF_WRENCH3=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed half pillar after the second wrench click: $HALF_WRENCH3"
+frame_is 'framedblocks:framed_half_pillar[facing=west]' \
+    || fail "the second wrench click did not cycle the framed half pillar facing south -> west (state: $HALF_WRENCH3)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the second wrench click changed the framed half pillar's camo (its carrier must never rotate)"
+# Placement opposite-face, horizontal: a half pillar placed by
+# clicking a stone block's east face (the support at (99,200,100), the
+# half pillar landing at FX) takes facing=west, the opposite of the
+# clicked face, off the north default; one item is consumed (parsed)
+# and its block entity reads `none`.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_half_pillar 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_half_pillar 1 >/dev/null
+half_place_before=$(count_item framedblocks:framed_half_pillar)
+ctl command "teleport @s 101.5 200 100" >/dev/null
+ctl wait 20 >/dev/null
+EAST_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  placement east viewpoint player: $EAST_POS"
+[ "$EAST_POS" = "[101,200,100]" ] || fail "the placement east viewpoint teleport never verified (pos $EAST_POS)"
+ctl look-at block 99 200 100 >/dev/null
+ctl wait 5 >/dev/null
+select_item framedblocks:framed_half_pillar
+ctl wait 5 >/dev/null
+half_place_reply=$(ctl interact 99 200 100 east)
+echo "  half pillar placement (east face) interact: $half_place_reply"
+ctl wait 20 >/dev/null
+HALF_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed half pillar state: $HALF_PLACED1"
+frame_is 'framedblocks:framed_half_pillar[facing=west]' \
+    || fail "placing the framed half pillar against an east face did not take facing=west, the opposite of the clicked face (state: $HALF_PLACED1)"
+[ "$(count_item framedblocks:framed_half_pillar)" -eq $((half_place_before - 1)) ] || fail "placing the framed half pillar against the east face did not consume one framed_half_pillar"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the player-placed framed half pillar has no block entity on its template"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+# Placement opposite-face, vertical: placing on the platform's up
+# face takes facing=down, the opposite of up, off the north default.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_half_pillar 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_half_pillar 1 >/dev/null
+half_place2_before=$(count_item framedblocks:framed_half_pillar)
+ctl command "teleport @s 101.5 200 101.5" >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_half_pillar
+ctl wait 5 >/dev/null
+half_place2=$(ctl interact 100 199 100 up)
+echo "  half pillar placement (up face) interact: $half_place2"
+ctl wait 20 >/dev/null
+HALF_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed half pillar state: $HALF_PLACED2"
+frame_is 'framedblocks:framed_half_pillar[facing=down]' \
+    || fail "placing the framed half pillar on an up face did not take facing=down, the opposite of the clicked face (state: $HALF_PLACED2)"
+[ "$(count_item framedblocks:framed_half_pillar)" -eq $((half_place2_before - 1)) ] || fail "placing the framed half pillar on the up face did not consume one framed_half_pillar"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the up-face-placed framed half pillar has no block entity on its template"
+# The half profile is read from the east (phase 31's viewpoint,
+# verified by block_pos): facing west, the south side is the image's
+# left. An east-facing half pillar's east face is the centred middle
+# band (z 4..12, y 4..12), so gold fills the middle of BOTH its south
+# half and its north half in phase 33's pillar boxes — against the
+# south corner-pillar control from the same viewpoint, whose east
+# face is the south half only (its north region stays empty): the
+# north-side differential proves the half box, not the view.
+HALF_EAST_STR='framedblocks:framed_half_pillar[facing=east]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $HALF_EAST_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the screenshot-leg framed half pillar did not store the camo"
+halfpillar_east_shot() { # label -- sets HALFP_HI HALFP_LO HALFP_LOLOW HALFP_WIDE
+    local label=$1 attempt pos
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    pos=""
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        aim
+        ctl wait 10 >/dev/null
+        aim
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && break
+    done
+    [ "$pos" = "[102,200,100]" ] || fail "the $label east viewpoint teleport never verified (pos $pos)"
+    echo "  $label east viewpoint player: $pos"
+    local p=$SCRATCH/halfpillar-$label.png
+    shot "$p"
+    HALFP_HI=$(count_in_box "$p" "$PRESENT" 0.46 0.26 0.50 0.45)
+    HALFP_LO=$(count_in_box "$p" "$PRESENT" 0.50 0.26 0.54 0.45)
+    HALFP_LOLOW=$(count_in_box "$p" "$PRESENT" 0.52 0.47 0.58 0.56)
+    HALFP_WIDE=$(count_colour "$p" "${PRESENT}wide")
+    HALFP_TOP=$(count_in_box "$p" "$PRESENT" 0.36 0.19 0.41 0.27)
+    echo "  $label east profile: high-upper=$HALFP_HI low-upper=$HALFP_LO low-lower=$HALFP_LOLOW wide=$HALFP_WIDE top-west=$HALFP_TOP in $(basename "$p")"
+}
+halfpillar_east_shot half
+HALFP_HI_GOLD=$HALFP_HI; HALFP_LO_GOLD=$HALFP_LO
+HALFP_WIDE_GOLD=$HALFP_WIDE
+[ "$HALFP_HI_GOLD" -ge 100 ] || fail "the framed half pillar's south side drew almost no $PRESENT from the east ($HALFP_HI_GOLD)"
+[ "$HALFP_LO_GOLD" -ge 100 ] || fail "the framed half pillar's north side drew almost no $PRESENT from the east, so its camo is not cut to the centred half box (high=$HALFP_HI_GOLD low=$HALFP_LO_GOLD)"
+if [ "$SELFTEST_HALFPILLAR" = 1 ]; then
+    echo "== SELFTEST_HALFPILLAR: the half pillar's north region must stay below a third of its south region's (it does not) =="
+    [ $((HALFP_LO_GOLD * 100)) -lt $((HALFP_HI_GOLD * 33)) ] \
+        || fail "selftest: the framed half pillar's north half was asserted to read like a corner pillar's empty side"
+fi
+[ $((HALFP_LO_GOLD * 100)) -ge $((HALFP_HI_GOLD * 30)) ] \
+    || fail "the framed half pillar drew its camo only on the south side, not as the centred east half box (high=$HALFP_HI_GOLD low=$HALFP_LO_GOLD)"
+# Corner-pillar control from the same viewpoint: a south corner
+# pillar's east face is the south half only, so its low (north)
+# region stays empty while its high (south) region fills. Its wide
+# gold total reads BELOW the half pillar's: the east-facing half box
+# presents its whole 8x8 east face square to the east camera, while
+# the corner quarter presents that face foreshortened to the south
+# half of the depth plus its south face edge-on (measured on the
+# first phase-35 run: half wide 8923, corner wide 8065, with the
+# read-opened screenshots agreeing).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $CPILLAR_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the corner-pillar control did not store the camo"
+halfpillar_east_shot cornerctrl
+[ "$HALFP_HI" -ge 300 ] || fail "the corner-pillar control's south side drew almost no $PRESENT from the east ($HALFP_HI)"
+[ $((HALFP_LO * 100)) -le $((HALFP_HI * 35)) ] \
+    || fail "the corner-pillar control filled its north half too, so the half-pillar differential proves nothing (control high=$HALFP_HI low=$HALFP_LO)"
+[ "$HALFP_WIDE_GOLD" -gt "$HALFP_WIDE" ] \
+    || fail "the framed half pillar drew at most the corner-pillar control's wide gold total, so its east face is not square to the east camera (half wide=$HALFP_WIDE_GOLD, corner wide=$HALFP_WIDE)"
+# Break the half pillar: half pillar + camo item come back, exactly as
+# the other frames'.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $HALF_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the break-leg framed half pillar did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the break-leg south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+half_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $half_break"
+half_frame_drop=$(echo "$half_break" | jq -r '.drops["framedblocks:framed_half_pillar"] // 0')
+half_camo_drop=$(echo "$half_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$half_frame_drop" -ge 1 ] || fail "breaking the camo'd framed half pillar dropped no framed_half_pillar"
+[ "$half_camo_drop" -ge 1 ] || fail "breaking the camo'd framed half pillar dropped no $CAMO"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 ctl quit >/dev/null 2>&1 || true
 trap - EXIT
 sleep 1
@@ -4415,8 +4710,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold, and the camo applicator stamped diamond the same way, and the slope panel drew its half-depth profile in diamond, and the extended slope panel drew its three-band profile in diamond"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break"
 fi
 echo "EXIT:0"

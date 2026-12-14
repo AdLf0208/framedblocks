@@ -73,8 +73,12 @@ pub const FRAMED_POST: &str = "framedblocks:framed_post";
 /// quarter slab of its facing and half, whose state carries `facing`
 /// and `top`.
 pub const FRAMED_SLAB_CORNER: &str = "framedblocks:framed_slab_corner";
+/// The half pillar frame (`FBContent.BLOCK_FRAMED_HALF_PILLAR`): the
+/// pillar's cross-section over the half toward its facing, whose state
+/// carries the six-direction `facing` only.
+pub const FRAMED_HALF_PILLAR: &str = "framedblocks:framed_half_pillar";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 16] = [
+pub const FRAMES: [&str; 17] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -91,6 +95,7 @@ pub const FRAMES: [&str; 16] = [
     FRAMED_PILLAR,
     FRAMED_POST,
     FRAMED_SLAB_CORNER,
+    FRAMED_HALF_PILLAR,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -308,7 +313,12 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// rotation and `shouldNotifyBlockEntityOfWrenchRotation:69-71` returns
 /// the mode default, TriState.DEFAULT for PRIMARY); its SECONDARY TOP
 /// cycle is [`slab_corner_wrench_secondary`], unreachable in game until
-/// the wrench-mode toggle this port has deferred globally is ported.
+/// the wrench-mode toggle this port has deferred globally is ported. The
+/// half pillar (`FramedHalfPillarBlock.rotate:51-53`) cycles its
+/// six-direction `facing` in both modes (`RotationDirection.cycle`, the
+/// DOWN, UP, NORTH, SOUTH, WEST, EAST order) and never notifies (no
+/// override of the `TriState.FALSE` default), so its carrier is `None`
+/// too — unlike the corner pillar's horizontal turn with a carrier.
 pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
     match block {
         FRAMED_STAIRS
@@ -338,6 +348,20 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
             };
             Some(FrameSpin {
                 writes: vec![("axis".to_owned(), next.to_owned())],
+                carrier: None,
+            })
+        }
+        FRAMED_HALF_PILLAR => {
+            const ORDER: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+            let at = ORDER
+                .iter()
+                .position(|dir| Some(*dir) == prop_value(props, "facing"))?;
+            let next = match spin {
+                Spin::Clockwise => ORDER[(at + 1) % ORDER.len()],
+                Spin::Counterclockwise => ORDER[(at + ORDER.len() - 1) % ORDER.len()],
+            };
+            Some(FrameSpin {
+                writes: vec![("facing".to_owned(), next.to_owned())],
                 carrier: None,
             })
         }
@@ -900,6 +924,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_SLAB_CORNER => slab_corner(&get("facing"), flag("top")),
         FRAMED_PILLAR => pillar(&get("axis")),
         FRAMED_POST => post(&get("axis")),
+        FRAMED_HALF_PILLAR => half_pillar(&get("facing")),
         // The double panel's own shape is the full cube (`Shapes.block()`,
         // `BlockType.java:85`); its two camos are cut to the two half panels
         // by [`double_panel_halves`].
@@ -1240,6 +1265,44 @@ fn post(axis: &str) -> Vec<Cuboid> {
         "z" => ([6.0, 6.0, 0.0], [10.0, 10.0, 16.0]),
         _ => ([6.0, 0.0, 6.0], [10.0, 16.0, 10.0]),
     }]
+}
+
+/// A framed half pillar (`HalfPillarShapes.java:17-22`: the pillar's
+/// 8x8 cross-section — 4..12 on both perpendicular axes — extruded over
+/// the half toward `facing`: north `(4,4,0,12,12,8)`, south
+/// `(4,4,8,12,12,16)`, east `(8,4,4,16,12,12)`, west `(0,4,4,8,12,12)`,
+/// up `(4,8,4,12,16,12)`, down `(4,0,4,12,8,12)`, keyed on the
+/// six-direction `FACING` alone). The camo is cut to this same box
+/// upstream (`TemplateSpecs.java:69`, the facing spec). An unrecognised
+/// facing reads as north, the placed default (`FramedHalfPillarBlock`
+/// carries the vanilla FACING default north).
+fn half_pillar(facing: &str) -> Vec<Cuboid> {
+    vec![match facing {
+        "south" => ([4.0, 4.0, 8.0], [12.0, 12.0, 16.0]),
+        "east" => ([8.0, 4.0, 4.0], [16.0, 12.0, 12.0]),
+        "west" => ([0.0, 4.0, 4.0], [8.0, 12.0, 12.0]),
+        "up" => ([4.0, 8.0, 4.0], [12.0, 16.0, 12.0]),
+        "down" => ([4.0, 0.0, 4.0], [12.0, 8.0, 12.0]),
+        _ => ([4.0, 4.0, 0.0], [12.0, 12.0, 8.0]),
+    }]
+}
+
+/// The facing a placed framed half pillar takes from the face it was
+/// clicked on (`FramedHalfPillarBlock.getStateForPlacement`, `:43-48`:
+/// `withTargetFacing()` — the opposite of the clicked face,
+/// `PlacementStateBuilder.java:164-175`). `""` for no such face, when
+/// the placement writes nothing.
+#[must_use]
+pub fn half_pillar_facing_for_face(face: &str) -> &'static str {
+    match face {
+        "down" => "up",
+        "up" => "down",
+        "north" => "south",
+        "south" => "north",
+        "east" => "west",
+        "west" => "east",
+        _ => "",
+    }
 }
 
 /// The axis a placed framed pillar or post takes from the face it was
@@ -2626,6 +2689,103 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_POST));
         assert!(is_frame_block(FRAMED_POST));
         assert!(!is_camo_block(FRAMED_POST));
+    }
+
+    #[test]
+    fn a_framed_half_pillar_is_the_half_box_per_facing() {
+        // `HalfPillarShapes.java:17-22`: the pillar's 8x8 cross-section
+        // (4..12 on both perpendicular axes) extruded over the half
+        // toward FACING, keyed on the six-direction FACING alone
+        // (`FramedHalfPillarBlock.java:37-40`).
+        let north = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "north")]));
+        assert_eq!(north, vec![([4.0, 4.0, 0.0], [12.0, 12.0, 8.0])]);
+        let south = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "south")]));
+        assert_eq!(south, vec![([4.0, 4.0, 8.0], [12.0, 12.0, 16.0])]);
+        let east = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "east")]));
+        assert_eq!(east, vec![([8.0, 4.0, 4.0], [16.0, 12.0, 12.0])]);
+        let west = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "west")]));
+        assert_eq!(west, vec![([0.0, 4.0, 4.0], [8.0, 12.0, 12.0])]);
+        let up = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "up")]));
+        assert_eq!(up, vec![([4.0, 8.0, 4.0], [12.0, 16.0, 12.0])]);
+        let down = frame_boxes(FRAMED_HALF_PILLAR, &props(&[("facing", "down")]));
+        assert_eq!(down, vec![([4.0, 0.0, 4.0], [12.0, 8.0, 12.0])]);
+        for boxes in [&north, &south, &east, &west, &up, &down] {
+            assert_eq!(volume(boxes), 512.0);
+        }
+        // An absent facing reads as the placed default (north, the
+        // vanilla FACING default).
+        assert_eq!(frame_boxes(FRAMED_HALF_PILLAR, &props(&[])), north);
+    }
+
+    #[test]
+    fn the_wrench_cycles_the_framed_half_pillar_facing_and_never_notifies() {
+        // `FramedHalfPillarBlock.rotate` (`:51-53`) is
+        // `direction.cycle(FACING)` in both modes: clockwise is the next
+        // value, counterclockwise the previous, in the DOWN, UP, NORTH,
+        // SOUTH, WEST, EAST order (`RotationDirection.java:38-49`); with
+        // no notify override the block entity is not told
+        // (`IFramedBlock.java:568-570` default FALSE), so the camo
+        // carrier never rotates.
+        let from_south = frame_wrench(
+            FRAMED_HALF_PILLAR,
+            &pair_props(&[("facing", "south")]),
+            Spin::Clockwise,
+        )
+        .expect("half pillar cycles");
+        assert_eq!(from_south.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(from_south.carrier, None);
+        let back = frame_wrench(
+            FRAMED_HALF_PILLAR,
+            &pair_props(&[("facing", "west")]),
+            Spin::Counterclockwise,
+        )
+        .expect("half pillar cycles back");
+        assert_eq!(back.writes, pair_props(&[("facing", "south")]));
+        assert_eq!(back.carrier, None);
+        let wrap = frame_wrench(
+            FRAMED_HALF_PILLAR,
+            &pair_props(&[("facing", "east")]),
+            Spin::Clockwise,
+        )
+        .expect("half pillar wraps");
+        assert_eq!(wrap.writes, pair_props(&[("facing", "down")]));
+        assert_eq!(wrap.carrier, None);
+        let down = frame_wrench(
+            FRAMED_HALF_PILLAR,
+            &pair_props(&[("facing", "down")]),
+            Spin::Clockwise,
+        )
+        .expect("half pillar cycles");
+        assert_eq!(down.writes, pair_props(&[("facing", "up")]));
+        assert_eq!(
+            frame_wrench(
+                FRAMED_HALF_PILLAR,
+                &pair_props(&[("facing", "sideways")]),
+                Spin::Clockwise,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_placed_framed_half_pillar_takes_the_opposite_of_the_clicked_face() {
+        // `FramedHalfPillarBlock.getStateForPlacement` (`:43-48`):
+        // `withTargetFacing()` sets FACING to the opposite of the
+        // clicked face (`PlacementStateBuilder.java:164-175`).
+        assert_eq!(half_pillar_facing_for_face("up"), "down");
+        assert_eq!(half_pillar_facing_for_face("down"), "up");
+        assert_eq!(half_pillar_facing_for_face("north"), "south");
+        assert_eq!(half_pillar_facing_for_face("south"), "north");
+        assert_eq!(half_pillar_facing_for_face("east"), "west");
+        assert_eq!(half_pillar_facing_for_face("west"), "east");
+        assert_eq!(half_pillar_facing_for_face("sideways"), "");
+    }
+
+    #[test]
+    fn a_framed_half_pillar_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_HALF_PILLAR));
+        assert!(is_frame_block(FRAMED_HALF_PILLAR));
+        assert!(!is_camo_block(FRAMED_HALF_PILLAR));
     }
 
     #[test]
