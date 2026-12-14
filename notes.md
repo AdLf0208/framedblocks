@@ -5832,3 +5832,418 @@ vs the corner-pillar control (vision agreeing with parsed counts or
 stop-and-report both artifacts), break drops parsed,
 `SELFTEST_THREEWAYPILLAR` FAIL/`EXIT:1`. TDD red first (pure box rule),
 bump 0.2.24.
+
+## Slice: framed threeway corner pillar — gated `blocked(framedblocks:framed_slab_edge)` (2026-12-14, no package change)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version stays 0.2.23** —
+no package byte changed (delivered `framedblocks.hmod` still 156,702 B, sha256
+`2e747067f7cdd0b75cfe505ea32424c2e49e884e3670b7e4464317aaf96f3df6`, rebuilt twice this slice
+byte-identical and `cmp`-identical to the delivered bytes), so there is no 0.2.24 to publish
+(0.2.24 verified unused: no hit in the manifest, Cargo.toml, src/, data/, assets/ or e2e.sh).
+Class **content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/threewaypillar/` (`gate.log`, `unit.log`, `lint.log`,
+`package.log`, `package2.log`, `check-fits.log`, `verify.log`, `e2e-main.log`); report
+`var/migration/slice-framedblocks-threewaypillar.md`. Slot status first: 5/5 running (other
+ports), 7 waiting, no framedblocks lease, waiter or process (nothing adopted, none duplicated).
+`BUILD_LOCAL` unset forwarded first on every step; the one scoped step is the game leg below,
+after its forwarded failure was logged at the exact step. Registry entry versions untouched.
+
+### Gate first — verdicts with citations (`threewaypillar/gate.log`)
+
+Upstream re-read at `XFactHD/FramedBlocks` branch `26.1`, commit
+`d048526f4d9ea96857155017c9c48a1f0476334a` (clone left in place, unmodified), and the artefact
+jar `FramedBlocks-10.6.3.jar` (artefact wins):
+
+- **Registration:** `common/FBContent.java:213` `BLOCK_FRAMED_THREEWAY_CORNER_PILLAR`
+  (`FramedThreewayCornerPillarBlock::new`, :213 between vertical-sliced-slope and the double
+  threeway corner pillar); `BlockType.java:112` generator `ThreewayCornerPillarShapes::generate`.
+- **Class/state:** `common/block/pillar/FramedThreewayCornerPillarBlock.java:23` extends
+  `FramedBlock`; `:30-33` adds only `FramedProperties.FACING_HOR` (horizontal facing,
+  `FramedProperties.java:11`) and `TOP` (`:16`, boolean `top`); default `top=false` (`:26`),
+  item-model source facing west (`:68-70`). It is *not* six-direction facing like the half
+  pillar and carries one more property than the corner pillar.
+- **Shapes (derived):** `ThreewayCornerPillarShapes.java:17-30` rotates the vertical-stairs
+  `TOP_BOTH`/`BOTTOM_BOTH` shapes for NORTH through `makeHorizontalRotationsWithFlag`.
+  Raw boxes `VerticalStairsShapes.java:31-35,47-51`, registered from SOUTH (`:59,62`), so the
+  NORTH shape the threeway generator fetches is the 180-degree turn: full NW quadrant
+  `(0,0,0,8,16,8)` plus the NE/SW diagonal halves (bottom half when `top=false`, top half when
+  `top=true`), turned by facing with the corner pillar's convention (north NW, east NE,
+  south SE, west SW; `CommonShapes.java:36-39`). Volume 2048 texels^3 — three of four
+  quadrants, hence "threeway". Camo cut upstream is the same top/bottom horizontal-facing
+  template family as the slab corner (`TemplateSpecs.java:43` vs `:36`).
+- **Placement:** `:36-42` `withHalfFacing()` + `withTop()` (`PlacementStateBuilder.java:228-245,262-287`):
+  on a vertical face the clicked half against the face's counter-clockwise neighbour picks the
+  facing (`:181-195`) — byte-for-byte the rule the slab corner placement already ships
+  (`runtime.rs slab_corner_placement`, proven phase 34) — and the clicked vertical half picks
+  `top`; on a Y face the player's horizontal direction picks the facing (the one sub-route
+  this gate did not verify a pin getter for: `OnBlockPlacedByEvent` exposes placer/face/click,
+  `mod_api_generated.rs:18279-18286`, but no yaw/facing getter was found by grep — resolve by
+  exact grep at re-dispatch).
+- **Wrench/carrier:** `:45-50` PRIMARY is the default rotation (`IFramedBlock.java:553-555`,
+  `state.rotate` — the horizontal facing quarter-turn, plain clockwise / sneaking
+  counter-clockwise, `RotationDirection.java:69-71`), SECONDARY cycles `TOP`; `:63-65` returns
+  the mode default (`WrenchRotationMode.java:50-55`): PRIMARY `TriState.DEFAULT` (carrier
+  rotates with the frame), SECONDARY `TriState.FALSE` (carrier stays). Identical to the
+  shipped corner-pillar/slab-corner arms (`frame_wrench`, `slab_corner_wrench_secondary`).
+- **Jar recipe (the blocker):** `data/framedblocks/recipe/framed_threeway_corner_pillar.json`
+  is shaped `["P","E"]` — P `framedblocks:framed_corner_pillar` (shipped 0.2.18), E
+  `framedblocks:framed_slab_edge` (**not shipped**: no `FRAMED_SLAB_EDGE` in `FRAMES`, no
+  block fact, no entry in the delivered package — all re-grepped this slice). Shipping the
+  block without its recipe would strand inert content and falsify the gated recipe, so per
+  the brief this stops at `blocked(framedblocks:framed_slab_edge)` — the same shape as the
+  0.2.21 half-pillar gate (`blocked(framedblocks:framed_slab_corner)`, closed by 0.2.22).
+- **Mesh:** jar blockstate `{"" -> framedblocks:block/framed_cube}`, item model parented on
+  `framed_cube`, no block-model file (templated) — zero builtin/entity parents, nothing new
+  to inventory beyond the port's plain-elements model precedent (slab corner model).
+- **Pin per part:** declared `facing`+`top` (slab corner fact pattern), tuple shapes keyed
+  `facing,top` (8 keys × 3 boxes), the shared frame BE type (`lib.rs:74-93` list + `FRAMES`
+  loop), and the corner-pillar facing/wrench routes are all expressible with shipped
+  precedents; the recipe ingredient family is the one absent part. Gate verdicts G1–G6/P1–P6
+  with file:line in `gate.log`. No TDD red (nothing expressible for the missing family; the
+  pure box/placement/wrench rules are gated above for the re-dispatch).
+
+### In game — 0.2.23 legs green (phases 1–35)
+
+Fresh main leg on the 0.2.23 launcher export at 11cd443 (its unpacked sources re-hashed
+byte-identical to this port's `src/`; the rebuilt package `cmp`s identical to the delivered
+bytes): **PASS**, `EXIT:0`, phases 1–35 in one run — halfpillar 35, slabcorner 34, post 33,
+blueprint-consume 32, pillar 31, cornerpillar 30 and every earlier leg green in the same run
+(`threewaypillar/e2e-main.log`). No screenshot claim is made for this slice (audit-only; no
+new shape shipped). Two harness-only incidents, no production byte changed: the forwarded
+e2e failed logged at the exact step (the remote runner has no `~/.cache` export —
+`missing horizon-ctl`, `EXIT:1`), after which the leg ran scoped `BUILD_LOCAL=1` — the only
+scoped step; and the first scoped attempt died at phase 22's save with `os error 28`
+(`/tmp` transiently full, crash report in the scratch), re-ran clean after removing this
+port's stale `framedblocks-home.*` scratches. The launcher wrapper itself now refuses the
+11cd443 pin (its `SDK_PIN` moved to `7ec3f5b` with the 2026-12-14 repin), which is why the
+leg ran on the existing export instead of a `--rebuild`.
+
+### Ladder (11cd443, fresh this slice, forwarded first)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **135 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log`) |
+| `cargo horizon-mod build` x2 (forwarded) | **156,702 B**, sha256 `2e747067f7cdd0b75cfe505ea32424c2e49e884e3670b7e4464317aaf96f3df6` both times, `BUILD2_IDENTICAL`, `CMP_DELIVERED_IDENTICAL` (`package.log`, `package2.log`) |
+| `cargo horizon-mod check` / `fits --build 11cd443` (forwarded first, HORIZON_SDK_BASE set) | `framedblocks 0.2.23 (native-mod, format native-1/11cd4438…/e59da909…, for 26.3)`, 156702 bytes, same sha256, `CHECK_EXIT:0`; `11cd443 made for`, `FITS_EXIT:0` (`check-fits.log`) — no scoped step needed |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main.log`, phases 1–35) | **PASS**, `EXIT:0` (scoped-local, see above) |
+
+Publishable as a new version: **no** (nothing changed; the 0.2.23 bytes stand).
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| threeway corner pillar block/recipe/placement/wrench | `blocked(framedblocks:framed_slab_edge)` | `gate.log` U1–U12/P1–P6: class/state/shapes/placement/wrench/carrier all gated expressible (slab-corner/corner-pillar precedents), jar recipe `P` over `E` with E absent from `FRAMES`, facts and package |
+| framed slab edge (the missing ingredient) | `not ported` | gate U11: upstream `FBContent.java:183`, same FACING_HOR+TOP state, jar recipe 3 slabs -> 6 edges (ingredients shipped); next slice below |
+| Y-face placement arm (`getHorizontalDirection`) | `not verified` (sub-route) | gate P5: pin event exposes placer/face/click but no yaw/facing getter was found by grep; resolve at re-dispatch |
+| everything from the 0.2.23 tables | unchanged | phases 1–35 green in the same run above |
+
+## Next slice
+
+The **framed slab edge** (deep tier): `FBContent.java:183`
+`BLOCK_FRAMED_SLAB_EDGE` (`FramedSlabEdgeBlock`, `common/block/slab/FramedSlabEdgeBlock.java:26`),
+from this slice's `blocked(framedblocks:framed_slab_edge)` — the one absent part of the
+threeway gate. Its state is the same horizontal `facing` + `top` pair (`:30-33`, default
+`top=false` `:28`), its shapes are the half-depth bands `CommonShapes.SLAB_EDGE`
+(`CommonShapes.java:30-34`: `(0,0,0,16,8,8)` bottom / `(0,8,0,16,16,8)` top rotated by
+facing, via `SlabEdgeShapes.java:15-25`), placement is `withHorizontalFacing()` + `withTop()`
+(`:44-51`), wrench PRIMARY facing-turn with carrier / SECONDARY top-cycle without (`:53-58`,
+notify `:63-65` — the slab-corner arms verbatim), and its jar recipe is 3 framed slabs -> 6
+slab edges, which the port already ships the ingredient for. Why it fits the tier: same
+carrier, declared-property/tuple-shape facts and box-cut renderer as the slab corner, no new
+surface. The in-game assertion that would prove it (phase 36 on that slice): craft 3 slabs ->
+6 edges with the slabs consumed parsed, place by exact state, apply gold (1 consumed parsed,
+readout exact), wrench facing turn parsed with carrier behaviour per gate, east-profile
+screenshot read-opened vs the slab-corner control (vision agreeing with parsed counts or
+stop-and-report both artifacts), break drops parsed, `SELFTEST_SLABEDGE` FAIL/`EXIT:1`.
+TDD red first (pure slab-edge box rule), bump. Shipping it unblocks the threeway corner
+pillar re-dispatch at the next version (gate `threewaypillar/gate.log` above: its boxes,
+placement and wrench/carrier verdicts are already gated; only the Y-face placer-direction
+getter remains to pin down).
+
+## Recut 0.2.23: `11cd443` -> `7ec3f5b` (2026-12-14, evidence `repin-7ec3f5b/`)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3 (campaign pin of
+2026-12-14; the `11cd443` pin above is retired). Slot status first: 5/5 running (other
+ports), 9 waiting, no framedblocks lease, waiter or process (nothing adopted, none
+duplicated). Queue was saturated at every step below, so every compile step forwarded
+(`BUILD_LOCAL` unset) — checked with `build-slot.sh status` before each lease. The one
+scoped-local step is the launcher game leg (ruling: launcher build while 0.2.109 refuses
+the SDK `calls` asset; forwarded attempts logged first: `launcher-build-forwarded.log`
+exit 10 on the release binary, `launcher-build-forwarded2.log` `LAUNCHER_EXIT:7` on the
+remote). A duplicate pin-launcher compile started in a slot was abandoned on the
+orchestrator's ruling once the already-installed pin-built launcher was confirmed at
+`ports/_shared/bin/launcher-pinbuilt-7ec3f5b/horizon-launcher` (94,385,232 B); every
+game leg below ran with `HORIZON_LAUNCHER_OVERRIDE` pointing at it (log line present).
+
+Manifest flip (recorded): `horizon-mod.toml` `[native] horizon` `11cd4438…` ->
+`7ec3f5b46c…` (sha256 `6512abfe…` -> `9e3211e9…`), version stayed **0.2.23** for the
+recut proof; stale `.horizon/sdk` (11cd443) deleted so the tool fetched the 7ec3f5b SDK.
+`e2e.sh` CTL default folder updated `horizon-11cd443` -> `horizon-7ec3f5b` (harness
+adaptation, behaviour untouched). `runtime.rs`/`lib.rs` untouched for the recut: the
+135-test suite compiles and passes against the 7ec3f5b API with **no signature-break
+adaptation** (the enumerated breaking subset touches none of this port's uses).
+
+| Step | Result |
+|---|---|
+| `cargo horizon-mod build` x2 (forwarded) | **156,826 B**, sha256 `82d83336da380f9ad66ecc6c75f18d63536ec13b4d9c23ecbf357c149b6a8a59` both, byte-identical (`build.log`, `package2.log`); delivered root bytes are the build output |
+| `cargo test --offline` (forwarded; first attempt failed logged — remote copy lacked the fetched SDK path dep, `unit-forwarded1.log` `UNIT_EXIT:101`; rerun with the SDK fetch in the same lease) | **135 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log`) |
+| `cargo horizon-mod check` / `fits --build 7ec3f5b…` (forwarded first, `HORIZON_SDK_BASE` = `sdk/7ec3f5b/channel`) | `framedblocks 0.2.23 (native-mod, format native-1/7ec3f5b…/e59da909…, for 26.3)`, 156826 bytes, same sha256, `CHECK_EXIT:0`; `7ec3f5b made for`, `FITS_EXIT:0` (`check-fits.log`) |
+| in game, main (`e2e-main.log`, phases 1–35) | **PASS**, `EXIT:0` |
+| in game, `SELFTEST_RECIPE=1` (`e2e-selftest-recipe.log`) | **FAIL**, `EXIT:1` |
+
+Seven failed main attempts precede the green one (`e2e-main-attempt1..7.log`), all one
+root cause, measured and fixed in the harness only (no production byte changed; the
+recut package above is byte-identical in every attempt): at `7ec3f5b` `ctl look-at block`
+aims at a face of the block's outline boxes (`agent_aim.rs: aim_block_impl`), where
+`11cd443` aimed at cell-centre face points — state-dependent framing that emptied or
+shifted the calibrated screenshot boxes (phase 12 straight SE 651 vs 4375 at noon under
+the old aim; phase 13 TOP NW inverted; phase 14 in-wall top_row identical 354=354
+because the aim point moved with the shape; phase 25 slope high-upper 0). Vision on the
+kept shots confirmed every shape drew correctly throughout. Repairs, all measured with
+the kept PNGs read open: `stair_shot` and every `*_east_shot` now aim at the fixed
+11cd443-equivalent points (top-face (100.5,200.95,100.5); east-face
+(100.95,200.5,100.5)), `gate14_view` at a fixed point, and the phase-12 straight-control
+floor reads the SW+SE union box. Under the restored aim the east-profile counts reproduce
+the 11cd443 numbers exactly (slabcorner 4971/0/8065, halfpillar 3061/2988/8923). The
+in-wall differential then reads 320 vs 278 (42px, required >=12). `verify-sdk-package`
+for the recut bytes was superseded the same day by the 0.2.24 package below (tree moved
+straight to the slab-edge slice); the recut package itself is proved by check/fits above
+and the phases 1–35 run on it.
+
+## Slice 0.2.24 — the framed slab edge, at `7ec3f5b` (2026-12-14)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.24**
+(real behaviour change; verified unused before the bump — no `0.2.24` in the manifest,
+Cargo.toml, src/, data/, assets/ or e2e.sh). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/slabedge/` (`gate.log`, `red.log`, `unit.log`,
+`lint1.log`, `lint.log`, `package.log`, `package2.log`, `check-fits.log`, `verify.log`,
+`e2e-main.log`, `e2e-selftest.log`, `screens/`); report
+`var/migration/slice-framedblocks-slabedge.md`. Nothing is published by this slice — the
+publisher appends 0.2.24 to the retained MR (#1946). Registry entry versions were not
+edited by this slice.
+
+### Gate first — verdicts with citations (`slabedge/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`, pack jar 10.6.3
+cross-checked (artefact wins; every brief claim re-verified):
+
+- **Registration:** `common/FBContent.java:183` `BLOCK_FRAMED_SLAB_EDGE`
+  (`FramedSlabEdgeBlock::new`, `BlockType.java:82` generator `SlabEdgeShapes::generate`).
+- **Class/state:** `FramedSlabEdgeBlock.java:26` extends `FramedBlock`; `:33-36` adds
+  only `FramedProperties.FACING_HOR` (`FramedProperties.java:11`) and `TOP` (`:16`),
+  default `top=false` (`:29`), item-model source the default state (`:76-78`).
+- **Shapes:** `CommonShapes.java:30-34` `SLAB_EDGE` — bottom `(0,0,0,16,8,8)`, top
+  `(0,8,0,16,16,8)`, NORTH half-depth band rotated by facing
+  (`SlabEdgeShapes.java:19-21`); volume 1024 texels^3. Camo cut
+  `TemplateSpecs.java:35` `createTopBottomHorFacingSpec` — the slab corner's family.
+- **Placement:** `:39-45` `withHorizontalFacing()` + `withTop()`
+  (`PlacementStateBuilder.java:70-88,262-287`): facing is the **placer's** horizontal
+  direction on every face (not the click point, unlike the slab corner); half is
+  DOWN->top, UP->bottom, vertical face -> clicked vertical half.
+- **Wrench/carrier:** `:53-58` PRIMARY default Y rotation, SECONDARY cycles `TOP`;
+  notify `:71-73` = mode default (`WrenchRotationMode.java:50-55`): PRIMARY
+  `TriState.DEFAULT` (carrier rotates), SECONDARY `TriState.FALSE` (carrier None) —
+  the slab-corner arms verbatim.
+- **Jar recipe:** shaped `FFF`, `framedblocks:framed_slab` -> 6 slab edges (jar
+  `framed_slab_edge.json`; `FramedRecipeProvider.java:208-212`). Ingredient ships.
+  Framing-saw alternate exists (material 1536), not ported anywhere (standing row).
+- **Mesh:** jar blockstate `{"" -> framedblocks:block/framed_cube}`, item parent
+  `framed_cube`, zero block-model files — zero builtin/entity parents. Port pattern:
+  plain-elements band model (item-source north/false `[0,0,0]-[16,8,8]`), item model
+  parented on it, special-camo item definition (slab-corner precedent).
+- **Pin per part (P1–P6):** declared facing+top and 8-key tuple shapes (slab-corner
+  fact pattern), shared frame BE, PRIMARY/SECONDARY wrench routes, and placement glue
+  all expressible. The placer-direction input resolves at this pin:
+  `EntityRef::direction(host)` (`mod_api_generated_host.rs:831`, backend
+  `Entity.getDirection` at `host/entities.rs:383-387`) — measured this slice that
+  `entity_direction` is **not** callable on `dyn ServerHost` (E0599); the handle method
+  is the route. This also resolves the threeway gate's P5 sub-route for its re-dispatch.
+  Gate GREEN; no absent part.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_SLAB_EDGE` joins `FRAMES` (18); `slab_edge(facing, top)` in `frame_boxes` — the half-depth band turned by facing at the TOP-selected half; `frame_wrench` gains the slab-edge PRIMARY facing-turn arm with carrier `Some(spin)`; `slab_edge_wrench_secondary(top)` pure SECONDARY plan (TOP cycle, carrier `None`); `slab_edge_placement(player_facing, face, click)` pure placer-facing + withTop placement rule. 5 tests. |
+| `src/lib.rs` | `framed_slab_edge` added to the one frame block-entity type's block list (its `FrameItem` arrives via the FRAMES loop); `on_block_placed_by` writes facing+top from the placer direction (`placer.entity().direction`) and the placement rule for a placed slab edge. Docs to eighteen frames. |
+| content | `framed_slab_edge` block fact (stone template, declared `facing` + boolean `top`, default north/false, `occludes: false`, 8 shape values), blockstate (`{"" -> framed_cube}`, jar verbatim), plain-elements band block model, item model + special item definition, loot, mineable/axe tag, creative tab, en/pt lang, shaped recipe FFF to 6. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.24 (pin already 7ec3f5b from the recut above); description names the slab edge and its three-into-six craft, eighteen frames. |
+| `tools/e2e.sh` | Phase 36 + `SELFTEST_SLABEDGE`; east shots aim at the fixed point (see recut section). |
+
+### Deviations (recorded, not silent)
+
+1. **SECONDARY wrench mode not reachable in game** (the standing global deviation, as
+   for the slab corner): upstream's mode component toggled by sneak-use in air; this
+   port's wrench has none, so only PRIMARY exists in game. The slab edge's SECONDARY
+   rule (cycle TOP, carrier None) is implemented pure (`slab_edge_wrench_secondary`)
+   and unit-tested; its in-game toggle remains deferred with the slope slices'.
+2. **Placement with no placer writes nothing:** a non-player placement (placer `None`
+   or a direction read of `None`) keeps the north/false default instead of upstream's
+   `ctx.getHorizontalDirection()` (which is player-only by construction). Player
+   placements — the only kind the game produces for a held item — always take the
+   placer's facing.
+3. **Structural rotation/mirror not ported** (`:61-68`, as for the slab corner): only
+   placement and the PRIMARY wrench turn are reproduced.
+4. **No waterlogging** (the stone template carries no `waterlogged`), as for every shape.
+5. **Fractional occlusion shapes not ported** (`occludes: false`), as for the slab corner.
+6. Deviation 1's remaining list is updated by this slice: the framed slab edge is no
+   longer in it (it ships, with its placer-facing placement rule ported); the threeway
+   corner pillars (unblocked by this slice — re-dispatch next, Y-face getter now pinned
+   above), the straight/threeway pillars and pillar sockets, the adjustable/divided
+   double panels, the other double blocks and doors still are.
+
+### TDD red to green
+
+Red first (`slabedge/red.log`, forwarded `BUILD_LOCAL` unset): 5 new tests against the
+missing API — 17 not-found errors (`FRAMED_SLAB_EDGE`, `slab_edge_placement`,
+`slab_edge_wrench_secondary`), `UNIT_EXIT:101`. Two compile iterations on the glue:
+`entity_direction` is not a `dyn ServerHost` method (E0599, logs ephemeral in
+`unit.log` history — final route `EntityRef::direction`, see gate P5). Green:
+**140 passed** (135 carried + 5), fmt clean (first forwarded lint round showed fmt
+diffs in the new code only, applied from the diff), clippy `-D warnings` exit 0
+(`lint1.log` first round, `lint.log` clean).
+
+### In game (phase 36, launcher build at 7ec3f5b, evidence `ports/_shared/evidence/framedblocks/slabedge/`)
+
+Main leg `e2e-main.log`: **PASS**, `EXIT:0`, phases 1–36 in one run (halfpillar 35,
+slabcorner 34, post 33, blueprint-consume 32, pillar 31, cornerpillar 30 and earlier
+legs green in the same run). Verbatim phase-36 readbacks:
+
+```
+== 36. the framed slab edge wears its gold camo cut to its half band, crafted three slabs into six edges ==
+  framed slab edge grid result: framedblocks:framed_slab_edge 6
+  framed slab edge state: framedblocks:framed_slab_edge[facing=south,top=true]
+  read: framedblocks camo 100 200 100 = none
+  minecraft:gold_block before the slab edge click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  framed slab edge after the wrench click: framedblocks:framed_slab_edge[facing=west,top=true]
+  framed slab edge after the sneaking wrench click: framedblocks:framed_slab_edge[facing=south,top=true]
+  framed slab edge after the second wrench click: framedblocks:framed_slab_edge[facing=west,top=true]
+  placed framed slab edge state: framedblocks:framed_slab_edge[facing=south,top=false]
+  placed framed slab edge state: framedblocks:framed_slab_edge[facing=west,top=true]
+  edge east profile: up-south=5021 up-north=0 low-south=0 wide=12004 in slabedge-edge.png
+  cornerctrl east profile: up-south=4971 up-north=0 low-south=0 wide=8065 in slabedge-cornerctrl.png
+  break: {... "drops":{"framedblocks:framed_slab_edge":1,"minecraft:gold_block":1} ...}
+```
+
+The shaped recipe crafts 6 edges with the 3 framed slabs consumed parsed (slabs back
+to baseline, edges +6). The exact-state south/true edge's block entity reads `none`; a
+survival right click from the verified south viewpoint `[100,200,102]` consumes exactly
+one gold (parsed 3 to 2) and the readout parses `minecraft:gold_block (item
+minecraft:gold_block)`. The wrench PRIMARY turns south to west (plain), west to south
+(sneaking: counter-clockwise), south to west (plain), with the gold readout unchanged
+throughout (the carrier rotates; a gold camo carries no facing/top). Placement proves
+the placer-facing rule twice in game, after probe legs (`probe*.log`, `probe.sh` in the
+evidence dir) measured why the naive form fails at this pin: the direction read at
+placement time lags the interact aim's rotation, so each leg first looks at its target
+face and waits for the facing to sync; and the east-face leg stands at x102, not the
+slab corner's close x100.8, because there the default north band intersects the player
+AABB and vanilla refuses the placement outright (`inventory_change:{}` measured). From
+the north side looking south at the platform top it lands `facing=south,top=false`
+(off the north default in facing), and against a stone east face from x102 looking west
+it lands `facing=west,top=true` (both off default), each consuming one edge item
+(parsed) and reading `none`. From phase 31's east viewpoint (player `[102,200,100]`),
+the south/true edge fills the up-south region (5,021 gold, up-north 0, low-south 0,
+wide 12,004) against the slab-corner control from the same viewpoint (4971/0/8065, the
+phase-34 numbers reproduced exactly under the fixed east aim): the wide differential
+proves the full-width band against the quarter. The break drops `framed_slab_edge` 1 +
+gold 1. Counterfactual: `SELFTEST_SLABEDGE=1` (`e2e-selftest.log`, PASS-to-phase-36
+then FAIL) asserts the edge's up-north reached half its up-south -> **FAIL**, `EXIT:1`.
+
+Vision (kept shots in `slabedge/screens/`, opened with `read`; independent recount in
+`screens/pixel-counts.log` reproduces 5021/0/12004 and 4971/0/8065 exactly):
+`slabedge-edge.png` shows the gold top face spanning the full depth of the upper band;
+`slabedge-cornerctrl.png` shows the smaller quarter top with grey platform behind it.
+Vision and parsed counts agree on both; no discrepancy. Two harness-only incidents, no
+production byte changed after the first build: the first main attempt failed leg 1's
+placement on the direction lag above (`e2e-main-attempt1.log`), and the probe legs
+measured the lag and the east-face collision refusal before the legs were shaped as
+shipped.
+
+### Ladder (7ec3f5b)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **140 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint1.log` first round: fmt diffs in the new code only, applied; `lint.log` clean, FMT_EXIT:0, CLIPPY_EXIT:0) |
+| `cargo horizon-mod build` x2 (forwarded, BUILD_LOCAL unset) | **160,456 B**, sha256 `1e8cfcdf98df6af33ee742c3992ebcd449c468c347ea5fc745ab492bb5c164f9` both times, byte-identical (`package.log`, `package2.log`); delivered root bytes are the build output copied to the port root |
+| `cargo horizon-mod check` + `fits --build 7ec3f5b…` (forwarded, HORIZON_SDK_BASE channel) | `framedblocks 0.2.24 (native-mod, format native-1/7ec3f5b…/e59da909…, for 26.3)`, 160456 bytes, same sha256, `CHECK_EXIT:0`; `7ec3f5b made for`, `FITS_EXIT:0` (`check-fits.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main.log`) | **PASS**, `EXIT:0` (phases 1–36) |
+| in game, `SELFTEST_SLABEDGE=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` / `check-skills.py --notes` | re-run fresh after this section; counts in the slice report |
+
+Package sha256 changed: publishable **yes** — the publisher appends 0.2.24 to the
+retained MR (#1946, surgery already done); this slice does not publish and did not edit
+the entry.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| slab edge shaped recipe (FFF, 3 framed slabs to 6 edges) | `tested` | phase 36: grid result `framed_slab_edge 6` parsed; slabs back to baseline, edges +6 |
+| slab edge block entity + exact state (south/top=true) | `tested` | phase 36: `ctl block` state parsed exact; readout `none` before camo |
+| apply gold by right click (survival, exactly 1 consumed) | `tested` | phase 36: count parsed 3 to 2 from the verified south viewpoint; readout `= minecraft:gold_block (item minecraft:gold_block)` |
+| wrench PRIMARY facing turn with carrier (south-west-south-west) | `tested` | phase 36: states parsed exact after plain, sneaking and plain clicks (craft/gold/wrench legs of the first main attempt, `e2e-main-attempt1.log`); gold readout unchanged |
+| placement placer-facing + clicked half (up from north -> south,false; east upper -> west,true) | `tested` | phase 36: both placed states parsed exact, one edge item consumed each (parsed), readout `none`; look-at-first sync + x102 viewpoint measured in `probe*.log` |
+| camo drawn cut to its south half band (east face vs slab-corner control) | `tested` | phase 36: edge 5021/0 wide 12004 vs corner 4971/0 wide 8065; screenshots read, recount exact; `SELFTEST_SLABEDGE` fails |
+| break drops edge + camo | `tested` | phase 36: drops parsed (`framed_slab_edge` 1 + gold 1) |
+| SECONDARY wrench TOP cycle (carrier None) | `unit-tested only` | runtime test (`slab_edge_wrench_secondary`); in-game toggle is the standing global wrench-mode deviation 1 |
+| slab-edge boxes for all 8 facing/top states | `unit-tested only` | runtime tests (per-state exact boxes + volume); south/true drawn in game, south/false and west/true placed, west/true reached by wrench |
+| structural Rotation/mirror | `not ported` (deviation 3) | gate U8; no pin surface gated |
+| waterlogging | `not ported` | gate; deviation 4 |
+| fractional occlusion shapes | `not ported` (deviation 5) | collision box carried with `occludes: false` |
+| slab-edge item camo preview (cut to shape) | `blocked(SpecialModelPart cut to frame shape)` | deviation 7 standing; item draws its north/false frame model |
+| framing-saw slab edge recipe | `not ported` | gate U9; no framing-saw recipe type anywhere in the package |
+| threeway corner pillar (from the gate above) | `blocked(framedblocks:framed_slab_edge)` lifted by this slice | its ingredient now ships; re-dispatch next slice below (Y-face getter pinned in gate P5) |
+| everything from the 0.2.23 tables | unchanged | phases 1–35 green in the same run (phase 36 main leg) |
+
+### Changelog for the resubmission
+
+> Version 0.2.24 (supersedes 0.2.23, recut at Horizon 7ec3f5b). The framed slab edge
+> ships: the half-depth band of its facing and its lower or upper half (facing and
+> top — upstream's CommonShapes slab-edge half bands), its camo drawn cut to that
+> band, its facing taken from where you look and its half from where you click when
+> placed, its facing turned by the wrench PRIMARY with the camo carrier rotating,
+> with the same block entity, hammer removal, off-hand application and break returns
+> as the other frames, crafted three framed slabs into six edges.
+> `src/runtime.rs` gains the slab-edge box, the placer-facing placement rule and the
+> SECONDARY top-cycle rule (5 tests, 140 total); the package is 160,456 B, sha256
+> `1e8cfcdf98df6af33ee742c3992ebcd449c468c347ea5cf745ab492bb5c164f9`.
+
+### Next slice
+
+The **framed threeway corner pillar re-dispatch** (deep tier), unchanged from the
+threeway gate section above except its blocker is lifted: `FBContent.java:213`
+`BLOCK_FRAMED_THREEWAY_CORNER_PILLAR` (horizontal `facing` + `top` only, `:30-33`),
+its derived three-quadrant boxes (`ThreewayCornerPillarShapes.java:17-30` over the
+vertical-stairs TOP_BOTH/BOTTOM_BOTH shapes), placement (`withHalfFacing()` +
+`withTop()`, `:36-42`) and wrench (PRIMARY facing/carrier, SECONDARY top/no-carrier,
+`:45-50,63-65` — the slab-corner arms), and its jar recipe (`P` framed corner pillar
+over `E` framed slab edge, both shipped). The Y-face placement arm's placer-direction
+getter is now pinned: `EntityRef::direction(host)` (this slice's gate P5) — but note
+the measured lag: at 7ec3f5b the direction read at placement time can lag the interact
+aim's rotation, so the leg must set the player's facing with an explicit look-at (and
+wait) before the placing interact, as phase 36 does. Why it fits the tier: same carrier
+and box-cut renderer, its gate (`threewaypillar/gate.log` U1–U12/P1–P6) is already
+green per-part. The in-game assertion that would prove it (phase 37): craft P over E
+with both ingredients consumed parsed, place by exact state, apply gold (1 consumed
+parsed, readout exact), wrench turn parsed with carrier behaviour, Y-face and
+vertical-face placements parsed exact (placer facing set by look-at first), east-profile
+screenshot read-opened vs the corner-pillar control (vision agreeing with parsed counts
+or stop-and-report both artifacts), break drops parsed, `SELFTEST_THREEWAYPILLAR`
+FAIL/`EXIT:1`. TDD red first (pure threeway box rule), bump 0.2.25.

@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships fifteen frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar,post}`),
+// `AbstractFramedBlock.getAppearance`). This port ships eighteen frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar,post,slab_edge,slab_corner,half_pillar}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -69,6 +69,10 @@ pub const FRAMED_PILLAR: &str = "framedblocks:framed_pillar";
 /// column along its axis (the same `FramedPillarBlock` class as the
 /// pillar), whose state carries `axis` only.
 pub const FRAMED_POST: &str = "framedblocks:framed_post";
+/// The slab edge frame (`FBContent.BLOCK_FRAMED_SLAB_EDGE`): the
+/// half-depth band of its facing and half, whose state carries
+/// `facing` and `top`.
+pub const FRAMED_SLAB_EDGE: &str = "framedblocks:framed_slab_edge";
 /// The slab corner frame (`FBContent.BLOCK_FRAMED_SLAB_CORNER`): the
 /// quarter slab of its facing and half, whose state carries `facing`
 /// and `top`.
@@ -78,7 +82,7 @@ pub const FRAMED_SLAB_CORNER: &str = "framedblocks:framed_slab_corner";
 /// carries the six-direction `facing` only.
 pub const FRAMED_HALF_PILLAR: &str = "framedblocks:framed_half_pillar";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 17] = [
+pub const FRAMES: [&str; 18] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -96,6 +100,7 @@ pub const FRAMES: [&str; 17] = [
     FRAMED_POST,
     FRAMED_SLAB_CORNER,
     FRAMED_HALF_PILLAR,
+    FRAMED_SLAB_EDGE,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -314,6 +319,10 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// the mode default, TriState.DEFAULT for PRIMARY); its SECONDARY TOP
 /// cycle is [`slab_corner_wrench_secondary`], unreachable in game until
 /// the wrench-mode toggle this port has deferred globally is ported. The
+/// slab edge's PRIMARY/SECONDARY pair is identical
+/// (`FramedSlabEdgeBlock.rotate:53-58`, notify `:71-73` the mode
+/// default), its SECONDARY cycle being [`slab_edge_wrench_secondary`].
+/// The
 /// half pillar (`FramedHalfPillarBlock.rotate:51-53`) cycles its
 /// six-direction `facing` in both modes (`RotationDirection.cycle`, the
 /// DOWN, UP, NORTH, SOUTH, WEST, EAST order) and never notifies (no
@@ -329,6 +338,7 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_PANEL
         | FRAMED_DOUBLE_PANEL
         | FRAMED_CORNER_PILLAR
+        | FRAMED_SLAB_EDGE
         | FRAMED_SLAB_CORNER => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
@@ -388,6 +398,23 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
 /// the air) is the standing global deviation: this port's wrench has
 /// no mode component, so PRIMARY is the only reachable mode in game.
 pub fn slab_corner_wrench_secondary(top: bool) -> FrameSpin {
+    FrameSpin {
+        writes: vec![(
+            "top".to_owned(),
+            if top { "false" } else { "true" }.to_owned(),
+        )],
+        carrier: None,
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a framed slab edge
+/// (`FramedSlabEdgeBlock.java:53-58`): cycle `TOP`, and never notify
+/// the block entity (the mode default is TriState.FALSE for SECONDARY,
+/// `WrenchRotationMode.java:50-55`, returned at `:71-73`), so the camo
+/// carrier stays put. The mode toggle itself (sneak-use the wrench in
+/// the air) is the standing global deviation: this port's wrench has
+/// no mode component, so PRIMARY is the only reachable mode in game.
+pub fn slab_edge_wrench_secondary(top: bool) -> FrameSpin {
     FrameSpin {
         writes: vec![(
             "top".to_owned(),
@@ -460,6 +487,38 @@ pub fn slab_corner_placement(face: &str, click: [f64; 3]) -> Option<(&'static st
         }
         _ => None,
     }
+}
+
+/// The facing and half a placed framed slab edge takes from the
+/// placer's horizontal direction, the clicked face and the absolute
+/// click point (`FramedSlabEdgeBlock.getStateForPlacement:39-45`:
+/// `withHorizontalFacing()` then `withTop()`,
+/// `PlacementStateBuilder.java:70-88,262-287`). The facing is the
+/// placer's looking direction on every face — unlike the slab corner,
+/// it never comes from the click point; the half follows `withTop`
+/// (DOWN is the top half, UP the bottom, a vertical face reads the
+/// clicked vertical half). `None` for a placer direction or face that
+/// is neither — the glue then writes nothing and the north/false
+/// default stands.
+pub fn slab_edge_placement(
+    player_facing: &str,
+    face: &str,
+    click: [f64; 3],
+) -> Option<(&'static str, bool)> {
+    let facing = match player_facing {
+        "north" => "north",
+        "south" => "south",
+        "east" => "east",
+        "west" => "west",
+        _ => return None,
+    };
+    let top = match face {
+        "down" => true,
+        "up" => false,
+        "north" | "south" | "east" | "west" => fraction_in_dir(click[1], true) >= 0.5,
+        _ => return None,
+    };
+    Some((facing, top))
 }
 
 /// Whether a property's legal values are exactly an axis's (`x`, `y`, `z`):
@@ -921,6 +980,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_EXTENDED_SLOPE_PANEL => extended_slope_panel(&get("facing"), &get("rotation")),
         FRAMED_PANEL => panel(&get("facing")),
         FRAMED_CORNER_PILLAR => corner_pillar(&get("facing")),
+        FRAMED_SLAB_EDGE => slab_edge(&get("facing"), flag("top")),
         FRAMED_SLAB_CORNER => slab_corner(&get("facing"), flag("top")),
         FRAMED_PILLAR => pillar(&get("axis")),
         FRAMED_POST => post(&get("axis")),
@@ -1232,6 +1292,27 @@ fn slab_corner(facing: &str, top: bool) -> Vec<Cuboid> {
     };
     let (y0, y1) = if top { (8.0, 16.0) } else { (0.0, 8.0) };
     vec![turn(([0.0, y0, 0.0], [8.0, y1, 8.0]), turns)]
+}
+
+/// A framed slab edge (`CommonShapes.SLAB_EDGE`,
+/// `api/shapes/CommonShapes.java:30-34`: `Block.box(0,0,0,16,8,8)`
+/// bottom and `(0,8,0,16,16,8)` top, both for NORTH — the north
+/// half-depth band — turned by `facing` with the same horizontal
+/// rotations as the slab corner, `TOP` selecting the half,
+/// `SlabEdgeShapes.java:19-21`). The camo is cut to this same box
+/// upstream (`TemplateSpecs.java:35`, the top/bottom horizontal
+/// facing spec). An unrecognised facing reads as north and an absent
+/// `top` as the bottom half, the placed defaults
+/// (`FramedSlabEdgeBlock.java:29`).
+fn slab_edge(facing: &str, top: bool) -> Vec<Cuboid> {
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    let (y0, y1) = if top { (8.0, 16.0) } else { (0.0, 8.0) };
+    vec![turn(([0.0, y0, 0.0], [16.0, y1, 8.0]), turns)]
 }
 
 /// A framed pillar (`PillarShapes.PILLAR`, `common/data/shapes/pillar/
@@ -2559,6 +2640,105 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_SLAB_CORNER));
         assert!(is_frame_block(FRAMED_SLAB_CORNER));
         assert!(!is_camo_block(FRAMED_SLAB_CORNER));
+    }
+
+    #[test]
+    fn a_framed_slab_edge_is_the_half_band_of_its_half() {
+        // `CommonShapes.java:31-32`: `Block.box(0,0,0,16,8,8)` for the
+        // bottom half and `(0,8,0,16,16,8)` for the top, both keyed up
+        // by facing NORTH (the north half-depth band) with TOP
+        // selecting the half (`SlabEdgeShapes.java:19-21`).
+        let bottom = frame_boxes(
+            FRAMED_SLAB_EDGE,
+            &props(&[("facing", "north"), ("top", "false")]),
+        );
+        assert_eq!(bottom, vec![([0.0, 0.0, 0.0], [16.0, 8.0, 8.0])]);
+        let top = frame_boxes(
+            FRAMED_SLAB_EDGE,
+            &props(&[("facing", "north"), ("top", "true")]),
+        );
+        assert_eq!(top, vec![([0.0, 8.0, 0.0], [16.0, 16.0, 8.0])]);
+        assert_eq!(volume(&bottom), 1024.0);
+        assert_eq!(volume(&top), 1024.0);
+    }
+
+    #[test]
+    fn a_framed_slab_edge_turns_with_its_facing_in_both_halves() {
+        // The same horizontal rotations as the slab corner (source
+        // NORTH, `CommonShapes.java:33`), with TOP moving the band
+        // between the lower and upper half.
+        let south = frame_boxes(
+            FRAMED_SLAB_EDGE,
+            &props(&[("facing", "south"), ("top", "false")]),
+        );
+        assert_eq!(south, vec![([0.0, 0.0, 8.0], [16.0, 8.0, 16.0])]);
+        let east_top = frame_boxes(
+            FRAMED_SLAB_EDGE,
+            &props(&[("facing", "east"), ("top", "true")]),
+        );
+        assert_eq!(east_top, vec![([8.0, 8.0, 0.0], [16.0, 16.0, 16.0])]);
+        let west = frame_boxes(
+            FRAMED_SLAB_EDGE,
+            &props(&[("facing", "west"), ("top", "false")]),
+        );
+        assert_eq!(west, vec![([0.0, 0.0, 0.0], [8.0, 8.0, 16.0])]);
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_slab_edge_facing_and_cycles_its_top() {
+        // `FramedSlabEdgeBlock.java:53-58,71-73`: PRIMARY is the default
+        // Y rotation and notifies the block entity (the mode default is
+        // TriState.DEFAULT for PRIMARY), so the camo carrier-rotates;
+        // SECONDARY cycles TOP and never notifies (TriState.FALSE).
+        let edge_props = pair_props(&[("facing", "south"), ("top", "false")]);
+        let spin =
+            frame_wrench(FRAMED_SLAB_EDGE, &edge_props, Spin::Clockwise).expect("slab edge turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let second = slab_edge_wrench_secondary(false);
+        assert_eq!(second.writes, pair_props(&[("top", "true")]));
+        assert_eq!(second.carrier, None);
+        assert_eq!(
+            slab_edge_wrench_secondary(true).writes,
+            pair_props(&[("top", "false")])
+        );
+    }
+
+    #[test]
+    fn a_placed_framed_slab_edge_takes_the_players_facing_and_the_clicks_half() {
+        // `FramedSlabEdgeBlock.java:39-45`: `withHorizontalFacing()`
+        // (`PlacementStateBuilder.java:70-88` — FACING_HOR is the
+        // placer's horizontal direction on every face) then `withTop()`
+        // (`:262-287` — UP is the bottom half, DOWN the top, a vertical
+        // face reads the clicked vertical half).
+        assert_eq!(
+            slab_edge_placement("east", "up", [100.25, 200.0, 100.25]),
+            Some(("east", false))
+        );
+        assert_eq!(
+            slab_edge_placement("west", "down", [100.25, 200.0, 100.25]),
+            Some(("west", true))
+        );
+        assert_eq!(
+            slab_edge_placement("south", "east", [100.0, 200.75, 100.25]),
+            Some(("south", true))
+        );
+        assert_eq!(
+            slab_edge_placement("north", "east", [100.0, 200.25, 100.75]),
+            Some(("north", false))
+        );
+        assert_eq!(slab_edge_placement("sideways", "up", [0.0, 0.0, 0.0]), None);
+        assert_eq!(
+            slab_edge_placement("east", "sideways", [0.0, 0.0, 0.0]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_framed_slab_edge_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_SLAB_EDGE));
+        assert!(is_frame_block(FRAMED_SLAB_EDGE));
+        assert!(!is_camo_block(FRAMED_SLAB_EDGE));
     }
 
     #[test]
