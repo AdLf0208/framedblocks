@@ -14,6 +14,7 @@
     "framedblocks:framed_panel",
     "framedblocks:framed_double_panel",
     "framedblocks:framed_corner_pillar",
-    "framedblocks:framed_pillar"
+    "framedblocks:framed_pillar",
+    "framedblocks:framed_post"
   ]
 }

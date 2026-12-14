@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships fourteen frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar}`),
+// `AbstractFramedBlock.getAppearance`). This port ships fifteen frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar,post}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -65,8 +65,12 @@ pub const FRAMED_CORNER_PILLAR: &str = "framedblocks:framed_corner_pillar";
 /// The pillar frame (`FBContent.BLOCK_FRAMED_PILLAR`): the central column
 /// along its axis, whose state carries `axis` only.
 pub const FRAMED_PILLAR: &str = "framedblocks:framed_pillar";
+/// The post frame (`FBContent.BLOCK_FRAMED_POST`): the narrow central
+/// column along its axis (the same `FramedPillarBlock` class as the
+/// pillar), whose state carries `axis` only.
+pub const FRAMED_POST: &str = "framedblocks:framed_post";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 14] = [
+pub const FRAMES: [&str; 15] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -81,6 +85,7 @@ pub const FRAMES: [&str; 14] = [
     FRAMED_DOUBLE_PANEL,
     FRAMED_CORNER_PILLAR,
     FRAMED_PILLAR,
+    FRAMED_POST,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -282,8 +287,10 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// slope panel Y-rotate their `facing` and notify
 /// the block entity, so their camo carrier-rotates with them
 /// (`FramedSlopeBlock.rotate` PRIMARY, `shouldNotifyBlockEntityOfWrenchRotation`
-/// = the mode default); the pillar cycles its axis in both modes and
-/// directions (`FramedPillarBlock.rotate:52-55`, `state.cycle(AXIS)`) and
+/// = the mode default); the pillar and the post (the same
+/// `FramedPillarBlock` class, `FBContent.java:278,282`) cycle their axis
+/// in both modes and directions (`FramedPillarBlock.rotate:52-55`,
+/// `state.cycle(AXIS)`) and
 /// never notifies (the default `TriState.FALSE`, `IFramedBlock.java:568-570`),
 /// so its carrier is `None`; the slab cycles its
 /// half property in both modes and directions (`FramedSlabBlock.rotate`),
@@ -310,7 +317,7 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
                 carrier: Some(spin),
             })
         }
-        FRAMED_PILLAR => {
+        FRAMED_PILLAR | FRAMED_POST => {
             let next = match prop_value(props, "axis") {
                 Some("x") => "y",
                 Some("y") => "z",
@@ -797,6 +804,7 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_PANEL => panel(&get("facing")),
         FRAMED_CORNER_PILLAR => corner_pillar(&get("facing")),
         FRAMED_PILLAR => pillar(&get("axis")),
+        FRAMED_POST => post(&get("axis")),
         // The double panel's own shape is the full cube (`Shapes.block()`,
         // `BlockType.java:85`); its two camos are cut to the two half panels
         // by [`double_panel_halves`].
@@ -1102,8 +1110,26 @@ fn pillar(axis: &str) -> Vec<Cuboid> {
     }]
 }
 
-/// The axis a placed framed pillar takes from the face it was clicked on
-/// (`FramedPillarBlock.getStateForPlacement`, `:43-49`:
+/// A framed post (`PillarShapes.POST`, `common/data/shapes/pillar/
+/// PillarShapes.java:16,21-39`: thickness 4 gives min 6, max 10, so the
+/// narrow central column `Block.box(0,6,6,16,10,10)` for X,
+/// `(6,0,6,10,16,10)` for Y and `(6,6,0,10,10,16)` for Z, keyed on `AXIS`
+/// alone; `BlockType.java:181` gives the post this generator where the
+/// pillar has thickness 8). The camo is cut to this same box upstream
+/// (`TemplateSpecs.post()`, `TemplateSpecs.java:380-384`, the POST
+/// template turned by the axis). An unrecognised axis reads as y, the
+/// placed/item-model default (`FramedPillarBlock.java:68-70`, shared).
+fn post(axis: &str) -> Vec<Cuboid> {
+    vec![match axis {
+        "x" => ([0.0, 6.0, 6.0], [16.0, 10.0, 10.0]),
+        "z" => ([6.0, 6.0, 0.0], [10.0, 10.0, 16.0]),
+        _ => ([6.0, 0.0, 6.0], [10.0, 16.0, 10.0]),
+    }]
+}
+
+/// The axis a placed framed pillar or post takes from the face it was
+/// clicked on (`FramedPillarBlock.getStateForPlacement`, `:43-49`, one
+/// class for both, `FBContent.java:278,282`:
 /// `getClickedFace().getAxis()` — down/up are y, north/south z, east/west
 /// x). `""` for no such face, when the placement writes nothing.
 #[must_use]
@@ -2314,6 +2340,69 @@ mod tests {
         assert!(FRAMES.contains(&FRAMED_PILLAR));
         assert!(is_frame_block(FRAMED_PILLAR));
         assert!(!is_camo_block(FRAMED_PILLAR));
+    }
+
+    #[test]
+    fn a_framed_post_is_the_narrow_column_box_per_axis() {
+        // `PillarShapes.POST` (`PillarShapes.java:16,21-32`): thickness 4,
+        // so min 6 and max 10 — a central 4x4 column spanning the block
+        // along its axis, keyed on AXIS alone (the post shares
+        // `FramedPillarBlock` with the pillar, `FBContent.java:282`).
+        let x = frame_boxes(FRAMED_POST, &props(&[("axis", "x")]));
+        assert_eq!(x, vec![([0.0, 6.0, 6.0], [16.0, 10.0, 10.0])]);
+        let y = frame_boxes(FRAMED_POST, &props(&[("axis", "y")]));
+        assert_eq!(y, vec![([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])]);
+        let z = frame_boxes(FRAMED_POST, &props(&[("axis", "z")]));
+        assert_eq!(z, vec![([6.0, 6.0, 0.0], [10.0, 10.0, 16.0])]);
+        for boxes in [&x, &y, &z] {
+            assert_eq!(volume(boxes), 256.0);
+        }
+        // Half the pillar's thickness per side: the post box sits strictly
+        // inside the pillar box on every axis.
+        let pillar_y = frame_boxes(FRAMED_PILLAR, &props(&[("axis", "y")]));
+        assert_eq!(volume(&pillar_y), 1024.0);
+        // An absent axis reads as the placed default (y).
+        assert_eq!(frame_boxes(FRAMED_POST, &props(&[])), y);
+    }
+
+    #[test]
+    fn the_wrench_cycles_the_framed_post_axis_in_both_directions_and_never_notifies() {
+        // Same class as the pillar (`FramedPillarBlock.rotate`, `:52-55`):
+        // `state.cycle(AXIS)` in both spins, and the block entity is never
+        // notified, so the camo does not carrier-rotate.
+        for spin in [Spin::Clockwise, Spin::Counterclockwise] {
+            let from_y = frame_wrench(FRAMED_POST, &pair_props(&[("axis", "y")]), spin)
+                .expect("post cycles");
+            assert_eq!(from_y.writes, pair_props(&[("axis", "z")]));
+            assert_eq!(from_y.carrier, None);
+        }
+        let from_z = frame_wrench(FRAMED_POST, &pair_props(&[("axis", "z")]), Spin::Clockwise)
+            .expect("post cycles");
+        assert_eq!(from_z.writes, pair_props(&[("axis", "x")]));
+        let from_x = frame_wrench(
+            FRAMED_POST,
+            &pair_props(&[("axis", "x")]),
+            Spin::Counterclockwise,
+        )
+        .expect("post cycles");
+        assert_eq!(from_x.writes, pair_props(&[("axis", "y")]));
+    }
+
+    #[test]
+    fn a_placed_framed_post_takes_its_axis_from_the_clicked_face() {
+        // `FramedPillarBlock.getStateForPlacement` (`:43-49`), shared with
+        // the pillar: the axis is the clicked face's axis.
+        assert_eq!(pillar_axis_for_face("east"), "x");
+        assert_eq!(pillar_axis_for_face("west"), "x");
+        assert_eq!(pillar_axis_for_face("north"), "z");
+        assert_eq!(pillar_axis_for_face("up"), "y");
+    }
+
+    #[test]
+    fn a_framed_post_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_POST));
+        assert!(is_frame_block(FRAMED_POST));
+        assert!(!is_camo_block(FRAMED_POST));
     }
 
     #[test]

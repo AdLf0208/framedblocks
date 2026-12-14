@@ -1,15 +1,15 @@
-//! FramedBlocks for Horizon — fourteen frame shapes whose camo is a real block.
+//! FramedBlocks for Horizon — fifteen frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
 //! (`minecraft:grass_block[snowy=true]`), split by [`camo_state`] and drawn with the properties
 //! the state carries; a block item still gives its block's default state. The full cube wears
 //! the camo block's own model; the slab, stairs, fence, fence gate, slope, slope panel and
-//! extended slope panel and panel and corner pillar and pillar wear its faces cut to
+//! extended slope panel and panel and corner pillar and pillar and post wear its faces cut to
 //! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
 //! frame instead, so a frame is never invisible. The double panel wears two camos, one cut
 //! to each of its two half panels. This is the same shape at the SDK: a
-//! [`BlockEntityPart`] on the fourteen frames owns the saved data, sends it to clients, and draws
+//! [`BlockEntityPart`] on the fifteen frames owns the saved data, sends it to clients, and draws
 //! it, and a [`BlockPart`] answers a frame's right click. The camo item a break gives back
 //! rides the loot roll; a frame placed with a block item in the off hand takes it as its camo
 //! through the frame item's [`ItemPart`].
@@ -44,9 +44,9 @@ use runtime::{
     CAMO_READ_USAGE, CAMO_TAG, CAMO_TWO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE,
     CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR,
     FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CORNER_PILLAR, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
-    FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR, FRAMED_REDSTONE_BLOCK,
-    FRAMED_SCREWDRIVER, FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_WRENCH, FRAMES, Held,
-    ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
+    FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR, FRAMED_POST,
+    FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_WRENCH,
+    FRAMES, Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
     MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
     applicator_apply, applicator_click, applicator_deposit, applicator_slot_key,
     applicator_withdraw, blueprint_click, blueprint_consume, blueprint_copy, blueprint_model,
@@ -86,6 +86,7 @@ impl Hooks for Mod {
                 FRAMED_DOUBLE_PANEL,
                 FRAMED_CORNER_PILLAR,
                 FRAMED_PILLAR,
+                FRAMED_POST,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
@@ -740,11 +741,14 @@ struct FrameItem;
 #[mod_api::horizon_part]
 impl ItemPart for FrameItem {
     fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
-        // A framed pillar takes its axis from the clicked face
-        // (`FramedPillarBlock.getStateForPlacement`, `:43-49`): the face's
-        // axis, written over the template default before anything else reads
-        // the placed state.
-        if event.stack.item().id(&*host) == FRAMED_PILLAR {
+        // A framed pillar or post takes its axis from the clicked face
+        // (`FramedPillarBlock.getStateForPlacement`, `:43-49`; one class
+        // for both, `FBContent.java:278,282`): the face's axis, written
+        // over the template default before anything else reads the
+        // placed state.
+        if event.stack.item().id(&*host) == FRAMED_PILLAR
+            || event.stack.item().id(&*host) == FRAMED_POST
+        {
             let face = match event.face {
                 BlockFace::Down => "down",
                 BlockFace::Up => "up",
