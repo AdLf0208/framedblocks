@@ -4819,3 +4819,207 @@ viewpoint) that gold fills the post's box against the framed pillar
 control from the same viewpoint, plus a `SELFTEST_POST` inverted leg to
 `FAIL`/`EXIT:1`. TDD red first (pure post box rule), patch bump, its own
 counterfactual.
+
+## Slice 0.2.20 — the blueprint stamp consumes one camo item in survival (PR #1946 item 5 fix, 2026-12-14)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.20**
+(real behaviour change: the package bytes changed). Class **content**, tier **deep**
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/blueprintconsume/` (`gate.log`, `red.log`,
+`unit.log`, `lint.log`, `lint2.log`, `package.log`, `package2.log`, `check-fits.log`,
+`check-fits-scoped.log`, `verify.log`, `e2e-main.log`, `e2e-main-keep.log`,
+`e2e-selftest.log`, `screens/blueprintconsume-stamped.png`); report
+`var/migration/slice-framedblocks-blueprintconsume.md`. Nothing is published by this
+slice — the orchestrator appends 0.2.20 to the retained PR (#1946) **and performs the
+entry surgery this fix needs: drop the pre-fix versions 0.2.10..0.2.19 and the revoked
+0.2.2 from the registry entry** (all of them stamp for free in survival). Registry entry
+toml versions were not edited by this slice.
+
+### The defect (PR #1946 review item 5, re-grepped at delivered 0.2.19)
+
+The blueprint's plain-click Apply stamped the copied camo and consumed nothing:
+`src/lib.rs:967-977` at 0.2.19 (`write_camo(...).then_some(SuccessServer)`, no
+`consume_one`, no inventory decrement — the same defect the reviewer cited at
+`src/lib.rs:744-753` in 0.2.16). Stamp a frame, break it, and the frame plus the camo
+item both come back: unlimited survival duplication of any camo-copyable item. The
+comment at `src/runtime.rs:1355-1358` (cited as `:1102-1103` at 0.2.16, lines shifted
+since) falsely stated the blueprint route consumes the item it stores: "the item
+routes (right click, off hand, blueprint) are untouched — they consume the item they
+store." Both are fixed here.
+
+### Gate first — verdicts with citations (`blueprintconsume/gate.log`)
+
+Upstream at `XFactHD/FramedBlocks` branch `26.1` commit `d048526f`:
+
+- **Refusal before apply:** `common/item/FramedBlueprintItem.java:137-139,144-184` —
+  `checkMissingMaterials` runs before `tryPlace`; creative (`instabuild`, `:145-148`)
+  always passes; survival refuses when `Inventory.countItem(item)` is below the
+  required material count (`:167-170`), materials being the copied block item
+  (`:250`) plus the merged camo drop stacks (`:252`, `:275-300`).
+- **Consume after success, survival only:** `:195-236` — only on a consuming result,
+  server-side, and only when not `instabuild` (`:201-203`), `consumeItems` shrinks
+  matching inventory stacks by the material counts. One camo = one item.
+- **No-item camo is free:** `:279-281` skips empty `dropCamo` stacks, so a camo whose
+  block has no drop item costs no inventory item.
+- **Port subset:** this port stamps the clicked existing frame (0.2.10 deviation 1),
+  so the copied frame's block item is not a material here — the frame already stands.
+  The camo item is the material: exactly one in survival, creative exempt, refused
+  when none is held. A copied-empty Clear carries no camo material and stays free.
+
+Pin/current-code verdicts (full text in `gate.log`): every other `write_camo` site
+consumes its item already (held apply, panel replacement, off-hand placement,
+applicator internal stack) or is operator-gated (command write); the blueprint Apply
+was the only dupe. The inventory surfaces are present and in-game-proved at this pin:
+`PlayerRef::inventory_slots` / `set_inventory_slot` (`src/lib.rs:1505,1516,1558,1579`),
+`take_count_from_inventory` (`src/lib.rs:1546`, the applicator undo route),
+`PlayerRef::is_creative`, and the applicator's write-then-clear rollback
+(`src/lib.rs:1202-1210`). No `blocked(<symbol>)` was needed; the entry-drop fallback
+did not apply.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `BlueprintConsume::{StampFree, ConsumeOne, Refuse}` + `blueprint_consume(creative, item, held)` — creative or no-item free, survival with held >= 1 consumes one, survival with none held refuses. The false `may_write_camo_by_command` comment corrected: the blueprint consumes one matching camo item from the inventory, it does not store the held stack. 3 tests. |
+| `src/lib.rs` | Blueprint Apply/Camo branch: count the camo item in the main inventory, apply the pure rule, refuse (return `None`, frame untouched) when unavailable, otherwise stamp then take exactly one via new `take_one_from_inventory` (clearing the stamp again if the take fails, the applicator rollback pattern). New `inventory_count_of` helper over `inventory_slots`. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.20; description states the stamp's survival cost and creative exemption. |
+| `tools/e2e.sh` | Phase 21 now gives the camo items its stamp consumes and asserts 3 to 2 parsed; new phase 32 (survival consume, survival refusal, creative free) + `SELFTEST_BLUEPRINT_CONSUME`. |
+
+### Deviations (recorded, not silent)
+
+1. **0.2.10 deviation 1 is superseded for the camo item.** "This port stamps the
+   clicked frame and consumes nothing" no longer holds: a survival camo stamp
+   consumes exactly one matching camo item and is refused without one. What remains
+   of that deviation: upstream places a new block and also consumes the copied
+   frame's block item; this port still stamps the existing frame and does not
+   consume a frame item.
+2. **The count/take scan covers the main inventory slots** (`inventory_slots`, the
+   `take_count_from_inventory` precedent). A camo stack held only in the off hand is
+   not counted, so a stamp that upstream would allow from an off-hand stack is
+   refused here until the item moves into the main inventory.
+3. **A camo with no item id stamps free in survival** (upstream's empty-drop skip):
+   it also returns no item on break, so there is no duplication vector.
+
+### TDD red → green
+
+Red first (`blueprintconsume/red.log`, forwarded `BUILD_LOCAL` unset): 3 new tests
+against the missing `blueprint_consume`/`BlueprintConsume` — 12 errors, `UNIT_EXIT:101`.
+The tests pin the duplication directly: survival with the camo held must consume one,
+with none held must refuse — the pre-fix code did neither. Green: **122 passed**
+(119 carried + 3), `cargo fmt --check` clean (first forwarded lint round showed fmt
+diffs in the new code only, applied from the diff), clippy `-D warnings` exit 0
+(`lint.log`, `lint2.log`).
+
+### In game (phase 32, launcher build at 11cd443, evidence `ports/_shared/evidence/framedblocks/blueprintconsume/`)
+
+Main leg `e2e-main.log` (canonical copy of `e2e-main-keep.log`): **PASS**, `EXIT:0`,
+phases 1–32 in one run (pillar 31, cornerpillar 30, doublepanel 29, framedpanel 28,
+extendedpanel 27, slopepanel 26, slope 25, applicator 24, camoauthz 23, blueprint 21
+and earlier legs green in the same run). Verbatim phase-32 and phase-21 readbacks:
+
+```
+== 32. the blueprint stamp consumes exactly one matching camo item in survival, refuses without one, and is free in creative ==
+  minecraft:gold_block held for the stamp: 3
+  minecraft:gold_block before the survival stamp: 4
+  minecraft:gold_block after the survival stamp: 3
+  gold pixels in blueprintconsume-stamped.png: 65007
+  refusal parsed: readout = none, emerald_block held = 0, frame unchanged
+  creative stamp parsed: readout = minecraft:emerald_block, emerald_block held = 0
+```
+
+Phase 21's stamp now reads `minecraft:gold_block before the blueprint stamp: 3` /
+`after: 2`. Phase 32's setup count was 3 at give time and 4 at stamp time (a ground
+gold item from phase 31's break was picked up during the copy waits); the assertion
+is the relative before/after parsed around the stamp — exactly one consumed, readout
+`= minecraft:gold_block (item minecraft:gold_block)`, frame state unchanged. The
+refusal leg copies an emerald camo with 0 emerald held: the click leaves the empty
+cube at `= none` (parsed), the frame state unchanged, the emerald count still 0. The
+creative leg stamps the same emerald copy with 0 held: it lands (readout parsed
+emerald) and consumes nothing. Counterfactual: `SELFTEST_BLUEPRINT_CONSUME=1`
+(`e2e-selftest.log`) asserts the camo count unchanged by the stamp -> **FAIL**,
+`EXIT:1` (parsed 3 to 2 in that leg).
+
+Vision (kept shot `screens/blueprintconsume-stamped.png`, opened with `read`): the
+previously empty framed cube draws as a solid gold block, the chat readout in frame
+reads `framedblocks camo 100 200 100 = minecraft:gold_block (item
+minecraft:gold_block)`, and the hotbar shows the gold stack at 3 with the blueprint in
+the first slot — vision agrees with the parsed 4 to 3; the in-script colour count is
+65,007 gold pixels (asserted >= 3,000). No discrepancy.
+
+### Ladder (11cd443)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` (forwarded, BUILD_LOCAL unset) | **122 passed**, 0 failed (`unit.log`) |
+| `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings` (forwarded) | exit 0 (`lint.log` first round: fmt diffs in new code only, applied; `lint2.log` clean, LINT_EXIT:0) |
+| `cargo horizon-mod build` ×2 (forwarded, BUILD_LOCAL unset) | **144,378 B**, sha256 `7f7c289c2444e408b992f5008a18915d19b35822a426c758b01c7bac29ba7b98` both times, byte-identical (`package.log`, `package2.log`); delivered root bytes are the build output copied to the port root |
+| `cargo horizon-mod check` (forwarded, HORIZON_SDK_BASE set) | `CHECK_EXIT:0` on the 0.2.20 root bytes (`check-fits.log`: `framedblocks 0.2.20 (native-mod, format native-1/11cd4438f756aa5ed1fb90802dfde0cf7a9e38be/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for 26.3)`, 144378 bytes, sha256 `7f7c289c...`) |
+| `cargo horizon-mod fits --build 11cd443` (forwarded first, then scoped BUILD_LOCAL=1) | forwarded failed logged at the exact step: `error: no SDK release for a build starting 11cd443`, `FITS_EXIT:2` (`check-fits.log`); scoped re-run `11cd443  made for`, `FITS_EXIT:0` (`check-fits-scoped.log`) |
+| `verify-sdk-package.py framedblocks` | 1/1, exit 0 (`verify.log`) |
+| in game, main (`e2e-main.log`) | **PASS**, `EXIT:0` (phases 1–32) |
+| in game, `SELFTEST_BLUEPRINT_CONSUME=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` |
+| `check-slice.py framedblocks --strict` / `check-e2e-logs.py framedblocks{,-e2e} --strict` | re-run fresh after this section; counts in the slice report |
+
+Build-route record (2026-12-13 tightening): test/lint, both package builds and the
+forwarded check ran **forwarded** (`BUILD_LOCAL` unset); the forwarded fits step
+failed logged at the exact step (remote runner has no SDK release for 11cd443,
+above), after which fits ran scoped `BUILD_LOCAL=1` with `HORIZON_SDK_BASE` set —
+the only scoped step. Slot status first: no framedblocks lease or waiter was running
+(nothing to adopt, none duplicated; 5/5 running, 16 waiting). Game legs ran
+`BUILD_LOCAL` unset via `launcher-game.sh` (main leg `--rebuild`; selftest leg reused
+the export).
+
+Package sha256 changed: publishable **yes** — the orchestrator appends 0.2.20 to the
+retained PR (#1946) and drops the pre-fix entry versions (0.2.10..0.2.19 and the
+revoked 0.2.2); this slice does not publish and did not edit the entry.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| survival blueprint stamp consumes exactly 1 camo item | `tested` | phase 32: counts parsed 4 to 3 around the stamp (3 to 2 in the selftest leg and in phase 21); readout `= minecraft:gold_block (item minecraft:gold_block)`; screenshot read, 65,007 gold px; `SELFTEST_BLUEPRINT_CONSUME` fails |
+| survival stamp with no matching camo held refused | `tested` | phase 32: emerald copy, 0 held parsed; readout stays `= none`, frame state `framed_cube` unchanged, emerald count still 0 |
+| creative blueprint stamp consumes 0 | `tested` | phase 32: same emerald copy in creative lands, readout parsed emerald, held stays 0 |
+| copied-empty blueprint clears (free) | `tested` | phase 21 leg unchanged, green in the same run |
+| camo with no item stamps free | `unit-tested only` | `blueprint_consume` None/empty -> StampFree tests; no in-game no-item camo leg |
+| off-hand-held camo item counted for a stamp | `not ported` (deviation 2) | main-inventory scan only, the `take_count_from_inventory` precedent |
+| upstream place-a-new-block apply + frame-item material | `not ported` | 0.2.10 deviation 1 remainder (deviation 1 above); stamp-on-frame instead |
+| blueprint/applicator on a double panel | `blocked(BlueprintData camo list)` | unchanged (gate C6); clicks pass untouched |
+| everything from the 0.2.19 tables | unchanged | phases 1–31 green in the same run (pillar 31, cornerpillar 30, doublepanel 29, framedpanel 28, extendedpanel 27, slopepanel 26, slope 25, applicator 24, camoauthz 23, blueprint 21 incl.) |
+
+### Changelog for the resubmission
+
+> Version 0.2.20 (supersedes 0.2.19). Review fix (PR #1946 item 5): the framed
+> blueprint's stamp now consumes its camo. In survival, stamping a copied camo
+> takes exactly one matching camo item from your inventory, and with none held
+> the stamp is refused and the frame is left unchanged; in creative the stamp is
+> free, as upstream. Before this version a survival player could stamp any copied
+> camo onto a frame for free and break it back into an item without limit — the
+> pre-fix versions 0.2.10 to 0.2.19 (and the revoked 0.2.2) are dropped from the
+> entry by the maintainer. `src/runtime.rs` gains the `blueprint_consume` rule
+> (3 tests, 122 total) and its false comment is corrected; the package is
+> 144,378 B, sha256
+> `7f7c289c2444e408b992f5008a18915d19b35822a426c758b01c7bac29ba7b98`.
+
+## Next slice
+
+The **framed post** (deep tier), from deviation 1's remaining list and the next
+registration after the pillar: `FBContent.java:282` `FRAMED_POST` (same
+`FramedPillarBlock` class as the pillar, `BlockType.FRAMED_POST`). Gate first on
+its shape/template/recipe with file:line verdicts — its state is expected to
+reuse the AXIS property, placement-axis and wrench-cycle rules gated for the
+pillar (`FramedPillarBlock.java:37-55`), with its own box (the post's `BlockType`
+shape generator) and jar recipe to confirm — then on the pin surfaces (declared
+`axis`, tuple shapes, shared frame block entity — all proved by the pillar
+slice). Why it fits the tier: same carrier, box-cut renderer and axis rules, one
+new box as the only new geometry, and it continues the pillar family the pillar
+slice started. The in-game assertion that would prove it: craft the framed post
+per its gated jar recipe (ingredient consumed parsed), place it by exact state,
+apply gold, read the camo back parsed exact, cycle its axis with the wrench
+parsed exact, assert in a read-opened east-profile screenshot (phase 31's
+viewpoint) that gold fills the post's box against the framed pillar control from
+the same viewpoint, plus a `SELFTEST_POST` inverted leg to `FAIL`/`EXIT:1`. TDD
+red first (pure post box rule), patch bump, its own counterfactual.

@@ -39,8 +39,8 @@ use camo_state::{CamoState, render_state};
 use runtime::{
     APPLICATOR_COUNT_TAG, APPLICATOR_ITEM_TAG, APPLICATOR_KEY, APPLICATOR_SELECTED_TAG,
     APPLICATOR_SLOTS, ApplicatorContent, ApplicatorGesture, BLUEPRINT_BLOCK_TAG,
-    BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE, BlueprintCopy,
-    BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_ITEM_TWO_TAG,
+    BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE, BlueprintConsume,
+    BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_ITEM_TWO_TAG,
     CAMO_READ_USAGE, CAMO_TAG, CAMO_TWO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE,
     CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR,
     FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CORNER_PILLAR, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
@@ -49,11 +49,11 @@ use runtime::{
     ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
     MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
     applicator_apply, applicator_click, applicator_deposit, applicator_slot_key,
-    applicator_withdraw, blueprint_click, blueprint_copy, blueprint_model, blueprint_stamp,
-    camo_cycle, camo_item_model, carrier_rotate, double_panel_half, double_panel_halves,
-    double_panel_replacement, frame_boxes, frame_item_model, is_frame_block, is_frame_block_entity,
-    is_marked_cube, item_preview, marked_overlay, may_be_camo, may_write_camo_by_command,
-    pillar_axis_for_face,
+    applicator_withdraw, blueprint_click, blueprint_consume, blueprint_copy, blueprint_model,
+    blueprint_stamp, camo_cycle, camo_item_model, carrier_rotate, double_panel_half,
+    double_panel_halves, double_panel_replacement, frame_boxes, frame_item_model, is_frame_block,
+    is_frame_block_entity, is_marked_cube, item_preview, marked_overlay, may_be_camo,
+    may_write_camo_by_command, pillar_axis_for_face,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -926,7 +926,10 @@ fn apply_stack_camo(
 /// copies this frame's block and camo onto the held blueprint (written back
 /// through the hand — the clone-write route `consume_one` already persists),
 /// and a plain click with a written blueprint stamps its camo here. A blank
-/// blueprint falls through, leaving the frame untouched.
+/// blueprint falls through, leaving the frame untouched. A survival stamp
+/// consumes exactly one matching camo item from the inventory (upstream's
+/// `consumeItems`; the held stack is the blueprint, not the camo) and is
+/// refused when none is held (`checkMissingMaterials`); creative is exempt.
 fn blueprint_click_frame(
     host: &mut dyn ServerHost,
     event: &UseItemOnEvent<'_>,
@@ -972,8 +975,34 @@ fn blueprint_click_frame(
                 if !runtime::is_camo_block(parsed_camo.block()) {
                     return None;
                 }
-                write_camo(host, level, click.pos, &canonical, item)
-                    .then_some(InteractionResult::SuccessServer)
+                // Upstream refuses the apply when the camo material is
+                // missing (`checkMissingMaterials`) and consumes it only
+                // after a successful place in survival (`consumeItems`):
+                // here that is exactly one matching camo item from the
+                // inventory (the held stack is the blueprint). Creative
+                // and a camo with no item are free (`blueprint_consume`).
+                let creative = player.is_creative(&*host) == Some(true);
+                let held = inventory_count_of(host, player, item);
+                match blueprint_consume(creative, Some(item), held) {
+                    BlueprintConsume::Refuse => None,
+                    BlueprintConsume::StampFree => {
+                        write_camo(host, level, click.pos, &canonical, item)
+                            .then_some(InteractionResult::SuccessServer)
+                    }
+                    BlueprintConsume::ConsumeOne => {
+                        if !write_camo(host, level, click.pos, &canonical, item) {
+                            return None;
+                        }
+                        if !take_one_from_inventory(host, player, item) {
+                            // The stamp landed but its item could not be
+                            // taken: clear it again rather than duplicate
+                            // (the applicator stamp's rollback, above).
+                            clear_camo(host, level, click.pos);
+                            return None;
+                        }
+                        Some(InteractionResult::SuccessServer)
+                    }
+                }
             }
             BlueprintStamp::Clear => {
                 clear_camo(host, level, click.pos).then_some(InteractionResult::SuccessServer)
@@ -1580,6 +1609,58 @@ fn take_count_from_inventory(
             count -= take;
         }
     }
+}
+
+/// How many of `item` the player's main inventory holds (`Inventory
+/// .countItem`, upstream's missing-materials check), summed over its slots.
+fn inventory_count_of(host: &mut dyn ServerHost, player: PlayerRef, item: &str) -> u32 {
+    let Ok(id) = Identifier::parse(item) else {
+        return 0;
+    };
+    let Some(key) = host.item_key(&id) else {
+        return 0;
+    };
+    let Some(slots) = player.inventory_slots(&*host) else {
+        return 0;
+    };
+    slots
+        .iter()
+        .filter(|(_, stack)| stack.item() == key)
+        .map(|(_, stack)| stack.count())
+        .sum()
+}
+
+/// Takes exactly one of `item` out of the player's main inventory (the first
+/// matching slot shrinks by one), answering whether it was taken. The
+/// blueprint stamp's consume route: the camo item is not the held stack, so
+/// `consume_one` (the hand route) cannot take it.
+fn take_one_from_inventory(host: &mut dyn ServerHost, player: PlayerRef, item: &str) -> bool {
+    let Ok(id) = Identifier::parse(item) else {
+        return false;
+    };
+    let Some(key) = host.item_key(&id) else {
+        return false;
+    };
+    let Some(slots) = player.inventory_slots(&*host) else {
+        return false;
+    };
+    for (slot, stack) in &slots {
+        if stack.item() != key || stack.count() == 0 {
+            continue;
+        }
+        let left = stack.count() - 1;
+        let kept = if left == 0 {
+            None
+        } else {
+            let mut reduced = stack.clone();
+            if reduced.set_count(left).is_err() {
+                continue;
+            }
+            Some(reduced)
+        };
+        return player.set_inventory_slot(host, *slot, kept).is_ok();
+    }
+    false
 }
 
 /// One click in an open applicator menu, routed by the slot's backing: a

@@ -521,6 +521,42 @@ pub fn blueprint_stamp(data: &BlueprintCopy) -> BlueprintStamp<'_> {
     }
 }
 
+/// What stamping a camo costs the player (`FramedBlueprintItem`): upstream
+/// refuses a survival apply whose materials are missing
+/// (`checkMissingMaterials`, `:137-184`) and consumes them from the
+/// inventory only after a successful place in survival
+/// (`consumeItems`, `:195-236`); creative (`instabuild`) always builds.
+/// This port stamps the clicked existing frame instead of placing a new
+/// block (0.2.10 deviation 1), so the frame item is not a material here —
+/// the camo item (the stack a break returns, `:275-281`) is: exactly one,
+/// or no stamp. A camo with no item costs nothing, as upstream skips its
+/// empty drop stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlueprintConsume {
+    /// Stamp without taking anything (creative, or a camo with no item).
+    StampFree,
+    /// Stamp, then take exactly one matching camo item from the inventory.
+    ConsumeOne,
+    /// Do not stamp: survival holds no matching camo item.
+    Refuse,
+}
+
+/// The cost of stamping a camo whose item is `item` when the player's
+/// inventory holds `held` of it: creative is exempt, a missing item id
+/// (a camo whose block has no item) is free, survival with none held
+/// refuses, and survival with at least one held consumes exactly one.
+#[must_use]
+pub fn blueprint_consume(creative: bool, item: Option<&str>, held: u32) -> BlueprintConsume {
+    let item = item.filter(|item| !item.is_empty());
+    if creative || item.is_none() {
+        BlueprintConsume::StampFree
+    } else if held >= 1 {
+        BlueprintConsume::ConsumeOne
+    } else {
+        BlueprintConsume::Refuse
+    }
+}
+
 /// The blueprint item's model: the written sheet when the stack carries a
 /// copy, the blank sheet otherwise (upstream's condition item model).
 pub fn blueprint_model(written: bool) -> &'static str {
@@ -1355,7 +1391,9 @@ pub const CAMO_WRITE_LEVEL: u8 = 2;
 /// Whether a command source at `permission_level` may write a camo through
 /// `/framedblocks camo <x> <y> <z> <state>`. The readout needs no level;
 /// the item routes (right click, off hand, blueprint) are untouched — they
-/// consume the item they store.
+/// consume the item they store (the held item for a right click or an
+/// off-hand application, one matching camo item from the inventory for a
+/// blueprint stamp; see [`blueprint_consume`]).
 pub fn may_write_camo_by_command(permission_level: u8) -> bool {
     permission_level >= CAMO_WRITE_LEVEL
 }
@@ -2874,6 +2912,53 @@ mod tests {
                 state: "minecraft:wheat",
                 item: ""
             }
+        );
+    }
+
+    #[test]
+    fn a_blueprint_stamp_in_survival_consumes_one_matching_camo_item() {
+        // Upstream `FramedBlueprintItem.consumeItems` (`:201-236`): a
+        // successful apply in survival takes the camo material (the item a
+        // break returns) from the player's inventory. Before this rule the
+        // port stamped with no consume at all — stamp + break returned the
+        // frame and the camo for free (PR #1946 item 5).
+        assert_eq!(
+            blueprint_consume(false, Some("minecraft:gold_block"), 3),
+            BlueprintConsume::ConsumeOne
+        );
+        assert_eq!(
+            blueprint_consume(false, Some("minecraft:gold_block"), 1),
+            BlueprintConsume::ConsumeOne
+        );
+    }
+
+    #[test]
+    fn a_blueprint_stamp_without_the_camo_item_in_survival_is_refused() {
+        // Upstream `checkMissingMaterials` (`:137-184`): survival with
+        // countItem below the required material FAILs before anything is
+        // placed or stamped.
+        assert_eq!(
+            blueprint_consume(false, Some("minecraft:gold_block"), 0),
+            BlueprintConsume::Refuse
+        );
+    }
+
+    #[test]
+    fn a_blueprint_stamp_in_creative_or_without_a_camo_item_is_free() {
+        // Creative always builds (`instabuild`, `:145-148`,`:201`); a camo
+        // whose block has no drop item costs no inventory item upstream
+        // (`getCamoStacksMerged` skips empty drops, `:279-281`).
+        assert_eq!(
+            blueprint_consume(true, Some("minecraft:gold_block"), 0),
+            BlueprintConsume::StampFree
+        );
+        assert_eq!(
+            blueprint_consume(false, None, 0),
+            BlueprintConsume::StampFree
+        );
+        assert_eq!(
+            blueprint_consume(false, Some(""), 0),
+            BlueprintConsume::StampFree
         );
     }
 
