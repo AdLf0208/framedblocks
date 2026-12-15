@@ -52,6 +52,12 @@ jobs:
               libxkbcommon0 libxkbcommon-x11-0 libgl1 libegl1 libfontconfig1-dev libxkbcommon-dev libxcb1-dev \
               libwayland-dev libvulkan-dev libxkbcommon-x11-dev python3-pil > /dev/null
             echo "apt done"
+            echo "python3: $(command -v python3) $(python3 --version 2>&1)"
+            python3 -c 'import PIL; print("PIL ok", PIL.__version__)' || {
+              python3 -m ensurepip --default-pip > /dev/null 2>&1 || true
+              python3 -m pip install --break-system-packages pillow
+            }
+            python3 -c 'import PIL; print("PIL ready", PIL.__version__)'
             ldd --version | head -1 || true
             df -h / | tail -n 1
             mkdir -p /tmp/opencode
