@@ -3,7 +3,7 @@
 # another block and whose client renderer draws that block in the frame's place.
 #
 # STATUS (2026-11-21): this scenario needs a game built by the launcher with this
-# flat SDK package (`ports/tools/launcher-game.sh run framedblocks` does the build and
+# flat SDK package (`ports/tools/gh-slice.sh (hosted) framedblocks` does the build and
 # the run), because a native mod is compiled into `horizon-client`. The prepared 26.3
 # resources and `jq` are needed too. The flat package carries `assets/` and `data/`
 # inside itself; `CONTROL_GAME` (the same Nightly without the package) is the control
@@ -186,6 +186,13 @@
 #      integrated world's owner keeps level 4 whatever `/deop` says (measured
 #      in other ports), so no deop probe is used. The same guest runs the
 #      readout first, so its write refusal proves the gate, not a dead guest.
+#  44. The framed centered panel: panel + hammer craft it (and back, both
+#      ingredients consumed, result parsed), the placed north state stores
+#      gold by right click (one consumed, readout parsed) and cycles
+#      north <-> east with the wrench in both spins without touching its
+#      camo, and from the east its gold band fills both image halves while
+#      the framed-panel control's fills only the north half (both below the
+#      cube's un-cut count), and a break drops centered panel + camo.
 #
 # COUNTERFACTUAL=1 repeats the identical scenario with a diamond block and
 # requires diamond, not gold: a renderer that ignored the stored camo, or one
@@ -225,8 +232,21 @@
 # only lived in the renderer would still fail.
 set -euo pipefail
 
-CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CLONE/ports/framedblocks
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
+# The pixel counters need Pillow. A hosted image can put an interpreter
+# without Pillow first on PATH (measured on CircleCI: python3 is 3.15.2)
+# while the distro python that `python3-pil` installs into has it, so pick
+# the first interpreter that can import PIL.
+PIL_PYTHON=python3
+if ! "$PIL_PYTHON" -c 'import PIL' >/dev/null 2>&1; then
+    for _py in /usr/bin/python3 /usr/local/bin/python3; do
+        if [ -x "$_py" ] && "$_py" -c 'import PIL' >/dev/null 2>&1; then
+            PIL_PYTHON=$_py
+            break
+        fi
+    done
+fi
 # A launcher-built game carries the mod; the control binary is the campaign's
 # shared one, published at `ports/_shared/bin/horizon-7ec3f5b/` for this pin
 # (`ports/tools/shared-bin.sh env`); point CTL elsewhere only at a `horizon-ctl`
@@ -352,6 +372,48 @@ SELFTEST_HALFPILLAR=${SELFTEST_HALFPILLAR:-0}
 # leaves the north half empty), so the run must FAIL: the proof the
 # phase-36 half-band assertion can fail.
 SELFTEST_SLABEDGE=${SELFTEST_SLABEDGE:-0}
+# SELFTEST_THREEWAYPILLAR=1 asserts the threeway corner pillar's up-north
+# region stayed empty like a slab edge's (it does not: the NE top
+# quadrant fills it), so the run must FAIL: the proof the phase-37
+# three-quadrant assertion can fail.
+SELFTEST_THREEWAYPILLAR=${SELFTEST_THREEWAYPILLAR:-0}
+# SELFTEST_PILLARSOCKET=1 asserts the pillar socket's up-centre gold
+# reached the plain bottom slab control's (it does not: the seated
+# column replaces the centre of the slab's top face there), so the run
+# must FAIL: the proof the phase-38 column assertion can fail.
+SELFTEST_PILLARSOCKET=${SELFTEST_PILLARSOCKET:-0}
+# SELFTEST_SPLITSOCKET=1 asserts the split pillar socket's up-centre
+# cyan (its diamond-camo'd column) is absent (it is not: the column draws
+# there), so the run must FAIL: the proof the phase-39 per-part cut
+# assertion can fail.
+SELFTEST_SPLITSOCKET=${SELFTEST_SPLITSOCKET:-0}
+# SELFTEST_DOUBLESLOPE=1 asserts the double slope's upper-left region drew no
+# cyan (it does: the second half's camo cuts there), so the run must FAIL:
+# the proof the phase-40 per-half cut assertion can fail.
+SELFTEST_DOUBLESLOPE=${SELFTEST_DOUBLESLOPE:-0}
+# SELFTEST_DOUBLESTAIRS=1 asserts the double stairs' second part stayed below
+# the first part's gold (it does not: the slab edge's band is the smaller
+# visible area), so the run must FAIL: the proof the phase-41 per-part cut
+# assertion can fail.
+SELFTEST_DOUBLESTAIRS=${SELFTEST_DOUBLESTAIRS:-0}
+# SELFTEST_VERTICALDOUBLESTAIRS=1 asserts the vertical double stairs' second
+# part's camo sat in the lower band instead of the upper half its shape names
+# (it does not), so the run must FAIL: the proof the phase-42 band assertion
+# can fail. The workflow's selftest_name input can carry the name too.
+SELFTEST_VERTICALDOUBLESTAIRS=${SELFTEST_VERTICALDOUBLESTAIRS:-0}
+# SELFTEST_VERTICALSTAIRS=1 asserts the vertical stairs' upper-south band
+# reached half its upper-north band's gold (it does not: the top_ccw wedge
+# leaves the upper-south band empty), so the run must FAIL: the proof the
+# phase-43 band assertion can fail.
+SELFTEST_VERTICALSTAIRS=${SELFTEST_VERTICALSTAIRS:-0}
+# SELFTEST_VERTICALDOUBLESTAIRS_RECIPE=1 asserts the vertical double stairs
+# grid gave a framed vertical stairs (it gives the double stairs), so the run
+# must FAIL: the proof the phase-42 recipe assertion can fail.
+SELFTEST_VERTICALDOUBLESTAIRS_RECIPE=${SELFTEST_VERTICALDOUBLESTAIRS_RECIPE:-0}
+# SELFTEST_CENTEREDPANEL=1 asserts the centered panel's south image half fell
+# below half its north half (it does not: the band is centred), so the run must
+# FAIL: the proof the phase-44 centred-band assertion can fail.
+SELFTEST_CENTEREDPANEL=${SELFTEST_CENTEREDPANEL:-0}
 # KEEP=1 keeps the scratch folder (screenshots and the world) after the run, for a leg
 # that has to be looked at rather than read.
 KEEP=${KEEP:-0}
@@ -413,7 +475,7 @@ select_item() { # item
 
 # The central 40% x 40% of the frame: the block, without the hand or the HUD.
 count_colour() {
-    python3 - "$1" "$2" <<'PY'
+    "$PIL_PYTHON" - "$1" "$2" <<'PY'
 import sys
 from PIL import Image
 path, kind = sys.argv[1], sys.argv[2]
@@ -467,7 +529,23 @@ print(count)
 PY
 }
 
-shot() { ctl screenshot "$1" >/dev/null; }
+# Take a screenshot. The hosted export protocol uploads `e2e-shots/**` as the
+# 1-day `e2e-shots-<runid>` artifact (the agent read-opens them locally and then
+# deletes them), so every kept shot is also copied into SHOT_DIR when it is set;
+# the repeated stability polls stay out of it.
+SHOT_DIR=${SHOT_DIR:-}
+shot() {
+    ctl screenshot "$1" >/dev/null
+    if [ -n "$SHOT_DIR" ]; then
+        case $(basename "$1") in
+            *.poll.png) ;;
+            *)
+                mkdir -p "$SHOT_DIR"
+                cp "$1" "$SHOT_DIR/$(basename "$1")" 2>/dev/null || true
+                ;;
+        esac
+    fi
+}
 expect_colour() { # file colour minimum message
     local n
     n=$(count_colour "$1" "$2")
@@ -500,12 +578,14 @@ expect_more_colour() { # more less colour delta message
 # chat line, so wait for the newest matching line to change.
 camo_read() {
     local prev line i=0
-    prev=$(ctl messages 40 | jq -r '.chat[]' | grep -F "framedblocks camo $1 $2 $3 =" | head -1 || true)
+    prev=$(ctl messages 40 | jq -r '(.chat // [])[]' | grep -F "framedblocks camo $1 $2 $3 =" | head -1 || true)
     ctl chat "/framedblocks camo $1 $2 $3" >/dev/null
     while [ "$i" -lt 40 ]; do
         ctl wait 2 >/dev/null
-        line=$(ctl messages 40 | jq -r '.chat[]' | grep -F "framedblocks camo $1 $2 $3 =" | head -1 || true)
-        if [ "$line" != "$prev" ]; then
+        line=$(ctl messages 40 | jq -r '(.chat // [])[]' | grep -F "framedblocks camo $1 $2 $3 =" | head -1 || true)
+        # An empty reply is a transient ctl read (a null chat list or a
+        # truncated socket answer), not the server's readout: keep polling.
+        if [ -n "$line" ] && [ "$line" != "$prev" ]; then
             echo "$line"
             return
         fi
@@ -654,9 +734,13 @@ echo "  $CAMO before: $before_count, after: $after_count"
 [ "$after_count" -eq $((before_count - 1)) ] || fail "applying the camo did not consume one $CAMO"
 expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the block entity does not store the applied camo"
 if [ "$SELFTEST" = 1 ]; then
-    echo "== SELFTEST: the applied camo must read minecraft:diamond_block (it does not) =="
+    # The hosted SELFTEST step accepts only an inversion whose log carries its
+    # marker (`(selftest, must fail)` for the generic leg, `(selftest: must
+    # fail)` for a family one): a leg that exits non-zero elsewhere is retried,
+    # never accepted (template-pipeline.yml SELFTEST step).
+    echo "== SELFTEST: the applied camo must read minecraft:diamond_block (selftest, must fail) =="
     expect_camo "$FX" "$FY" "$FZ" "minecraft:diamond_block" \
-        "selftest: the stored camo was asserted to be a diamond block"
+        "selftest: the stored camo was asserted to be a diamond block (selftest, must fail)"
 fi
 AFTER=$SCRATCH/after.png
 shot "$AFTER"
@@ -741,7 +825,7 @@ expect_more_colour "$SNOWY" "$PLAIN_STATE" snow 6000 \
 # A property the block does not have is refused, and the stored camo is untouched.
 ctl chat "/framedblocks camo $FX $FY $FZ minecraft:stone[nope=1]" >/dev/null
 ctl wait 10 >/dev/null
-refusal=$(ctl messages 40 | jq -r '.chat[]' | grep -F "is not a block state" | head -1 || true)
+refusal=$(ctl messages 40 | jq -r '(.chat // [])[]' | grep -F "is not a block state" | head -1 || true)
 echo "  refusal: $refusal"
 [ -n "$refusal" ] || fail "a property the block does not have was not refused"
 expect_camo "$FX" "$FY" "$FZ" "minecraft:grass_block[snowy=true]" \
@@ -1014,7 +1098,7 @@ echo "== 12. connected fence bars and the corner stair step draw in place =="
 # file colour x0 y0 x1 y1. The stair-corner proof below is a region count, not
 # a wide-crop total, so this is the counter it uses.
 count_in_box() { # file colour x0 y0 x1 y1
-    python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+    "$PIL_PYTHON" - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
 import sys
 from PIL import Image
 path, kind = sys.argv[1], sys.argv[2]
@@ -1062,7 +1146,7 @@ PY
 # 0.2.7 shots: a 60x60 px frame at 1280x720), inset 6 px to the icon. Prints
 # "gold cyan brown slime red".
 hotbar_counts() { # file
-    python3 - "$1" <<'PY'
+    "$PIL_PYTHON" - "$1" <<'PY'
 import sys
 from PIL import Image
 image = Image.open(sys.argv[1]).convert("RGB")
@@ -1102,6 +1186,74 @@ for y in range(y0, y1):
 print(" ".join(str(c) for c in counts))
 PY
 }
+# Poll-until-stable median predicates (phase37fix, 2026-12-15): a single
+# frame right after teleport/aim is taken at unsettled framing (player
+# still settling, aim interpolating), and hosted lavapipe frame timing
+# differs from local — the phase-12 south wide-count ratio failed hosted
+# on single frames while the same binary passes locally and the frames
+# themselves show the bars present (CircleCI read-open verdict). These
+# helpers settle the player position, aim once, then poll every 0.2s until the last 3
+# counts span <=3% (or <=5px), budget 25 polls, then the predicate value
+# is the median of that stable window; exhausting the budget is a FAIL.
+# Thresholds and control differentials are unchanged, so a missing bar
+# (post-only count) still fails: the median of a post-only scene is the
+# post-only count.
+median_of() { # ints... -> median
+    printf '%s\n' "$@" | sort -n | sed -n "$(( ($# + 1) / 2 ))p"
+}
+stable3() { # a b c -> success when span <=3% of median (or <=5px)
+    local a=$1 b=$2 c=$3 med lo hi
+    med=$(median_of "$a" "$b" "$c")
+    lo=$(printf '%s\n' "$a" "$b" "$c" | sort -n | head -n 1)
+    hi=$(printf '%s\n' "$a" "$b" "$c" | sort -n | tail -n 1)
+    [ $((hi - lo)) -le 5 ] && return 0
+    [ $((hi - lo)) -le $((med * 3 / 100)) ]
+}
+stable_wide_median() { # basepng aimcmd... -- echoes median wide count; leaves last frame at basepng
+    local base=$1; shift
+    # Settle first: poll the player position until 3 reads agree (0.2s
+    # apart, budget 25), because a still-falling/settling player walks
+    # the framing during the shot polls (measured: connected counts
+    # drifting 15068 -> 5881 across polls, run 49578257126). Then aim
+    # ONCE (re-aiming per poll walks the camera the same way) and poll
+    # shots only.
+    local -a spos=()
+    local si=0
+    while [ $si -lt 25 ]; do
+        spos+=("$(ctl state 2>/dev/null | jq -c 'try (.player.pos // .pos) catch []' 2>/dev/null || echo '[]')")
+        si=$((si + 1))
+        if [ "${#spos[@]}" -ge 3 ]; then
+            local sn=${#spos[@]}
+            if [ "${spos[$((sn-3))]}" = "${spos[$((sn-2))]}" ] && [ "${spos[$((sn-2))]}" = "${spos[$((sn-1))]}" ]; then
+                break
+            fi
+        fi
+        sleep 0.2
+    done
+    [ "${#spos[@]}" -ge 3 ] || fail "the player position never settled before $base"
+    "$@" >/dev/null 2>&1 || true
+    sleep 0.2
+    local -a vals=()
+    local i=0 c
+    while [ $i -lt 25 ]; do
+        shot "$base.poll.png"
+        c=$(count_colour "$base.poll.png" "${PRESENT}wide")
+        vals+=("$c")
+        i=$((i + 1))
+        if [ "${#vals[@]}" -ge 3 ]; then
+            local n=${#vals[@]}
+            if stable3 "${vals[$((n-3))]}" "${vals[$((n-2))]}" "${vals[$((n-1))]}"; then
+                cp "$base.poll.png" "$base"
+                median_of "${vals[$((n-3))]}" "${vals[$((n-2))]}" "${vals[$((n-1))]}"
+                echo "  (stable median of ${#vals[@]} polls: ${vals[*]})" >&2
+                return 0
+            fi
+        fi
+        sleep 0.2
+    done
+    fail "the wide count at $base never stabilised in 25 polls (values: ${vals[*]})"
+}
+
 # Geometry the assertions are derived from (runtime.rs `fence`/`stairs`,
 # texels, 16 to a block): the post is 4x16x4; each connection adds two bars of
 # 2x3x6. Seen square-on from a connected side, the post's face toward the
@@ -1130,20 +1282,24 @@ fence_shot() { # label state -- sets FENCE_SOUTH / FENCE_EAST gold counts
     ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
     ctl wait 10 >/dev/null
     expect_camo "$FX" "$FY" "$FZ" "$CAMO" "the $label fence did not store the camo"
+    # The previous leg's break drops a gold item entity, and the wide crop
+    # counts it: its pickup during the polls is the measured drift
+    # (run 49888020626: connected-east 20531 -> 14401, never stable).
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    # Noon before every measured shot: a long run drifts toward dusk, and
+    # dimmer gold faces lose pixels to the predicate (the stair_shot fix).
+    ctl command "time set 6000" >/dev/null
+    ctl wait 5 >/dev/null
     ctl tp "$PX" "$PY" "$PZ" >/dev/null
     ctl wait 20 >/dev/null
-    aim
     local south=$SCRATCH/conn-fence-$label-south.png
-    shot "$south"
-    FENCE_SOUTH=$(count_colour "$south" "${PRESENT}wide")
-    echo "  $label fence from the south: $FENCE_SOUTH ${PRESENT}wide pixels in $(basename "$south")"
+    FENCE_SOUTH=$(stable_wide_median "$south" aim)
+    echo "  $label fence from the south: $FENCE_SOUTH ${PRESENT}wide pixels (median) in $(basename "$south")"
     ctl tp 102 "$PY" 100 >/dev/null
     ctl wait 20 >/dev/null
-    aim
     local east=$SCRATCH/conn-fence-$label-east.png
-    shot "$east"
-    FENCE_EAST=$(count_colour "$east" "${PRESENT}wide")
-    echo "  $label fence from the east: $FENCE_EAST ${PRESENT}wide pixels in $(basename "$east")"
+    FENCE_EAST=$(stable_wide_median "$east" aim)
+    echo "  $label fence from the east: $FENCE_EAST ${PRESENT}wide pixels (median) in $(basename "$east")"
     ctl tp "$PX" "$PY" "$PZ" >/dev/null
     ctl wait 10 >/dev/null
     aim
@@ -1588,7 +1744,7 @@ echo "  shape3 stair derivation (north, SW quarter is the far-west quarter): inn
 # centre landing, verified block_pos, double aim, noon), because one landing
 # must serve closed, open and in-wall alike for the region differentials.
 gold_top_row() { # file colour -- topmost matching row (px) in the centre band
-    python3 - "$1" "$2" <<'PY'
+    "$PIL_PYTHON" - "$1" "$2" <<'PY'
 import sys
 from PIL import Image
 path, kind = sys.argv[1], sys.argv[2]
@@ -1652,15 +1808,40 @@ gate14_view() { # label -- sets GATE_WIDE GATE_CENTRE GATE_SIDE GATE_TOP
     ctl command "kill @e[type=minecraft:item]" >/dev/null || true
     echo "  $label gate viewpoint south player: $pos"
     local p=$SCRATCH/shape3-gate-$label-south.png
-    shot "$p"
-    GATE_WIDE=$(count_colour "$p" "${PRESENT}wide")
-    GATE_CENTRE=$(count_in_box "$p" "$PRESENT" 0.47 0.35 0.53 0.65)
-    local side_l side_r
-    side_l=$(count_in_box "$p" "$PRESENT" 0.40 0.35 0.45 0.65)
-    side_r=$(count_in_box "$p" "$PRESENT" 0.55 0.35 0.60 0.65)
-    GATE_SIDE=$((side_l + side_r))
-    GATE_TOP=$(gold_top_row "$p" "$PRESENT")
-    echo "  $label gate from the south: wide=$GATE_WIDE centre=$GATE_CENTRE side=$GATE_SIDE (L=$side_l R=$side_r) top_row=$GATE_TOP in $(basename "$p")"
+    # Poll-until-stable median (phase37fix): same unsettled-framing hazard
+    # as phase 12 hosted (open side band read 5034 on a single unsettled
+    # frame vs closed 12628, run 49575163055); re-aim fixed point per poll.
+    local -a poll_w=() poll_c=() poll_s=() poll_t=()
+    local poll_i=0 poll_ok=0 side_l side_r
+    while [ $poll_i -lt 25 ]; do
+        shot "$p.poll.png"
+        poll_w+=("$(count_colour "$p.poll.png" "${PRESENT}wide")")
+        poll_c+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.47 0.35 0.53 0.65)")
+        side_l=$(count_in_box "$p.poll.png" "$PRESENT" 0.40 0.35 0.45 0.65)
+        side_r=$(count_in_box "$p.poll.png" "$PRESENT" 0.55 0.35 0.60 0.65)
+        poll_s+=("$((side_l + side_r))")
+        poll_t+=("$(gold_top_row "$p.poll.png" "$PRESENT")")
+        poll_i=$((poll_i + 1))
+        if [ $poll_i -ge 3 ]; then
+            local pn=${#poll_w[@]}
+            if stable3 "${poll_w[$((pn-3))]}" "${poll_w[$((pn-2))]}" "${poll_w[$((pn-1))]}" \
+               && stable3 "${poll_c[$((pn-3))]}" "${poll_c[$((pn-2))]}" "${poll_c[$((pn-1))]}" \
+               && stable3 "${poll_s[$((pn-3))]}" "${poll_s[$((pn-2))]}" "${poll_s[$((pn-1))]}" \
+               && stable3 "${poll_t[$((pn-3))]}" "${poll_t[$((pn-2))]}" "${poll_t[$((pn-1))]}"; then
+                poll_ok=1
+                break
+            fi
+        fi
+        sleep 0.2
+    done
+    [ "$poll_ok" = 1 ] || fail "the $label gate view never stabilised in 25 polls (wide: ${poll_w[*]})"
+    cp "$p.poll.png" "$p"
+    local pn=${#poll_w[@]}
+    GATE_WIDE=$(median_of "${poll_w[$((pn-3))]}" "${poll_w[$((pn-2))]}" "${poll_w[$((pn-1))]}")
+    GATE_CENTRE=$(median_of "${poll_c[$((pn-3))]}" "${poll_c[$((pn-2))]}" "${poll_c[$((pn-1))]}")
+    GATE_SIDE=$(median_of "${poll_s[$((pn-3))]}" "${poll_s[$((pn-2))]}" "${poll_s[$((pn-1))]}")
+    GATE_TOP=$(median_of "${poll_t[$((pn-3))]}" "${poll_t[$((pn-2))]}" "${poll_t[$((pn-1))]}")
+    echo "  $label gate from the south (stable median of $pn polls): wide=$GATE_WIDE centre=$GATE_CENTRE side=$GATE_SIDE top_row=$GATE_TOP in $(basename "$p")"
 }
 gate14_break() { # label
     ctl tp "$PX" "$PY" "$PZ" >/dev/null
@@ -1721,7 +1902,21 @@ echo "== 15. an explosion break returns the camo beside the frame =="
 # The player-break return is the unchanged path proven in phases 4-14 of this
 # same run.
 ground_count() { # item
-    { ctl entities 16 minecraft:item 2>/dev/null | jq -r --arg i "$1" '[.entities[] | select(.kind == "item") | select(.item.item == $i) | .item.count] | add // 0'; } || echo 0
+    # A transient ctl failure is not "no drop": retry, and only a successful
+    # query may answer (an empty one answers 0). The old `|| echo 0` reported
+    # a lost camo when the socket hiccuped (run 49971439954).
+    local attempt out counted
+    for attempt in 1 2 3 4 5; do
+        out=$(ctl entities 16 minecraft:item 2>/dev/null) || out=""
+        counted=$(printf '%s' "$out" | jq -r --arg i "$1" \
+            '[(.entities // [])[] | select(.kind == "item") | select(.item.item == $i) | .item.count] | add // 0' 2>/dev/null) || counted=""
+        if [ -n "$counted" ]; then
+            printf '%s\n' "$counted"
+            return 0
+        fi
+        ctl wait 10 >/dev/null
+    done
+    fail "the ground item query failed five times (ctl entities 16 minecraft:item)"
 }
 explosion_leg() { # label camoed
     local label=$1 camoed=$2 ground_frame ground_camo
@@ -2160,6 +2355,11 @@ ctl wait 10 >/dev/null
 ctl place "$FX" "$FY" "$FZ" >/dev/null
 ctl wait 20 >/dev/null
 expect_camo "$FX" "$FY" "$FZ" "$CAMO" "placing the camo'd framed item did not put its camo on the frame"
+# A leftover ground stack of the same item merges with this break's drop and
+# the reply counts the merged stack (run 49978829429 read gold 2). Clear the
+# ground first so the count is this break's own.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl wait 10 >/dev/null
 placed_drops=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
 echo "  break of the placed camo'd item: $placed_drops"
 placed_frame=$(echo "$placed_drops" | jq -r '.drops["framedblocks:framed_cube"] // 0')
@@ -2595,7 +2795,7 @@ ctl command "setblock $CX $CY $CZ minecraft:chest" >/dev/null
 ctl wait 20 >/dev/null
 ctl chat "/framedblocks camo $CX $CY $CZ minecraft:gold_block" >/dev/null
 ctl wait 10 >/dev/null
-PATCH_LINE=$(ctl messages 40 | jq -r '.chat[]' | grep -F "framedblocks camo $CX $CY $CZ =" | head -1 || true)
+PATCH_LINE=$(ctl messages 40 | jq -r '(.chat // [])[]' | grep -F "framedblocks camo $CX $CY $CZ =" | head -1 || true)
 echo "  patch on a chest: $PATCH_LINE"
 [ "$PATCH_LINE" = "framedblocks camo $CX $CY $CZ = no framed block there" ] \
     || fail "a camo patch onto a foreign block entity was not refused by kind: $PATCH_LINE"
@@ -5013,6 +5213,2023 @@ sedge_camo_drop=$(echo "$sedge_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
 ctl command "clear @s" >/dev/null
 ctl wait 10 >/dev/null
 
+echo "== 37. the framed threeway corner pillar wears its gold camo cut to its three quadrants, crafted corner pillar over slab edge =="
+# Start from a known-empty inventory and ground (phase 36's drops may
+# still be about): kill the ground items and clear, the phase-36 pattern,
+# so the craft counts below are exact.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe first (the jar shaped pattern P/E -> 1 threeway corner pillar;
+# P = framed corner pillar in the top slot 100, E = framed slab edge in
+# the middle slot 103), the crafting table still at (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed threeway corner pillar recipe"
+cpillars_before=$(count_item framedblocks:framed_corner_pillar)
+sedges_before37=$(count_item framedblocks:framed_slab_edge)
+three_before=$(count_item framedblocks:framed_threeway_corner_pillar)
+ctl give framedblocks:framed_corner_pillar 1 >/dev/null
+ctl give framedblocks:framed_slab_edge 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_corner_pillar 1 >/dev/null
+wait_item framedblocks:framed_slab_edge 1 >/dev/null
+fill_grid framedblocks:framed_corner_pillar 100
+fill_grid framedblocks:framed_slab_edge 103
+return_cursor
+echo "  framed threeway corner pillar grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_threeway_corner_pillar 1" ] || fail "the framed threeway corner pillar recipe (P/E) did not give 1 framed_threeway_corner_pillar"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item framedblocks:framed_corner_pillar)" -eq "$cpillars_before" ] || fail "the framed threeway corner pillar recipe did not consume its framed corner pillar"
+[ "$(count_item framedblocks:framed_slab_edge)" -eq "$sedges_before37" ] || fail "the framed threeway corner pillar recipe did not consume its framed slab edge"
+[ "$(count_item framedblocks:framed_threeway_corner_pillar)" -eq $((three_before + 1)) ] || fail "the framed threeway corner pillar recipe did not give exactly 1 threeway corner pillar"
+# Place a south-facing bottom-half threeway corner pillar by its exact
+# state (SE full quadrant + SW and NE top quadrants; the NW quadrant is
+# missing), prove its block entity exists (`none`), then apply gold by a
+# survival right click from phase 30's verified south viewpoint: the
+# south face there is the SE full quadrant's east half plus the SW top
+# quadrant, so the centre aim crosses gold-bearing face.
+THREEWAY_STATE_STR='framedblocks:framed_threeway_corner_pillar[facing=south,top=false]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $THREEWAY_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+THREEWAY_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed threeway corner pillar state: $THREEWAY_STATE"
+frame_is "$THREEWAY_STATE_STR" \
+    || fail "the placed framed threeway corner pillar is not the south-facing bottom-half threeway corner pillar (state: $THREEWAY_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the framed threeway corner pillar has no block entity on its template"
+ctl give "$CAMO" 3 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+three_gold_before=$(count_item "$CAMO")
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+three_reply=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  threeway corner pillar interact: $three_reply"
+ctl wait 10 >/dev/null
+three_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the threeway corner pillar click: $three_gold_before, after: $three_gold_after"
+[ "$three_gold_after" -eq $((three_gold_before - 1)) ] || fail "applying the camo to the framed threeway corner pillar did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the framed threeway corner pillar did not store the applied camo"
+# The wrench PRIMARY turns the facing (south -> west plain, west ->
+# south sneaking, south -> west plain) and notifies the block entity,
+# so the camo carrier-rotates with it; a gold camo carries no facing
+# or top, so the readout stays the gold camo throughout (the slab
+# edge leg's viewpoint pattern).
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+ctl interact "$FX" "$FY" "$FZ" south >/dev/null
+ctl wait 20 >/dev/null
+THREEWAY_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed threeway corner pillar after the wrench click: $THREEWAY_WRENCH1"
+frame_is 'framedblocks:framed_threeway_corner_pillar[facing=west,top=false]' \
+    || fail "the wrench did not turn the framed threeway corner pillar facing south -> west (state: $THREEWAY_WRENCH1)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the wrench click changed the framed threeway corner pillar's camo"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+echo "  keys while shift is held: $(ctl state | jq -c .keys)"
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+THREEWAY_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed threeway corner pillar after the sneaking wrench click: $THREEWAY_WRENCH2"
+frame_is 'framedblocks:framed_threeway_corner_pillar[facing=south,top=false]' \
+    || fail "the sneaking wrench did not turn the framed threeway corner pillar facing west -> south (state: $THREEWAY_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the sneaking wrench click changed the framed threeway corner pillar's camo"
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+THREEWAY_WRENCH3=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed threeway corner pillar after the second wrench click: $THREEWAY_WRENCH3"
+frame_is 'framedblocks:framed_threeway_corner_pillar[facing=west,top=false]' \
+    || fail "the second wrench click did not turn the framed threeway corner pillar facing south -> west (state: $THREEWAY_WRENCH3)"
+# Y-face placement: `withHalfFacing` on an up face takes the placer's
+# horizontal direction (turned clockwise past the clicked half) and
+# `withTop` takes bottom=false for UP. From the north side looking
+# south the placer reads south; the click lands east of centre, along
+# south's clockwise (west) the fraction is not past the half, so the
+# placed state is facing=south, top=false — off the north/false
+# default in facing. The direction is synced with a look-at first (the
+# measured phase-36 lag).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_threeway_corner_pillar 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_threeway_corner_pillar 1 >/dev/null
+three_place1_before=$(count_item framedblocks:framed_threeway_corner_pillar)
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at block 100 199 100 up >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_threeway_corner_pillar
+ctl wait 5 >/dev/null
+three_place1=$(ctl interact 100 199 100 up)
+echo "  threeway corner pillar placement (up face, from north) interact: $three_place1"
+ctl wait 20 >/dev/null
+THREEWAY_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed threeway corner pillar state: $THREEWAY_PLACED1"
+frame_is 'framedblocks:framed_threeway_corner_pillar[facing=south,top=false]' \
+    || fail "placing the framed threeway corner pillar on an up face by a south-looking player did not take facing=south,top=false (state: $THREEWAY_PLACED1)"
+[ "$(count_item framedblocks:framed_threeway_corner_pillar)" -eq $((three_place1_before - 1)) ] || fail "placing the framed threeway corner pillar on the up face did not consume one framed_threeway_corner_pillar"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the player-placed framed threeway corner pillar has no block entity on its template"
+# Vertical-face placement: the shipped slab-corner vertical arm
+# (`withHalfOrHorizontalFacing`). Phase 34's close north-east viewpoint
+# against a stone east face placed north,true there; the same geometry
+# here places facing=north, top=true — off the default in top. The
+# viewpoint is x102, not phase 34's close x100.8: there the default
+# north,false threeway's full-height NW quadrant intersects the player
+# AABB and vanilla refuses the placement outright (measured hosted run
+# 49511079669: inventory_change {} from x100.8). From x102 the look-at
+# first aims at the east face's north-half upper point
+# (100.0,200.75,100.25), so the click lands there.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_threeway_corner_pillar 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_threeway_corner_pillar 1 >/dev/null
+three_place2_before=$(count_item framedblocks:framed_threeway_corner_pillar)
+ctl command "teleport @s 102 200 99.8" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.0 200.75 100.25 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_threeway_corner_pillar
+ctl wait 5 >/dev/null
+three_place2=$(ctl interact 99 200 100 east)
+echo "  threeway corner pillar placement (east face) interact: $three_place2"
+ctl wait 20 >/dev/null
+THREEWAY_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed threeway corner pillar state: $THREEWAY_PLACED2"
+frame_is 'framedblocks:framed_threeway_corner_pillar[facing=north,top=true]' \
+    || fail "placing the framed threeway corner pillar against an east face in its north-half upper click did not take facing=north,top=true (state: $THREEWAY_PLACED2)"
+[ "$(count_item framedblocks:framed_threeway_corner_pillar)" -eq $((three_place2_before - 1)) ] || fail "placing the framed threeway corner pillar against the east face did not consume one framed_threeway_corner_pillar"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the east-face-placed framed threeway corner pillar has no block entity on its template"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+# The three-quadrant profile is read from the east (phase 36's
+# viewpoint, verified by block_pos): facing west, the south side is
+# the image's left. A south-facing bottom-half threeway corner pillar
+# is the SE full quadrant plus the SW and NE top quadrants, so gold
+# fills up-south (SE upper + SW top), up-north (NE top — present here,
+# empty for the slab edge and corner pillar) and low-south (SE lower),
+# while low-north stays empty (the missing NW quadrant) — against the
+# framed corner pillar control from the same viewpoint, whose SE
+# quarter fills up-south and low-south only: threeway up-north gold
+# and a strictly larger wide total prove the three quadrants.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $THREEWAY_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the screenshot-leg framed threeway corner pillar did not store the camo"
+threeway_east_shot() { # label -- sets THREE_UPSOUTH THREE_UPNORTH THREE_LOWSOUTH THREE_LOWNORTH THREE_WIDE
+    local label=$1 attempt pos
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    pos=""
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        ctl wait 10 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && break
+    done
+    [ "$pos" = "[102,200,100]" ] || fail "the $label east viewpoint teleport never verified (pos $pos)"
+    echo "  $label east viewpoint player: $pos"
+    local p=$SCRATCH/threewaypillar-$label.png
+    # Poll-until-stable median over every box (phase37fix): same
+    # unsettled-framing hazard as phase 12 hosted; re-aim each poll.
+    local -a poll_us=() poll_un=() poll_ls=() poll_ln=() poll_wd=()
+    local poll_i=0 poll_ok=0
+    while [ $poll_i -lt 25 ]; do
+        shot "$p.poll.png"
+        poll_us+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.42 0.26 0.50 0.41)")
+        poll_un+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.50 0.26 0.58 0.41)")
+        poll_ls+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.42 0.41 0.50 0.56)")
+        poll_ln+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.50 0.41 0.58 0.56)")
+        poll_wd+=("$(count_colour "$p.poll.png" "${PRESENT}wide")")
+        poll_i=$((poll_i + 1))
+        if [ $poll_i -ge 3 ]; then
+            local pn=${#poll_us[@]}
+            if stable3 "${poll_us[$((pn-3))]}" "${poll_us[$((pn-2))]}" "${poll_us[$((pn-1))]}" \
+               && stable3 "${poll_un[$((pn-3))]}" "${poll_un[$((pn-2))]}" "${poll_un[$((pn-1))]}" \
+               && stable3 "${poll_ls[$((pn-3))]}" "${poll_ls[$((pn-2))]}" "${poll_ls[$((pn-1))]}" \
+               && stable3 "${poll_ln[$((pn-3))]}" "${poll_ln[$((pn-2))]}" "${poll_ln[$((pn-1))]}" \
+               && stable3 "${poll_wd[$((pn-3))]}" "${poll_wd[$((pn-2))]}" "${poll_wd[$((pn-1))]}"; then
+                poll_ok=1
+                break
+            fi
+        fi
+        sleep 0.2
+    done
+    [ "$poll_ok" = 1 ] || fail "the $label east profile never stabilised in 25 polls (up-south: ${poll_us[*]})"
+    cp "$p.poll.png" "$p"
+    local pn=${#poll_us[@]}
+    THREE_UPSOUTH=$(median_of "${poll_us[$((pn-3))]}" "${poll_us[$((pn-2))]}" "${poll_us[$((pn-1))]}")
+    THREE_UPNORTH=$(median_of "${poll_un[$((pn-3))]}" "${poll_un[$((pn-2))]}" "${poll_un[$((pn-1))]}")
+    THREE_LOWSOUTH=$(median_of "${poll_ls[$((pn-3))]}" "${poll_ls[$((pn-2))]}" "${poll_ls[$((pn-1))]}")
+    THREE_LOWNORTH=$(median_of "${poll_ln[$((pn-3))]}" "${poll_ln[$((pn-2))]}" "${poll_ln[$((pn-1))]}")
+    THREE_WIDE=$(median_of "${poll_wd[$((pn-3))]}" "${poll_wd[$((pn-2))]}" "${poll_wd[$((pn-1))]}")
+    echo "  $label east profile (stable median of $pn polls): up-south=$THREE_UPSOUTH up-north=$THREE_UPNORTH low-south=$THREE_LOWSOUTH low-north=$THREE_LOWNORTH wide=$THREE_WIDE in $(basename "$p")"
+}
+threeway_east_shot threeway
+THREE_UPSOUTH_GOLD=$THREE_UPSOUTH; THREE_LOWSOUTH_GOLD=$THREE_LOWSOUTH; THREE_WIDE_GOLD=$THREE_WIDE
+[ "$THREE_UPSOUTH_GOLD" -ge 300 ] || fail "the framed threeway corner pillar's up-south drew almost no $PRESENT from the east ($THREE_UPSOUTH_GOLD)"
+[ "$THREE_UPNORTH" -ge 100 ] || fail "the framed threeway corner pillar's up-north drew almost no $PRESENT from the east, so its NE top quadrant is missing (up-north=$THREE_UPNORTH up-south=$THREE_UPSOUTH_GOLD)"
+[ $((THREE_UPNORTH * 100)) -ge $((THREE_UPSOUTH_GOLD * 35)) ] \
+    || fail "the framed threeway corner pillar's up-north stayed slab-edge-empty, so its NE top quadrant is missing (up-north=$THREE_UPNORTH up-south=$THREE_UPSOUTH_GOLD)"
+# The lower east face is in shade and fails the bright-gold predicate
+# (measured: both low boxes read 0 on the kept screenshot, whose
+# read-opened frame shows the SE lower column with the NE lower
+# quadrant missing); the lower half is therefore proved by vision on
+# that screenshot plus the wide differential below, not by a count.
+if [ "$SELFTEST_THREEWAYPILLAR" = 1 ]; then
+    echo "== SELFTEST_THREEWAYPILLAR: the threeway corner pillar's up-north must stay empty like a slab edge's (it does not) =="
+    [ $((THREE_UPNORTH * 100)) -le $((THREE_UPSOUTH_GOLD * 35)) ] \
+        || fail "selftest: the framed threeway corner pillar's NE top quadrant was asserted away like a slab edge's empty north half"
+fi
+# Corner-pillar control from the same viewpoint: the SE quarter fills
+# up-south and low-south but leaves up-north empty, and its wide total
+# is the quarter's, below the three quadrants'.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $CPILLAR_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the corner-pillar control did not store the camo"
+threeway_east_shot cornerctrl
+[ "$THREE_UPSOUTH" -ge 300 ] || fail "the corner-pillar control's up-south drew almost no $PRESENT from the east ($THREE_UPSOUTH)"
+[ $((THREE_UPNORTH * 100)) -le $((THREE_UPSOUTH * 35)) ] \
+    || fail "the corner-pillar control filled its up-north too, so the threeway differential proves nothing (up-south=$THREE_UPSOUTH up-north=$THREE_UPNORTH)"
+[ "$THREE_WIDE_GOLD" -gt "$THREE_WIDE" ] \
+    || fail "the framed threeway corner pillar drew at most the corner pillar's wide gold total, so its three quadrants are not there (threeway wide=$THREE_WIDE_GOLD, corner wide=$THREE_WIDE)"
+# Break the threeway corner pillar: threeway corner pillar + camo item
+# come back, exactly as the other frames'.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $THREEWAY_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the break-leg framed threeway corner pillar did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the break-leg south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+three_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $three_break"
+three_frame_drop=$(echo "$three_break" | jq -r '.drops["framedblocks:framed_threeway_corner_pillar"] // 0')
+three_camo_drop=$(echo "$three_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$three_frame_drop" -ge 1 ] || fail "breaking the camo'd framed threeway corner pillar dropped no framed_threeway_corner_pillar"
+[ "$three_camo_drop" -ge 1 ] || fail "breaking the camo'd framed threeway corner pillar dropped no $CAMO"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 38. the framed pillar socket wears its gold camo cut to plate and seated column, crafted half pillar over slab =="
+# Start from a known-empty inventory and ground (phase 37's drops may
+# still be about): kill the ground items and clear, the phase-37 pattern,
+# so the craft counts below are exact.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe first (the jar shaped pattern P/S -> 1 pillar socket; P =
+# framed half pillar in the top slot 100, S = framed slab in the middle
+# slot 103), the crafting table still at (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed pillar socket recipe"
+halfp_before=$(count_item framedblocks:framed_half_pillar)
+slab_before38=$(count_item framedblocks:framed_slab)
+socket_before=$(count_item framedblocks:framed_pillar_socket)
+ctl give framedblocks:framed_half_pillar 1 >/dev/null
+ctl give framedblocks:framed_slab 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_half_pillar 1 >/dev/null
+wait_item framedblocks:framed_slab 1 >/dev/null
+fill_grid framedblocks:framed_half_pillar 100
+fill_grid framedblocks:framed_slab 103
+return_cursor
+echo "  framed pillar socket grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_pillar_socket 1" ] || fail "the framed pillar socket recipe (P/S) did not give 1 framed_pillar_socket"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+[ "$(count_item framedblocks:framed_half_pillar)" -eq "$halfp_before" ] || fail "the framed pillar socket recipe did not consume its framed half pillar"
+[ "$(count_item framedblocks:framed_slab)" -eq "$slab_before38" ] || fail "the framed pillar socket recipe did not consume its framed slab"
+[ "$(count_item framedblocks:framed_pillar_socket)" -eq $((socket_before + 1)) ] || fail "the framed pillar socket recipe did not give exactly 1 pillar socket"
+# Place a downward pillar socket by its exact state (bottom slab plate
+# plus the pillar column seated in the UPPER half), prove its block
+# entity exists (`none`), then apply gold by a survival right click
+# from phase 30's verified south viewpoint: the south face there is
+# the plate's full-width lower band plus the column's centre face.
+SOCKET_STATE_STR='framedblocks:framed_pillar_socket[facing=down]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $SOCKET_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+SOCKET_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed pillar socket state: $SOCKET_STATE"
+frame_is "$SOCKET_STATE_STR" \
+    || fail "the placed framed pillar socket is not the downward pillar socket (state: $SOCKET_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the framed pillar socket has no block entity on its template"
+ctl give "$CAMO" 3 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+socket_gold_before=$(count_item "$CAMO")
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+socket_reply=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  pillar socket interact: $socket_reply"
+ctl wait 10 >/dev/null
+socket_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the pillar socket click: $socket_gold_before, after: $socket_gold_after"
+[ "$socket_gold_after" -eq $((socket_gold_before - 1)) ] || fail "applying the camo to the framed pillar socket did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the framed pillar socket did not store the applied camo"
+# The wrench cycles FACING in both modes (down -> up -> north plain,
+# north -> up sneaking) and never notifies the block entity, so the
+# camo readout stays the gold camo throughout (the half pillar leg).
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+ctl interact "$FX" "$FY" "$FZ" south >/dev/null
+ctl wait 20 >/dev/null
+SOCKET_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed pillar socket after the wrench click: $SOCKET_WRENCH1"
+frame_is 'framedblocks:framed_pillar_socket[facing=up]' \
+    || fail "the wrench did not cycle the framed pillar socket facing down -> up (state: $SOCKET_WRENCH1)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the wrench click changed the framed pillar socket's camo"
+aim
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+SOCKET_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed pillar socket after the second wrench click: $SOCKET_WRENCH2"
+frame_is 'framedblocks:framed_pillar_socket[facing=north]' \
+    || fail "the wrench did not cycle the framed pillar socket facing up -> north (state: $SOCKET_WRENCH2)"
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+aim
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+echo "  keys while shift is held: $(ctl state | jq -c .keys)"
+ctl interact "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+SOCKET_WRENCH3=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed pillar socket after the sneaking wrench click: $SOCKET_WRENCH3"
+frame_is 'framedblocks:framed_pillar_socket[facing=up]' \
+    || fail "the sneaking wrench did not cycle the framed pillar socket facing north -> up (state: $SOCKET_WRENCH3)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the sneaking wrench click changed the framed pillar socket's camo"
+# Placement: `withTargetFacing` takes the OPOSITE of the clicked face.
+# Up-face leg: placing on the platform top reads facing=down (the
+# item-source state) — off the north default. No placer-direction read
+# is involved, so no lag sync is needed.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_pillar_socket 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_pillar_socket 1 >/dev/null
+socket_place1_before=$(count_item framedblocks:framed_pillar_socket)
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_pillar_socket
+ctl wait 5 >/dev/null
+socket_place1=$(ctl interact 100 199 100 up)
+echo "  pillar socket placement (up face) interact: $socket_place1"
+ctl wait 20 >/dev/null
+SOCKET_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed pillar socket state: $SOCKET_PLACED1"
+frame_is 'framedblocks:framed_pillar_socket[facing=down]' \
+    || fail "placing the framed pillar socket on an up face did not take facing=down, the opposite of the clicked face (state: $SOCKET_PLACED1)"
+[ "$(count_item framedblocks:framed_pillar_socket)" -eq $((socket_place1_before - 1)) ] || fail "placing the framed pillar socket on the up face did not consume one framed_pillar_socket"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the player-placed framed pillar socket has no block entity on its template"
+# Vertical-face leg: against a stone east face the placed socket reads
+# facing=west (opposite the clicked east face). Viewpoint x102 (the
+# default north plate intersects a close player's AABB, as phase 37
+# measured for the threeway).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_pillar_socket 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_pillar_socket 1 >/dev/null
+socket_place2_before=$(count_item framedblocks:framed_pillar_socket)
+ctl command "teleport @s 102 200 99.8" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.0 200.5 100.5 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_pillar_socket
+ctl wait 5 >/dev/null
+socket_place2=$(ctl interact 99 200 100 east)
+echo "  pillar socket placement (east face) interact: $socket_place2"
+ctl wait 20 >/dev/null
+SOCKET_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed pillar socket state: $SOCKET_PLACED2"
+frame_is 'framedblocks:framed_pillar_socket[facing=west]' \
+    || fail "placing the framed pillar socket against an east face did not take facing=west, the opposite of the clicked face (state: $SOCKET_PLACED2)"
+[ "$(count_item framedblocks:framed_pillar_socket)" -eq $((socket_place2_before - 1)) ] || fail "placing the framed pillar socket against the east face did not consume one framed_pillar_socket"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the east-face-placed framed pillar socket has no block entity on its template"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+# The plate-and-column profile is read from the east (phase 37's
+# viewpoint, verified by block_pos): a downward socket is the full
+# bottom slab plate plus the central column in the UPPER half. From
+# the elevated east aim the slab's TOP face fills the up-centre box
+# across the full width, while the socket's column (8 texels wide)
+# replaces the centre of that top face — so the socket's up-centre
+# reads BELOW the framed slab (bottom) control's, both measured this
+# slice (hosted: socket 1694 vs slab 3034, ratio 56%): a socket with
+# no column would read ~100% of the slab control, and no camo at all
+# would read ~0. Asserted: socket up-centre >= 300 (column drawn),
+# socket up-centre <= 75% of the slab control's (column seated,
+# replacing top centre), low-south >= 300 for both (plate drawn).
+# Stable-median polls (phase37fix).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $SOCKET_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the screenshot-leg framed pillar socket did not store the camo"
+socket_east_shot() { # label -- sets SOCKET_UPCENTRE SOCKET_LOWSOUTH SOCKET_WIDE
+    local label=$1 attempt pos
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    pos=""
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        ctl wait 10 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && break
+    done
+    [ "$pos" = "[102,200,100]" ] || fail "the $label east viewpoint teleport never verified (pos $pos)"
+    echo "  $label east viewpoint player: $pos"
+    local p=$SCRATCH/pillarsocket-$label.png
+    local -a poll_uc=() poll_ls=() poll_wd=()
+    local poll_i=0 poll_ok=0
+    while [ $poll_i -lt 25 ]; do
+        shot "$p.poll.png"
+        poll_uc+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.47 0.26 0.53 0.41)")
+        poll_ls+=("$(count_in_box "$p.poll.png" "$PRESENT" 0.42 0.41 0.50 0.56)")
+        poll_wd+=("$(count_colour "$p.poll.png" "${PRESENT}wide")")
+        poll_i=$((poll_i + 1))
+        if [ $poll_i -ge 3 ]; then
+            local pn=${#poll_uc[@]}
+            if stable3 "${poll_uc[$((pn-3))]}" "${poll_uc[$((pn-2))]}" "${poll_uc[$((pn-1))]}" \
+               && stable3 "${poll_ls[$((pn-3))]}" "${poll_ls[$((pn-2))]}" "${poll_ls[$((pn-1))]}" \
+               && stable3 "${poll_wd[$((pn-3))]}" "${poll_wd[$((pn-2))]}" "${poll_wd[$((pn-1))]}"; then
+                poll_ok=1
+                break
+            fi
+        fi
+        sleep 0.2
+    done
+    [ "$poll_ok" = 1 ] || fail "the $label east profile never stabilised in 25 polls (up-centre: ${poll_uc[*]})"
+    cp "$p.poll.png" "$p"
+    local pn=${#poll_uc[@]}
+    SOCKET_UPCENTRE=$(median_of "${poll_uc[$((pn-3))]}" "${poll_uc[$((pn-2))]}" "${poll_uc[$((pn-1))]}")
+    SOCKET_LOWSOUTH=$(median_of "${poll_ls[$((pn-3))]}" "${poll_ls[$((pn-2))]}" "${poll_ls[$((pn-1))]}")
+    SOCKET_WIDE=$(median_of "${poll_wd[$((pn-3))]}" "${poll_wd[$((pn-2))]}" "${poll_wd[$((pn-1))]}")
+    echo "  $label east profile (stable median of $pn polls): up-centre=$SOCKET_UPCENTRE low-south=$SOCKET_LOWSOUTH wide=$SOCKET_WIDE in $(basename "$p")"
+}
+socket_east_shot socket
+SOCKET_UPCENTRE_GOLD=$SOCKET_UPCENTRE
+[ "$SOCKET_UPCENTRE_GOLD" -ge 300 ] || fail "the framed pillar socket's seated column drew almost no $PRESENT in the up-centre region from the east ($SOCKET_UPCENTRE_GOLD)"
+[ "$SOCKET_LOWSOUTH" -ge 300 ] || fail "the framed pillar socket's plate drew almost no $PRESENT in the low-south region from the east ($SOCKET_LOWSOUTH)"
+# Framed slab (bottom) control from the same viewpoint: its low band
+# is gold and its top face fills the up-centre box across the width.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slab[type=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the slab control did not store the camo"
+socket_east_shot slabctrl
+[ "$SOCKET_LOWSOUTH" -ge 300 ] || fail "the slab control's low-south drew almost no $PRESENT from the east ($SOCKET_LOWSOUTH)"
+if [ "$SELFTEST_PILLARSOCKET" = 1 ]; then
+    echo "== SELFTEST_PILLARSOCKET: the pillar socket's up-centre must reach the slab control's (it does not: the column replaces top centre) =="
+    [ $((SOCKET_UPCENTRE_GOLD * 100)) -ge $((SOCKET_UPCENTRE * 100)) ] \
+        || fail "selftest: the framed pillar socket's seated column was asserted away like a plain slab's full top face"
+fi
+[ $((SOCKET_UPCENTRE_GOLD * 100)) -le $((SOCKET_UPCENTRE * 75)) ] \
+    || fail "the framed pillar socket's up-centre read at slab level, so its column is not seated in the plate (socket=$SOCKET_UPCENTRE_GOLD, slab=$SOCKET_UPCENTRE)"
+# Break the pillar socket: socket + camo item come back, exactly as
+# the other frames'.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $SOCKET_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the break-leg framed pillar socket did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the break-leg south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+socket_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $socket_break"
+socket_frame_drop=$(echo "$socket_break" | jq -r '.drops["framedblocks:framed_pillar_socket"] // 0')
+socket_camo_drop=$(echo "$socket_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$socket_frame_drop" -ge 1 ] || fail "breaking the camo'd framed pillar socket dropped no framed_pillar_socket"
+[ "$socket_camo_drop" -ge 1 ] || fail "breaking the camo'd framed pillar socket dropped no $CAMO"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 39. the framed split pillar socket wears a camo on each part, crafted from and back to the pillar socket =="
+# Start from a known-empty inventory and ground (phase 38's drops may
+# still be about): kill the ground items and clear, the phase-38 pattern.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe legs: the jar's two shapeless conversions, pillar socket ->
+# split socket (framed_split_pillar_socket.json) and back
+# (framed_pillar_socket_from_split_pillar_socket.json). The crafting
+# table is still at (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed split pillar socket recipe"
+ctl give framedblocks:framed_pillar_socket 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_pillar_socket 1 >/dev/null
+socket39_before=$(count_item framedblocks:framed_pillar_socket)
+split39_before=$(count_item framedblocks:framed_split_pillar_socket)
+fill_grid framedblocks:framed_pillar_socket 100
+return_cursor
+echo "  framed split pillar socket grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_split_pillar_socket 1" ] || fail "the framed split pillar socket recipe (socket) did not give 1 framed_split_pillar_socket"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_pillar_socket)" -eq $((socket39_before - 1)) ] || fail "the framed split pillar socket recipe did not consume its framed pillar socket"
+[ "$(count_item framedblocks:framed_split_pillar_socket)" -eq $((split39_before + 1)) ] || fail "the framed split pillar socket recipe did not give exactly 1 split socket"
+fill_grid framedblocks:framed_split_pillar_socket 100
+return_cursor
+echo "  framed pillar socket (back) grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_pillar_socket 1" ] || fail "the reverse recipe did not give 1 framed_pillar_socket"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_split_pillar_socket)" -eq "$split39_before" ] || fail "the reverse recipe did not consume its framed split pillar socket"
+[ "$(count_item framedblocks:framed_pillar_socket)" -eq "$socket39_before" ] || fail "the reverse recipe did not give exactly 1 pillar socket back"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# The split pillar socket is a double block: both parts take their own
+# camo. Facing north, the north face is the panel part (first camo) and
+# the south face the half pillar (second camo) — face-addressed clicks,
+# no hit-point dependence.
+SPLIT_STATE_STR='framedblocks:framed_split_pillar_socket[facing=north]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $SPLIT_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+SPLIT_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed split pillar socket state: $SPLIT_STATE"
+frame_is "$SPLIT_STATE_STR" \
+    || fail "the placed framed split pillar socket is not the north split socket (state: $SPLIT_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the framed split pillar socket has no block entity on its template"
+ctl give "$CAMO" 2 >/dev/null
+ctl give minecraft:diamond_block 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+wait_item minecraft:diamond_block 1 >/dev/null
+# South click: the half-pillar part (upstream's second camo).
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+select_item minecraft:diamond_block
+ctl wait 5 >/dev/null
+split_diamond_before=$(count_item minecraft:diamond_block)
+split_south=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  split socket south interact: $split_south"
+ctl wait 10 >/dev/null
+split_diamond_after=$(count_item minecraft:diamond_block)
+echo "  minecraft:diamond_block before the south click: $split_diamond_before, after: $split_diamond_after"
+[ "$split_diamond_after" -eq $((split_diamond_before - 1)) ] || fail "applying the camo to the split socket's second part did not consume one diamond block"
+expect_camo "$FX" "$FY" "$FZ" "/ minecraft:diamond_block (item minecraft:diamond_block)" "the south click on the split pillar socket did not store the diamond camo on its second part"
+# North click: the slab/panel part (upstream's first camo).
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $NORTH_POS"
+[ "$NORTH_POS" = "[100,200,98]" ] || fail "the north viewpoint teleport never verified (pos $NORTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+split_gold_before=$(count_item "$CAMO")
+split_north=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  split socket north interact: $split_north"
+ctl wait 10 >/dev/null
+split_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the north click: $split_gold_before, after: $split_gold_after"
+[ "$split_gold_after" -eq $((split_gold_before - 1)) ] || fail "applying the camo to the split socket's first part did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) /" "the north click on the split pillar socket did not store the gold camo on its first part"
+# The wrench cycles FACING without touching either camo (the socket's
+# inherited arm): north -> up -> down with two sneaking clicks from the
+# south viewpoint phase 38 proved.
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+split_wrench1=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  split socket wrench click 1: $split_wrench1"
+ctl wait 20 >/dev/null
+echo "  after wrench click 1: $(ctl block "$FX" "$FY" "$FZ" | jq -r .state)"
+# The interact released the held key: release and press shift again for the
+# second click (a fresh press is order-safe whatever the first left behind).
+ctl key shift up >/dev/null
+ctl key shift down >/dev/null
+ctl wait 5 >/dev/null
+split_wrench2=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  split socket wrench click 2: $split_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+SPLIT_WRENCH=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed split pillar socket after two sneaking wrench clicks: $SPLIT_WRENCH"
+frame_is 'framedblocks:framed_split_pillar_socket[facing=down]' \
+    || fail "the sneaking wrench did not cycle the split socket north -> up -> down (state: $SPLIT_WRENCH)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the wrench clicks changed the split socket's camos"
+# The east profile: facing down, the first camo (gold) is the bottom
+# slab plate and the second (diamond) the seated column in the upper
+# half. From the east, the up-centre box sees the column (cyan) over the
+# slab top around it (gold); the low-south box the plate's south band
+# (gold, no cyan). The slab control from the same viewpoint measures the
+# full top face the column cuts into. Stable-median polls (phase37fix).
+split_east_shot() { # label -- sets SPLIT_UP_GOLD SPLIT_UP_CYAN SPLIT_LOW_GOLD SPLIT_LOW_CYAN
+    local label=$1 attempt pos
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    pos=""
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        ctl wait 10 >/dev/null
+        ctl look-at 100.95 200.5 100.5 >/dev/null
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && break
+    done
+    [ "$pos" = "[102,200,100]" ] || fail "the $label east viewpoint teleport never verified (pos $pos)"
+    echo "  $label east viewpoint player: $pos"
+    local p=$SCRATCH/splitsocket-$label.png
+    local -a poll_ug=() poll_uc=() poll_lg=() poll_lc=()
+    local poll_i=0 poll_ok=0
+    while [ $poll_i -lt 25 ]; do
+        shot "$p.poll.png"
+        poll_ug+=("$(count_in_box "$p.poll.png" gold 0.47 0.26 0.53 0.41)")
+        poll_uc+=("$(count_in_box "$p.poll.png" cyan 0.47 0.26 0.53 0.41)")
+        poll_lg+=("$(count_in_box "$p.poll.png" gold 0.42 0.41 0.50 0.56)")
+        poll_lc+=("$(count_in_box "$p.poll.png" cyan 0.42 0.41 0.50 0.56)")
+        poll_i=$((poll_i + 1))
+        if [ $poll_i -ge 3 ]; then
+            local pn=${#poll_ug[@]}
+            if stable3 "${poll_ug[$((pn-3))]}" "${poll_ug[$((pn-2))]}" "${poll_ug[$((pn-1))]}" \
+               && stable3 "${poll_uc[$((pn-3))]}" "${poll_uc[$((pn-2))]}" "${poll_uc[$((pn-1))]}" \
+               && stable3 "${poll_lg[$((pn-3))]}" "${poll_lg[$((pn-2))]}" "${poll_lg[$((pn-1))]}" \
+               && stable3 "${poll_lc[$((pn-3))]}" "${poll_lc[$((pn-2))]}" "${poll_lc[$((pn-1))]}"; then
+                poll_ok=1
+                break
+            fi
+        fi
+        sleep 0.2
+    done
+    [ "$poll_ok" = 1 ] || fail "the $label east profile never stabilised in 25 polls (up gold: ${poll_ug[*]})"
+    cp "$p.poll.png" "$p"
+    local pn=${#poll_ug[@]}
+    SPLIT_UP_GOLD=$(median_of "${poll_ug[$((pn-3))]}" "${poll_ug[$((pn-2))]}" "${poll_ug[$((pn-1))]}")
+    SPLIT_UP_CYAN=$(median_of "${poll_uc[$((pn-3))]}" "${poll_uc[$((pn-2))]}" "${poll_uc[$((pn-1))]}")
+    SPLIT_LOW_GOLD=$(median_of "${poll_lg[$((pn-3))]}" "${poll_lg[$((pn-2))]}" "${poll_lg[$((pn-1))]}")
+    SPLIT_LOW_CYAN=$(median_of "${poll_lc[$((pn-3))]}" "${poll_lc[$((pn-2))]}" "${poll_lc[$((pn-1))]}")
+    echo "  $label east profile (stable median of $pn polls): up-gold=$SPLIT_UP_GOLD up-cyan=$SPLIT_UP_CYAN low-gold=$SPLIT_LOW_GOLD low-cyan=$SPLIT_LOW_CYAN in $(basename "$p")"
+}
+split_east_shot split
+SPLIT_UP_GOLD_SPLIT=$SPLIT_UP_GOLD
+SPLIT_UP_CYAN_SPLIT=$SPLIT_UP_CYAN
+SPLIT_LOW_GOLD_SPLIT=$SPLIT_LOW_GOLD
+SPLIT_LOW_CYAN_SPLIT=$SPLIT_LOW_CYAN
+[ "$SPLIT_UP_CYAN_SPLIT" -ge 300 ] || fail "the split pillar socket's diamond column drew almost no cyan in the up-centre region from the east ($SPLIT_UP_CYAN_SPLIT)"
+[ "$SPLIT_LOW_GOLD_SPLIT" -ge 300 ] || fail "the split pillar socket's gold plate drew almost no gold in the low-south region from the east ($SPLIT_LOW_GOLD_SPLIT)"
+[ "$SPLIT_LOW_CYAN_SPLIT" -le $((SPLIT_UP_CYAN_SPLIT / 2)) ] || fail "the split pillar socket's column camo bled into the plate region (cyan $SPLIT_LOW_CYAN_SPLIT vs up $SPLIT_UP_CYAN_SPLIT)"
+if [ "$SELFTEST_SPLITSOCKET" = 1 ]; then
+    echo "== SELFTEST_SPLITSOCKET: the split socket's column must draw no cyan (it does: the column camo cuts there) =="
+    [ "$SPLIT_UP_CYAN" -le 50 ] \
+        || fail "selftest: the split socket's column camo was asserted away ($SPLIT_UP_CYAN cyan in up-centre)"
+fi
+# Break the split socket: it returns split socket + both camo items.
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+SOUTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg south viewpoint player: $SOUTH_POS"
+[ "$SOUTH_POS" = "[100,200,102]" ] || fail "the break-leg south viewpoint teleport never verified (pos $SOUTH_POS)"
+aim
+split_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $split_break"
+split_frame_drop=$(echo "$split_break" | jq -r '.drops["framedblocks:framed_split_pillar_socket"] // 0')
+split_gold_drop=$(echo "$split_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+split_diamond_drop=$(echo "$split_break" | jq -r '.drops["minecraft:diamond_block"] // 0')
+[ "$split_frame_drop" -ge 1 ] || fail "breaking the camo'd framed split pillar socket dropped no framed_split_pillar_socket"
+[ "$split_gold_drop" -ge 1 ] || fail "breaking the split pillar socket dropped no $CAMO"
+[ "$split_diamond_drop" -ge 1 ] || fail "breaking the split pillar socket dropped no diamond block"
+# Slab control from the same viewpoint: its top face fills the up-centre
+# box across the full width, so the split socket's gold there must stay
+# below it (the column replaces the centre).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slab[type=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the slab control did not store the camo"
+split_east_shot slabctrl
+[ "$SPLIT_LOW_GOLD" -ge 300 ] || fail "the slab control's low-south drew almost no gold from the east ($SPLIT_LOW_GOLD)"
+[ $((SPLIT_UP_GOLD_SPLIT * 100)) -le $((SPLIT_UP_GOLD * 75)) ] \
+    || fail "the split socket's up-centre gold read at slab level, so its column is not seated in the plate (split=$SPLIT_UP_GOLD_SPLIT, slab=$SPLIT_UP_GOLD)"
+# Placement: the split socket inherits `withTargetFacing` (the opposite of
+# the clicked face). Up-face leg: platform top reads facing=down. East
+# leg: a stone east face reads facing=west.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_split_pillar_socket 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_split_pillar_socket 1 >/dev/null
+split_place1_before=$(count_item framedblocks:framed_split_pillar_socket)
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_split_pillar_socket
+ctl wait 5 >/dev/null
+split_place1=$(ctl interact 100 199 100 up)
+echo "  split pillar socket placement (up face) interact: $split_place1"
+ctl wait 20 >/dev/null
+SPLIT_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed split pillar socket state: $SPLIT_PLACED1"
+frame_is 'framedblocks:framed_split_pillar_socket[facing=down]' \
+    || fail "placing the framed split pillar socket on an up face did not take facing=down (state: $SPLIT_PLACED1)"
+[ "$(count_item framedblocks:framed_split_pillar_socket)" -eq $((split_place1_before - 1)) ] || fail "placing the split socket on the up face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the player-placed split pillar socket has no block entity on its template"
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_split_pillar_socket 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_split_pillar_socket 1 >/dev/null
+split_place2_before=$(count_item framedblocks:framed_split_pillar_socket)
+ctl command "teleport @s 102 200 99.8" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.0 200.5 100.5 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_split_pillar_socket
+ctl wait 5 >/dev/null
+split_place2=$(ctl interact 99 200 100 east)
+echo "  split pillar socket placement (east face) interact: $split_place2"
+ctl wait 20 >/dev/null
+SPLIT_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed split pillar socket state: $SPLIT_PLACED2"
+frame_is 'framedblocks:framed_split_pillar_socket[facing=west]' \
+    || fail "placing the split socket against an east face did not take facing=west (state: $SPLIT_PLACED2)"
+[ "$(count_item framedblocks:framed_split_pillar_socket)" -eq $((split_place2_before - 1)) ] || fail "placing the split socket against the east face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the east-face-placed split pillar socket has no block entity on its template"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 40. the framed double slope wears a camo on each half, crafted from two slopes =="
+# Start from a known-empty inventory and ground (phase 39's drops may still
+# be about): kill the ground items and clear, the phase-39 pattern.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe leg: the jar's framed_double_slope.json, two framed slopes side by
+# side in one row -> one double slope. The crafting table is still at
+# (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed double slope recipe"
+ctl give framedblocks:framed_slope 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_slope 2 >/dev/null
+ds40_before=$(count_item framedblocks:framed_double_slope)
+ds40_slopes=$(count_item framedblocks:framed_slope)
+fill_grid framedblocks:framed_slope 100 101
+echo "  framed double slope grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_double_slope 1" ] || fail "the framed double slope recipe (two slopes) did not give 1 framed_double_slope"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_slope)" -eq $((ds40_slopes - 2)) ] || fail "the framed double slope recipe did not consume both framed slopes"
+[ "$(count_item framedblocks:framed_double_slope)" -eq $((ds40_before + 1)) ] || fail "the framed double slope recipe did not give exactly 1 double slope"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# The double slope is a double block: each slope half takes its own camo.
+# Facing north, bottom: the north face is the first part (bottom slope
+# facing north) and the up face the second (side == UP on a bottom slope is
+# upstream's second), per hitSecondary
+# (FramedDoubleSlopeBlockEntity.java:41-63).
+DS_STATE_STR='framedblocks:framed_double_slope[alt_slope=false,facing=north,slope_type=bottom]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $DS_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+DS_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed double slope state: $DS_STATE"
+frame_is "$DS_STATE_STR" \
+    || fail "the placed framed double slope is not the north bottom double slope (state: $DS_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the framed double slope has no block entity"
+ctl give "$CAMO" 2 >/dev/null
+ctl give minecraft:diamond_block 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+wait_item minecraft:diamond_block 1 >/dev/null
+# North face: the first (bottom-north) half.
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+DS_NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $DS_NORTH_POS"
+[ "$DS_NORTH_POS" = "[100,200,98]" ] || fail "the north viewpoint teleport never verified (pos $DS_NORTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+ds_gold_before=$(count_item "$CAMO")
+ds_north=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  double slope north interact: $ds_north"
+ctl wait 10 >/dev/null
+ds_gold_after=$(count_item "$CAMO")
+echo "  $CAMO before the north click: $ds_gold_before, after: $ds_gold_after"
+[ "$ds_gold_after" -eq $((ds_gold_before - 1)) ] || fail "applying the camo to the double slope's first half did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) /" "the north click on the double slope did not store the gold camo on its first half"
+# Up face: on a bottom slope side == UP addresses the second half
+# (hitSecondary's facing/UP branch), so the diamond lands there.
+ctl command "teleport @s 102 200 100" >/dev/null
+ctl wait 20 >/dev/null
+DS_EAST_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  east viewpoint player: $DS_EAST_POS"
+[ "$DS_EAST_POS" = "[102,200,100]" ] || fail "the east viewpoint teleport never verified (pos $DS_EAST_POS)"
+ctl look-at "$FX" "$FY" "$FZ" >/dev/null
+ctl wait 10 >/dev/null
+select_item minecraft:diamond_block
+ctl wait 5 >/dev/null
+ds_diamond_before=$(count_item minecraft:diamond_block)
+ds_up=$(ctl interact "$FX" "$FY" "$FZ" up)
+echo "  double slope up-face interact: $ds_up"
+ctl wait 10 >/dev/null
+ds_diamond_after=$(count_item minecraft:diamond_block)
+echo "  minecraft:diamond_block before the up click: $ds_diamond_before, after: $ds_diamond_after"
+[ "$ds_diamond_after" -eq $((ds_diamond_before - 1)) ] || fail "applying the camo to the double slope's second half did not consume one diamond block"
+expect_camo "$FX" "$FY" "$FZ" "/ minecraft:diamond_block (item minecraft:diamond_block)" "the up-face click on the double slope did not store the diamond camo on its second half"
+
+# The per-half cut, differential and box-free: from one verified east
+# viewpoint each half's camo must draw the same pixel area as the single
+# framed slope of its own state (same boxes, same camo, same renderer path),
+# and a full-cube control shows that a whole-model draw is much larger. The
+# double slope's two halves are exactly those two slopes (unit-tested), so
+# equality is the shape assertion; a hand-derived quadrant box is not used
+# because the upper half's top face dominates the projected bbox from above.
+ds_view() { # the verified east viewpoint every ds shot uses
+    local attempt pos
+    for attempt in 1 2 3 4 5 6; do
+        ctl command "teleport @s 102 200 100" >/dev/null
+        ctl wait 30 >/dev/null
+        ctl look-at 100.5 200.5 100.5 >/dev/null
+        ctl wait 10 >/dev/null
+        ctl look-at 100.5 200.5 100.5 >/dev/null
+        pos=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+        [ "$pos" = "[102,200,100]" ] && return 0
+    done
+    fail "the ds east viewpoint teleport never verified (pos $pos)"
+}
+ds_counts() { # file -- sets DS_GOLD DS_CYAN as the median of 3 stable polls
+    local p=$1 i n
+    local -a g=() c=()
+    ctl command "time set 6000" >/dev/null
+    ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+    ctl wait 5 >/dev/null
+    for i in 1 2 3 4 5 6; do
+        shot "$p.poll.png"
+        g+=("$(count_colour "$p.poll.png" gold)")
+        c+=("$(count_colour "$p.poll.png" cyan)")
+        n=${#g[@]}
+        if [ "$n" -ge 3 ] \
+            && stable3 "${g[$((n-3))]}" "${g[$((n-2))]}" "${g[$((n-1))]}" \
+            && stable3 "${c[$((n-3))]}" "${c[$((n-2))]}" "${c[$((n-1))]}"; then
+            break
+        fi
+        sleep 0.2
+    done
+    cp "$p.poll.png" "$p"
+    if [ -n "$SHOT_DIR" ]; then
+        mkdir -p "$SHOT_DIR"
+        cp "$p" "$SHOT_DIR/$(basename "$p")" 2>/dev/null || true
+    fi
+    n=${#g[@]}
+    DS_GOLD=$(median_of "${g[$((n-3))]}" "${g[$((n-2))]}" "${g[$((n-1))]}")
+    DS_CYAN=$(median_of "${c[$((n-3))]}" "${c[$((n-2))]}" "${c[$((n-1))]}")
+    echo "  $(basename "$p"): gold=$DS_GOLD cyan=$DS_CYAN (stable median of $n polls)"
+}
+ds_view
+ds_counts "$SCRATCH/doubleslope-both.png"
+DS_GOLD_BOTH=$DS_GOLD
+DS_CYAN_BOTH=$DS_CYAN
+[ "$DS_GOLD_BOTH" -ge 200 ] || fail "the double slope's first-half camo drew almost no gold from the east ($DS_GOLD_BOTH)"
+[ "$DS_CYAN_BOTH" -ge 200 ] || fail "the double slope's second-half camo drew almost no cyan from the east ($DS_CYAN_BOTH)"
+# The wrench turns FACING (PRIMARY) without touching either camo: a plain
+# click north -> east and a sneaking click east -> north (this port's sneak is
+# the counter-clockwise spin, its standing no-mode-toggle deviation).
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+ds_wrench1=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  double slope wrench click 1: $ds_wrench1"
+ctl wait 20 >/dev/null
+DS_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 1: $DS_WRENCH1"
+frame_is 'framedblocks:framed_double_slope[alt_slope=false,facing=east,slope_type=bottom]' \
+    || fail "the wrench did not turn the double slope north -> east (state: $DS_WRENCH1)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the wrench click changed the double slope's camos"
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+ds_wrench2=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  double slope wrench click 2 (sneaking): $ds_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+DS_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 2: $DS_WRENCH2"
+frame_is 'framedblocks:framed_double_slope[alt_slope=false,facing=north,slope_type=bottom]' \
+    || fail "the sneaking wrench did not turn the double slope east -> north (state: $DS_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the sneaking wrench changed the double slope's camos"
+# Break: both camos return beside the double slope.
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+DS_BREAK_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg south viewpoint player: $DS_BREAK_POS"
+[ "$DS_BREAK_POS" = "[100,200,102]" ] || fail "the break-leg south viewpoint teleport never verified (pos $DS_BREAK_POS)"
+aim
+ds_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $ds_break"
+ds_frame_drop=$(echo "$ds_break" | jq -r '.drops["framedblocks:framed_double_slope"] // 0')
+ds_gold_drop=$(echo "$ds_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+ds_diamond_drop=$(echo "$ds_break" | jq -r '.drops["minecraft:diamond_block"] // 0')
+[ "$ds_frame_drop" -ge 1 ] || fail "breaking the camo'd double slope dropped no framed_double_slope"
+[ "$ds_gold_drop" -ge 1 ] || fail "breaking the double slope dropped no $CAMO"
+[ "$ds_diamond_drop" -ge 1 ] || fail "breaking the double slope dropped no diamond block"
+# Controls from the same viewpoint: each half against the single framed
+# slope of its own state, and the full cube against the first half.
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slope[alt_slope=false,facing=north,slope_type=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the first-half slope control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doubleslope-slope1.png"
+DS_GOLD_SLOPE=$DS_GOLD
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slope[alt_slope=false,facing=south,slope_type=top]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:diamond_block" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:diamond_block (item minecraft:diamond_block)" "the second-half slope control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doubleslope-slope2.png"
+DS_CYAN_SLOPE=$DS_CYAN
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the cube control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doubleslope-cube.png"
+DS_GOLD_CUBE=$DS_GOLD
+# The mirror leg: on a top-type double slope the FIRST half is the upper
+# wedge, whose full top face is the unoccluded surface, so its gold must
+# match the single top-north slope control (the bottom case above proves the
+# SECOND half the same way).
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_double_slope[alt_slope=false,facing=north,slope_type=top]" >/dev/null
+ctl wait 20 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the top double slope has no block entity"
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+ds_top_gold_before=$(count_item "$CAMO")
+ds_top_north=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  top double slope north interact: $ds_top_north"
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq $((ds_top_gold_before - 1)) ] || fail "applying the camo to the top double slope's first half did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) /" "the top double slope's first half did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+aim
+select_item minecraft:diamond_block
+ctl wait 5 >/dev/null
+ds_top_diamond_before=$(count_item minecraft:diamond_block)
+ds_top_south=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  top double slope south interact: $ds_top_south"
+ctl wait 10 >/dev/null
+[ "$(count_item minecraft:diamond_block)" -eq $((ds_top_diamond_before - 1)) ] || fail "applying the camo to the top double slope's second half did not consume one diamond block"
+expect_camo "$FX" "$FY" "$FZ" "/ minecraft:diamond_block (item minecraft:diamond_block)" "the top double slope's second half did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doubleslope-dstop.png"
+DS_GOLD_DSTOP=$DS_GOLD
+DS_CYAN_DSTOP=$DS_CYAN
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slope[alt_slope=false,facing=north,slope_type=top]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the top-north slope control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doubleslope-slopetop.png"
+# The first half wears exactly its slope's top face: a 40% band (the second
+# half's geometry may hide a little of its lower faces from this view).
+ds_close_tol() { # label measured control percent
+    local label=$1 measured=$2 control=$3 pct=$4 diff
+    diff=$((measured > control ? measured - control : control - measured))
+    [ $((diff * 100)) -le $((control * pct)) ] \
+        || fail "the $label count $measured is not within $pct% of its single-shape control $control"
+}
+ds_close_tol "double slope's first-half gold (top type)" "$DS_GOLD_DSTOP" "$DS_GOLD" 40
+ds_close() { # label measured control
+    local label=$1 measured=$2 control=$3 diff
+    diff=$((measured > control ? measured - control : control - measured))
+    [ $((diff * 100)) -le $((control * 25)) ] \
+        || fail "the $label count $measured is not within 25% of its single-shape control $control"
+}
+# The second half is the upper wedge, fully visible from above-east: it must
+# draw exactly its single slope (a wrong part or type changes the count).
+ds_close "double slope's second-half cyan" "$DS_CYAN_BOTH" "$DS_CYAN_SLOPE"
+# The first half is the lower wedge, occluded by the second's full top face
+# from any viewpoint above the block (the single slope control shows its
+# stepped top faces, the double cannot): what is provable is that it is CUT
+# (a full-cube draw would read at cube level), not that it equals its slope.
+[ "$DS_GOLD_BOTH" -le $((DS_GOLD_CUBE / 4)) ] \
+    || fail "the double slope's first-half gold read at full-cube level ($DS_GOLD_BOTH vs cube $DS_GOLD_CUBE), so it is not cut to its part"
+# The two parts together are the double block's full-cube outline
+# (BlockType.java:46 Shapes.block()): their union matches the one-camo cube.
+ds_union=$((DS_GOLD_BOTH + DS_CYAN_BOTH))
+ds_close "double slope's two-part union" "$ds_union" "$DS_GOLD_CUBE"
+# And the split is real: the visible area is nearly all the second half, so
+# gold landing there (cross-bleed) or cyan vanishing fails both this and the
+# control above.
+[ "$DS_CYAN_BOTH" -ge $((DS_GOLD_BOTH * 10)) ] \
+    || fail "the double slope's two camos did not split (gold=$DS_GOLD_BOTH cyan=$DS_CYAN_BOTH)"
+if [ "$SELFTEST_DOUBLESLOPE" = 1 ]; then
+    echo "== SELFTEST_DOUBLESLOPE: the double slope's second-half cyan must stay below its first-half gold (it does not: the second half draws the larger visible area) =="
+    [ "$DS_CYAN_BOTH" -le "$DS_GOLD_BOTH" ] \
+        || fail "selftest: the split was asserted the other way (gold=$DS_GOLD_BOTH cyan=$DS_CYAN_BOTH)"
+fi
+# Placement: withHorizontalFacingAndSlopeType
+# (FramedDoubleSlopeBlock.getStateForPlacement:44-47). Up-face leg: bottom;
+# east-face leg at mid height: horizontal with the clicked-quarter facing.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_double_slope 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_double_slope 1 >/dev/null
+ds_place1_before=$(count_item framedblocks:framed_double_slope)
+ctl command "teleport @s 100 200 98" >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_double_slope
+ctl wait 5 >/dev/null
+ds_place1=$(ctl interact 100 199 100 up)
+echo "  double slope placement (up face) interact: $ds_place1"
+ctl wait 20 >/dev/null
+DS_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed double slope state: $DS_PLACED1"
+case "$DS_PLACED1" in
+    *'slope_type=bottom'*) ;;
+    *) fail "placing the double slope on an up face did not take slope_type=bottom (state: $DS_PLACED1)" ;;
+esac
+[ "$(count_item framedblocks:framed_double_slope)" -eq $((ds_place1_before - 1)) ] || fail "placing the double slope on the up face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the player-placed double slope has no block entity"
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_double_slope 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_double_slope 1 >/dev/null
+ds_place2_before=$(count_item framedblocks:framed_double_slope)
+# Stand and aim at z=100.9, 0.4 into the east face's east quarter: the
+# clicked-quarter rule compares against the 0.5 midline, and an aim at the
+# exact centre sits on that boundary (the floating-point fraction decided it
+# the other way in run 49891229460 and the placed facing read north).
+ctl command "teleport @s 102 200 100.9" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.0 200.5 100.9 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_double_slope
+ctl wait 5 >/dev/null
+ds_place2=$(ctl interact 99 200 100 east)
+echo "  double slope placement (east face) interact: $ds_place2"
+ctl wait 20 >/dev/null
+DS_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed double slope state: $DS_PLACED2"
+frame_is 'framedblocks:framed_double_slope[alt_slope=false,facing=west,slope_type=horizontal]' \
+    || fail "placing the double slope against an east face at mid height did not take facing=west slope_type=horizontal (state: $DS_PLACED2)"
+[ "$(count_item framedblocks:framed_double_slope)" -eq $((ds_place2_before - 1)) ] || fail "placing the double slope against the east face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the east-face-placed double slope has no block entity"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 41. the framed double stairs wears a camo on each part, crafted from a stairs and a slab edge =="
+# Start from a known-empty inventory and ground (phase 40's drops may still
+# be about): kill the ground items and clear, the phase-40 pattern.
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe leg: the jar's framed_double_stairs.json, one framed stairs beside
+# one framed slab edge ("SE") -> one double stairs. The crafting table is
+# still at (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed double stairs recipe"
+ctl give framedblocks:framed_stairs 1 >/dev/null
+ctl give framedblocks:framed_slab_edge 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_stairs 1 >/dev/null
+wait_item framedblocks:framed_slab_edge 1 >/dev/null
+dst41_before=$(count_item framedblocks:framed_double_stairs)
+fill_grid framedblocks:framed_stairs 100
+fill_grid framedblocks:framed_slab_edge 101
+echo "  framed double stairs grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_double_stairs 1" ] || fail "the framed double stairs recipe (stairs + slab edge) did not give 1 framed_double_stairs"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_stairs)" -eq 0 ] || fail "the framed double stairs recipe did not consume the framed stairs"
+[ "$(count_item framedblocks:framed_slab_edge)" -eq 0 ] || fail "the framed double stairs recipe did not consume the framed slab edge"
+[ "$(count_item framedblocks:framed_double_stairs)" -eq $((dst41_before + 1)) ] || fail "the framed double stairs recipe did not give exactly 1 double stairs"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# The double stairs is a double block: the stairs part takes one camo, the
+# complement part (here the top slab edge on the south half of a straight
+# bottom north stairs) the other. hitSecondary clips the ray against both
+# part shapes (FramedDoubleBlockEntity.java:249-275); this port routes by the
+# hit point just inside the clicked face.
+DST_STATE_STR='framedblocks:framed_double_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]'
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $DST_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+DST_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed double stairs state: $DST_STATE"
+frame_is "$DST_STATE_STR" || fail "the placed framed double stairs is not the north bottom straight double stairs (state: $DST_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the framed double stairs has no block entity"
+ctl give "$CAMO" 2 >/dev/null
+ctl give minecraft:diamond_block 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+wait_item minecraft:diamond_block 1 >/dev/null
+# North face: the first part (the stairs' upper north step).
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+DST_NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $DST_NORTH_POS"
+[ "$DST_NORTH_POS" = "[100,200,98]" ] || fail "the north viewpoint teleport never verified (pos $DST_NORTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+dst_gold_before=$(count_item "$CAMO")
+dst_north=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  double stairs north interact: $dst_north"
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq $((dst_gold_before - 1)) ] || fail "applying the camo to the double stairs' first part did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) /" "the north click on the double stairs did not store the gold camo on its first part"
+# Up face over the south half: the second part (the top slab edge).
+ctl command "teleport @s 100.5 200 102" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.5 201.0 100.9 >/dev/null
+ctl wait 20 >/dev/null
+select_item minecraft:diamond_block
+ctl wait 5 >/dev/null
+dst_diamond_before=$(count_item minecraft:diamond_block)
+dst_up=$(ctl interact "$FX" "$FY" "$FZ" up)
+echo "  double stairs up-face interact (south half): $dst_up"
+ctl wait 10 >/dev/null
+[ "$(count_item minecraft:diamond_block)" -eq $((dst_diamond_before - 1)) ] || fail "applying the camo to the double stairs' second part did not consume one diamond block"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the up-face click over the south half did not store the diamond camo on the second part"
+# The per-part cut, differential: from one verified east viewpoint each
+# part's camo must draw the same pixel area as the single frame of its own
+# state (same boxes, same camo, same renderer path), and the two parts
+# together must fill the cube control.
+ds_view
+ds_counts "$SCRATCH/doublestairs-both.png"
+DST_GOLD_BOTH=$DS_GOLD
+DST_CYAN_BOTH=$DS_CYAN
+[ "$DST_GOLD_BOTH" -ge 200 ] || fail "the double stairs' first-part camo drew almost no gold from the east ($DST_GOLD_BOTH)"
+[ "$DST_CYAN_BOTH" -ge 200 ] || fail "the double stairs' second-part camo drew almost no cyan from the east ($DST_CYAN_BOTH)"
+# Wrench: PRIMARY turns the facing, carrying both camos; the sneaking click is
+# the counter-clockwise spin (the standing no-mode-toggle deviation).
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+aim
+dst_wrench1=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  double stairs wrench click 1: $dst_wrench1"
+ctl wait 20 >/dev/null
+DST_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 1: $DST_WRENCH1"
+frame_is 'framedblocks:framed_double_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]' \
+    || fail "the wrench did not turn the double stairs north -> east (state: $DST_WRENCH1)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the wrench click changed the double stairs' camos"
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+dst_wrench2=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  double stairs wrench click 2 (sneaking): $dst_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+DST_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 2: $DST_WRENCH2"
+frame_is 'framedblocks:framed_double_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]' \
+    || fail "the sneaking wrench did not turn the double stairs east -> north (state: $DST_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the sneaking wrench changed the double stairs' camos"
+# Break: both camos return beside the double stairs.
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+aim
+dst_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $dst_break"
+dst_frame_drop=$(echo "$dst_break" | jq -r '.drops["framedblocks:framed_double_stairs"] // 0')
+dst_gold_drop=$(echo "$dst_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+dst_diamond_drop=$(echo "$dst_break" | jq -r '.drops["minecraft:diamond_block"] // 0')
+[ "$dst_frame_drop" -ge 1 ] || fail "breaking the camo'd double stairs dropped no framed_double_stairs"
+[ "$dst_gold_drop" -ge 1 ] || fail "breaking the double stairs dropped no $CAMO"
+[ "$dst_diamond_drop" -ge 1 ] || fail "breaking the double stairs dropped no diamond block"
+# Controls from the same viewpoint: each part against the single frame of
+# its own state (the stairs north-bottom-straight, the upper slab edge
+# facing south), and the full cube against both parts together.
+ctl command "setblock $FX $FY $FZ framedblocks:framed_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the stairs control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doublestairs-stairs.png"
+DST_GOLD_STAIRS=$DS_GOLD
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_slab_edge[facing=south,top=true]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ minecraft:diamond_block" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "minecraft:diamond_block (item minecraft:diamond_block)" "the slab edge control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doublestairs-edge.png"
+DST_CYAN_EDGE=$DS_CYAN
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the cube control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/doublestairs-cube.png"
+DST_GOLD_CUBE=$DS_GOLD
+dst_close() { # label measured control
+    local label=$1 measured=$2 control=$3 diff
+    diff=$((measured > control ? measured - control : control - measured))
+    [ $((diff * 100)) -le $((control * 25)) ] \
+        || fail "the $label count $measured is not within 25% of its single-shape control $control"
+}
+# The first part cannot be compared for equality: from an above-east view the
+# second part legitimately hides part of the stairs (its south half), as the
+# double slope slice also measured. What is provable is that it still draws a
+# substantial cut of its own frame (a quarter of the single stairs at least),
+# that the second part matches its own control exactly, and that the two
+# parts together are the cube.
+[ "$DST_GOLD_BOTH" -ge $((DST_GOLD_STAIRS / 4)) ] \
+    || fail "the double stairs' first-part gold $DST_GOLD_BOTH is under a quarter of its single-stairs control $DST_GOLD_STAIRS"
+dst_close "double stairs second-part cyan" "$DST_CYAN_BOTH" "$DST_CYAN_EDGE"
+dst_close "double stairs two-part union" "$((DST_GOLD_BOTH + DST_CYAN_BOTH))" "$DST_GOLD_CUBE"
+# The split is real: both camo colours are present and the first part's cut
+# is not the whole cube (a stairs is three quarters of the east face, the
+# slab edge the remaining quarter).
+[ "$DST_GOLD_BOTH" -lt "$DST_GOLD_CUBE" ] \
+    || fail "the double stairs' first-part gold read at cube level ($DST_GOLD_BOTH vs cube $DST_GOLD_CUBE), so it is not cut to its part"
+if [ "$SELFTEST_DOUBLESTAIRS" = 1 ]; then
+    echo "== SELFTEST_DOUBLESTAIRS: the double stairs' second-part cyan must stay below its first-part gold (selftest: must fail) =="
+    [ "$DST_CYAN_BOTH" -le "$DST_GOLD_BOTH" ] \
+        || fail "selftest: the split was asserted the other way (gold=$DST_GOLD_BOTH cyan=$DST_CYAN_BOTH) (selftest: must fail)"
+fi
+# Placement: the stairs template's own getStateForPlacement
+# (FramedDoubleStairsBlock.java:46-59 is StairBlock's rule). Up-face leg:
+# facing is the placer's horizontal direction, half bottom.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_double_stairs 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_double_stairs 1 >/dev/null
+dst_place1_before=$(count_item framedblocks:framed_double_stairs)
+# The tp must be a verified position: a bare `ctl tp` left the player at the
+# previous east viewpoint in run 49999897475 and the placed facing read west.
+ctl command "teleport @s $PX $PY $PZ" >/dev/null
+ctl wait 20 >/dev/null
+DST_PLACE1_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  up-face placement viewpoint player: $DST_PLACE1_POS"
+[ "$DST_PLACE1_POS" = "[100,200,102]" ] || fail "the up-face placement viewpoint teleport never verified (pos $DST_PLACE1_POS)"
+# The click packet carries the rotation the player had before `interact`'s own
+# aim (measured: the up-face placement took the east viewpoint's yaw, west),
+# so the view is set explicitly and settles first.
+ctl look-at 100.5 200.5 100.5 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_double_stairs
+ctl wait 5 >/dev/null
+dst_place1=$(ctl interact 100 199 100 up)
+echo "  double stairs placement (up face) interact: $dst_place1"
+ctl wait 20 >/dev/null
+DST_PLACED1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed double stairs state: $DST_PLACED1"
+case "$DST_PLACED1" in
+    *'facing=north'*'half=bottom'*) ;;
+    *) fail "placing the double stairs on an up face did not take facing=north half=bottom (state: $DST_PLACED1)" ;;
+esac
+[ "$(count_item framedblocks:framed_double_stairs)" -eq $((dst_place1_before - 1)) ] || fail "placing the double stairs on the up face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the player-placed double stairs has no block entity"
+# East-face leg: facing from the placer (west, looking at the stone). The
+# ctl aim ray lands a hair above the face centre (the 0.99 aim fraction), so
+# the vanilla half rule (clickY - posY > .5 -> top) reads TOP; the exact half
+# at the 0.5 boundary is the harness's knife edge, not asserted.
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock 99 200 100 minecraft:stone" >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_double_stairs 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_double_stairs 1 >/dev/null
+dst_place2_before=$(count_item framedblocks:framed_double_stairs)
+ctl command "teleport @s 102 200 100.5" >/dev/null
+ctl wait 20 >/dev/null
+DST_PLACE2_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  east-face placement viewpoint player: $DST_PLACE2_POS"
+[ "$DST_PLACE2_POS" = "[102,200,100]" ] || fail "the east-face placement viewpoint teleport never verified (pos $DST_PLACE2_POS)"
+ctl look-at 100.0 200.25 100.5 >/dev/null
+ctl wait 20 >/dev/null
+select_item framedblocks:framed_double_stairs
+ctl wait 5 >/dev/null
+dst_place2=$(ctl interact 99 200 100 east)
+echo "  double stairs placement (east face) interact: $dst_place2"
+ctl wait 20 >/dev/null
+DST_PLACED2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  placed framed double stairs state: $DST_PLACED2"
+case "$DST_PLACED2" in
+    *'facing=west'*'half=top'*) ;;
+    *) fail "placing the double stairs against an east face did not take facing=west half=top (state: $DST_PLACED2)" ;;
+esac
+[ "$(count_item framedblocks:framed_double_stairs)" -eq $((dst_place2_before - 1)) ] || fail "placing the double stairs against the east face did not consume one"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the east-face-placed double stairs has no block entity"
+ctl command "setblock 99 200 100 air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 42. the framed vertical double stairs wears a camo on each part =="
+# The block is `FramedVerticalDoubleStairsBlock` (FBContent.java:204): a
+# vertical stairs (part one, the frame's own facing + stairs_type) over its
+# complement (part two: a corner pillar for VERTICAL, a half stairs for the
+# FWD/CCW types, the opposite vertical stairs for BOTH -
+# FramedVerticalDoubleStairsBlock.calculateParts:40-88). The two parts are
+# camo sources, not a partition. Its own shape is the full cube.
+#
+# The recipe leg comes first: its jar recipe
+# (framed_vertical_double_stairs.json, "SE" of one vertical stairs and one
+# corner pillar -> 1) was blocked until the vertical stairs shipped (0.2.31).
+#
+# This phase uses stairs_type=top_fwd facing north, whose parts are
+#   first  = vertical stairs top_fwd north = [0,0,0]-[8,16,16] (west half)
+#            + [8,0,0]-[16,8,8] (north-east low quarter);
+#   second = vertical half stairs top, horizontal facing south =
+#            [0,8,8]-[16,16,16] + [8,8,0]-[16,16,8] (the whole upper half).
+# The band split is the crosshair: ds_view aims at the block centre, so
+# screen y 0.50 is the block's own centre plane exactly. The second part is
+# the upper half (y >= 8), so its camo must stay mostly above that line -
+# only its near lower edge can project below it. Measured on run
+# 50145895299 (frame read-open): all drawn cyan sits above the crosshair,
+# so the boxes are 0.42-0.58 horizontally and 0.30-0.50 / 0.50-0.70
+# vertically.
+# A draw that ignored the per-part cut would spread cyan evenly over both
+# boxes and fail the 1.4x floor. The first part's visible gold is only a top
+# sliver (the second part's top face projects over its lower half, read-open
+# on run 50145895299), so the gold counts are printed, not asserted; each
+# camo is asserted below the full-cube control with the two together close
+# to it.
+VDS_STATE_STR='framedblocks:framed_vertical_double_stairs[facing=north,stairs_type=top_fwd]'
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+# Recipe: the jar's framed_vertical_double_stairs.json, one framed vertical
+# stairs beside one framed corner pillar ("SE") -> one vertical double stairs.
+# The vertical stairs ingredient ships since 0.2.31, so the recipe is no longer
+# blocked. The crafting table is still at (101,200,102).
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed vertical double stairs recipe"
+ctl give framedblocks:framed_vertical_stairs 1 >/dev/null
+ctl give framedblocks:framed_corner_pillar 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_vertical_stairs 1 >/dev/null
+wait_item framedblocks:framed_corner_pillar 1 >/dev/null
+vds_craft_before=$(count_item framedblocks:framed_vertical_double_stairs)
+fill_grid framedblocks:framed_vertical_stairs 100
+fill_grid framedblocks:framed_corner_pillar 101
+echo "  framed vertical double stairs grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_vertical_double_stairs 1" ] || fail "the framed vertical double stairs recipe (vertical stairs + corner pillar) did not give 1 framed_vertical_double_stairs"
+if [ "${SELFTEST_VERTICALDOUBLESTAIRS_RECIPE:-0}" = 1 ]; then
+    echo "== SELFTEST_VERTICALDOUBLESTAIRS_RECIPE: the grid was asserted to give a framed vertical stairs, not the double stairs (selftest: must fail) =="
+    [ "$(result_stack)" = "framedblocks:framed_vertical_stairs 1" ] || fail "selftest: the grid gave '$(result_stack)', not the asserted framed_vertical_stairs 1 (selftest: must fail)"
+fi
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+[ "$(count_item framedblocks:framed_vertical_stairs)" -eq 0 ] || fail "the framed vertical double stairs recipe did not consume the framed vertical stairs"
+[ "$(count_item framedblocks:framed_corner_pillar)" -eq 0 ] || fail "the framed vertical double stairs recipe did not consume the framed corner pillar"
+[ "$(count_item framedblocks:framed_vertical_double_stairs)" -eq $((vds_craft_before + 1)) ] || fail "the framed vertical double stairs recipe did not give exactly 1 vertical double stairs"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $VDS_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+VDS_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed vertical double stairs state: $VDS_STATE"
+frame_is "$VDS_STATE_STR" || fail "the placed framed vertical double stairs is not the north top_fwd state (state: $VDS_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none / none" "the framed vertical double stairs has no block entity"
+ctl give "$CAMO" 2 >/dev/null
+ctl give minecraft:diamond_block 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+wait_item minecraft:diamond_block 1 >/dev/null
+# Up face first: `ctl interact` aims its own ray at 99% of the face centre,
+# not at the crosshair, so the hit is [8,16,8+eps]. The first part's west
+# half (x <= 8) holds it, so the gold goes to slot one - deterministic, the
+# x coordinate is exactly the block centre.
+ctl command "teleport @s 100.5 200 102" >/dev/null
+ctl wait 20 >/dev/null
+VDS_UP_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  up-face viewpoint player: $VDS_UP_POS"
+[ "$VDS_UP_POS" = "[100,200,102]" ] || fail "the up-face viewpoint teleport never verified (pos $VDS_UP_POS)"
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+vds_gold_before=$(count_item "$CAMO")
+vds_up=$(ctl interact "$FX" "$FY" "$FZ" up)
+echo "  vertical double stairs up-face interact: $vds_up"
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq $((vds_gold_before - 1)) ] || fail "applying the camo to the vertical double stairs' first part did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / none" "the up-face click did not store the gold camo on the first part"
+# North face from close to it and east of it: the 0.5%-inside target is
+# pulled toward the eye, so the hit crosses the face at local
+# [8 + dx*(1-t), 8 + dy*(1-t)] with dx=1.0, dy=1.12 blocks and
+# 1-t = 0.005/0.3 ~ 0.017: about [8.3, 8.3] texels. That is in the second
+# part's upper north-east quarter and outside the first part's west half
+# (x > 8) and low quarter (y > 8). The exact frac (0.99, or lower) does not
+# matter: every accepted aim from this viewpoint lands past the boundary.
+ctl command "teleport @s 101.5 200 99.7" >/dev/null
+ctl wait 20 >/dev/null
+VDS_NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $VDS_NORTH_POS"
+[ "$VDS_NORTH_POS" = "[101,200,99]" ] || fail "the north viewpoint teleport never verified (pos $VDS_NORTH_POS)"
+select_item minecraft:diamond_block
+ctl wait 5 >/dev/null
+vds_diamond_before=$(count_item minecraft:diamond_block)
+vds_north=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical double stairs north interact: $vds_north"
+ctl wait 10 >/dev/null
+[ "$(count_item minecraft:diamond_block)" -eq $((vds_diamond_before - 1)) ] || fail "applying the camo to the vertical double stairs' second part did not consume one diamond block"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the north click did not store the diamond camo on the second part"
+ds_view
+ds_counts "$SCRATCH/verticaldoublestairs-both.png"
+VDS_GOLD_BOTH=$DS_GOLD
+VDS_CYAN_BOTH=$DS_CYAN
+[ "$VDS_GOLD_BOTH" -ge 200 ] || fail "the vertical double stairs' first-part camo drew almost no gold from the east ($VDS_GOLD_BOTH)"
+[ "$VDS_CYAN_BOTH" -ge 200 ] || fail "the vertical double stairs' second-part camo drew almost no cyan from the east ($VDS_CYAN_BOTH)"
+VDS_BOTH=$SCRATCH/verticaldoublestairs-both.png
+VDS_CYAN_TOP=$(count_in_box "$VDS_BOTH" cyan 0.42 0.30 0.58 0.50)
+VDS_CYAN_BOTTOM=$(count_in_box "$VDS_BOTH" cyan 0.42 0.50 0.58 0.70)
+VDS_GOLD_TOP=$(count_in_box "$VDS_BOTH" gold 0.42 0.30 0.58 0.50)
+VDS_GOLD_BOTTOM=$(count_in_box "$VDS_BOTH" gold 0.42 0.50 0.58 0.70)
+echo "  upper band: gold=$VDS_GOLD_TOP cyan=$VDS_CYAN_TOP; lower band: gold=$VDS_GOLD_BOTTOM cyan=$VDS_CYAN_BOTTOM"
+[ $((VDS_CYAN_TOP * 10)) -ge $((VDS_CYAN_BOTTOM * 14)) ] \
+    || fail "the second part's cyan is not concentrated above the block centre (upper $VDS_CYAN_TOP, lower $VDS_CYAN_BOTTOM)"
+# Wrench: turn the facing (PRIMARY) without touching either camo, then the
+# sneaking click back (this port's sneak is the counter-clockwise spin).
+ctl command "teleport @s 100.8 200 98" >/dev/null
+ctl wait 20 >/dev/null
+ctl look-at 100.5 200.5 100.0 >/dev/null
+ctl wait 10 >/dev/null
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+ctl wait 5 >/dev/null
+vds_wrench1=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical double stairs wrench click 1: $vds_wrench1"
+ctl wait 20 >/dev/null
+VDS_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 1: $VDS_WRENCH1"
+frame_is 'framedblocks:framed_vertical_double_stairs[facing=east,stairs_type=top_fwd]' \
+    || fail "the wrench did not turn the vertical double stairs north -> east (state: $VDS_WRENCH1)"
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+vds_wrench2=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical double stairs wrench click 2 (sneaking): $vds_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+VDS_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 2: $VDS_WRENCH2"
+frame_is 'framedblocks:framed_vertical_double_stairs[facing=north,stairs_type=top_fwd]' \
+    || fail "the sneaking wrench did not turn the vertical double stairs east -> north (state: $VDS_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO) / minecraft:diamond_block (item minecraft:diamond_block)" "the wrench legs changed the vertical double stairs' camos"
+# Break: both camos return beside the frame.
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+aim
+vds_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $vds_break"
+vds_frame_drop=$(echo "$vds_break" | jq -r '.drops["framedblocks:framed_vertical_double_stairs"] // 0')
+vds_gold_drop=$(echo "$vds_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+vds_diamond_drop=$(echo "$vds_break" | jq -r '.drops["minecraft:diamond_block"] // 0')
+[ "$vds_frame_drop" -ge 1 ] || fail "breaking the camo'd vertical double stairs dropped no framed_vertical_double_stairs"
+[ "$vds_gold_drop" -ge 1 ] || fail "breaking the vertical double stairs dropped no $CAMO"
+[ "$vds_diamond_drop" -ge 1 ] || fail "breaking the vertical double stairs dropped no diamond block"
+# Full-cube control from the same viewpoint.
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the cube control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/verticaldoublestairs-cube.png"
+VDS_GOLD_CUBE=$DS_GOLD
+[ "$VDS_GOLD_BOTH" -lt "$VDS_GOLD_CUBE" ] || fail "the first-part gold read at cube level ($VDS_GOLD_BOTH vs $VDS_GOLD_CUBE), so it is not cut to its part"
+[ "$VDS_CYAN_BOTH" -lt "$VDS_GOLD_CUBE" ] || fail "the second-part cyan read at cube level ($VDS_CYAN_BOTH vs $VDS_GOLD_CUBE), so it is not cut to its part"
+vds_union=$((VDS_GOLD_BOTH + VDS_CYAN_BOTH))
+vds_diff=$((vds_union > VDS_GOLD_CUBE ? vds_union - VDS_GOLD_CUBE : VDS_GOLD_CUBE - vds_union))
+[ $((vds_diff * 100)) -le $((VDS_GOLD_CUBE * 25)) ] \
+    || fail "the two parts together ($vds_union) are not within 25% of the cube control ($VDS_GOLD_CUBE)"
+if [ "${SELFTEST_VERTICALDOUBLESTAIRS:-0}" = 1 ] || [ "${SELFTEST:-0}" = SELFTEST_VERTICALDOUBLESTAIRS ]; then
+    echo "== SELFTEST_VERTICALDOUBLESTAIRS: the second part's cyan was asserted to sit in the lower band, not the upper (selftest: must fail) =="
+    [ "$VDS_CYAN_TOP" -lt "$VDS_CYAN_BOTTOM" ] \
+        || fail "selftest: the upper-band cyan $VDS_CYAN_TOP did not stay below the lower-band $VDS_CYAN_BOTTOM as asserted (selftest: must fail)"
+fi
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 43. the framed vertical stairs wears its gold camo cut to its bands, crafted from framed cubes =="
+# `FramedVerticalStairsBlock` (FBContent.java:203): the vertical stairs wedge
+# (FACING_HOR + STAIRS_TYPE, seven types; VerticalStairsShapes.java:26-51,
+# each defined at SOUTH or NORTH and turned to the facing) whose type follows
+# its neighbours (updateShape:56-71 feeding getStateFromContext:73-144).
+# Wrench = BlockUtils.rotate (facing turn only, camo carrier turns; no
+# SECONDARY cycle), camo getter = IFramedBlock's default per side (:503),
+# replaced by the port's per-box cut draw as on every frame.
+VS_STATE_STR='framedblocks:framed_vertical_stairs[facing=north,stairs_type=top_ccw]'
+# Recipe first: the jar's FFF/FF /F -> 4 (F = framed cube), 6 ingredients.
+# The inventory is emptied first so the counts below are the whole state.
+# The fill is checked slot by slot: under hosted load a right-click can land
+# late, and one doubled slot would leave the pattern complete but an extra
+# ingredient behind (measured: 6 slots holding 7 cubes on run 50293893925).
+fill_grid_checked() { # item slot...
+    local item=$1 slot n attempt
+    shift
+    local from
+    from=$(menu_slot "$item")
+    [ "$from" -ge 0 ] || fail "$item never reached the crafting menu"
+    ctl click-slot "$from" >/dev/null
+    ctl wait 5 >/dev/null
+    for slot in "$@"; do
+        n=0
+        for attempt in 1 2 3 4 5 6; do
+            n=$(ctl screen | jq -r --argjson s "$slot" \
+                '[.slots[] | select(.slot == $s) | (.count // 0)] | add // 0')
+            [ "$n" = 1 ] && break
+            [ "$n" = 0 ] || fail "the grid slot $slot holds $n $item, not one"
+            ctl click-slot "$slot" right >/dev/null
+            ctl wait 5 >/dev/null
+        done
+        [ "$n" = 1 ] || fail "the grid slot $slot never held one $item"
+    done
+}
+ctl command "clear @s" >/dev/null
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the framed vertical stairs recipe"
+vs_cubes_before=$(count_item framedblocks:framed_cube)
+vs_stairs_before=$(count_item framedblocks:framed_vertical_stairs)
+ctl give framedblocks:framed_cube 6 >/dev/null
+ctl wait 10 >/dev/null
+vs_cubes_given=$(wait_item framedblocks:framed_cube 6)
+echo "  framed cubes: before=$vs_cubes_before after the give=$vs_cubes_given"
+fill_grid_checked framedblocks:framed_cube 100 101 102 103 104 106
+return_cursor
+vs_grid_before=$(ctl screen | jq -r '[.slots[] | select(.slot >= 100 and .slot <= 108 and .item == "framedblocks:framed_cube")] | length')
+echo "  framed vertical stairs grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_vertical_stairs 4" ] || fail "the framed vertical stairs recipe (FFF/FF /F) did not give 4 framed_vertical_stairs"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+vs_grid_left=$(ctl screen | jq -r '[.slots[] | select(.slot >= 100 and .slot <= 108 and .item != null)] | length')
+vs_cubes_after=$(count_item framedblocks:framed_cube)
+vs_stairs_after=$(count_item framedblocks:framed_vertical_stairs)
+echo "  grid slots filled after the craft: $vs_grid_left; framed cubes after: $vs_cubes_after (before $vs_cubes_before); framed vertical stairs: $vs_stairs_before -> $vs_stairs_after"
+[ "$vs_grid_before" = 6 ] || fail "the crafting grid held $vs_grid_before framed cubes, not 6"
+[ "$vs_grid_left" = 0 ] || fail "the framed vertical stairs craft left $vs_grid_left grid slot(s) filled"
+[ "$vs_stairs_after" -eq $((vs_stairs_before + 4)) ] || fail "the crafted framed vertical stairs never reached the inventory ($vs_stairs_before -> $vs_stairs_after)"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# Place by exact state, prove the block entity exists, then apply gold by a
+# survival right click on the solid north face (the top_ccw wedge's north
+# half is full height there, so the ray cannot graze an edge).
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $VS_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+VS_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed vertical stairs state: $VS_STATE"
+frame_is "$VS_STATE_STR" || fail "the placed framed vertical stairs is not the north top_ccw state (state: $VS_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the framed vertical stairs has no block entity"
+ctl give "$CAMO" 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+ctl command "teleport @s 100.5 200 98" >/dev/null
+ctl wait 20 >/dev/null
+VS_NORTH_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  north viewpoint player: $VS_NORTH_POS"
+[ "$VS_NORTH_POS" = "[100,200,98]" ] || fail "the north viewpoint teleport never verified (pos $VS_NORTH_POS)"
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+vs_gold_before=$(count_item "$CAMO")
+vs_click=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical stairs interact: $vs_click"
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq $((vs_gold_before - 1)) ] || fail "applying the camo to the framed vertical stairs did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the framed vertical stairs did not store the applied camo"
+# Wrench: the facing turn in both spins (BlockUtils.rotate), the camo kept.
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+ctl wait 5 >/dev/null
+vs_wrench1=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical stairs wrench click 1: $vs_wrench1"
+ctl wait 20 >/dev/null
+VS_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 1: $VS_WRENCH1"
+frame_is 'framedblocks:framed_vertical_stairs[facing=east,stairs_type=top_ccw]' || fail "the wrench did not turn the vertical stairs north -> east (state: $VS_WRENCH1)"
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+vs_wrench2=$(ctl interact "$FX" "$FY" "$FZ" north)
+echo "  vertical stairs wrench click 2 (sneaking): $vs_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+VS_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 2: $VS_WRENCH2"
+frame_is 'framedblocks:framed_vertical_stairs[facing=north,stairs_type=top_ccw]' || fail "the sneaking wrench did not turn the vertical stairs east -> north (state: $VS_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the wrench legs changed the vertical stairs' camo"
+# The neighbour-derived type, read back parsed after each block update: a
+# vanilla stairs in front (north) facing west (north's counter-clockwise)
+# with its bottom half raises the top corner (TOP_FWD); clearing it returns
+# VERTICAL; a left (west) stairs facing north raises the counter-clockwise
+# corner (TOP_CCW); and a framed vertical stairs above suppresses the top
+# corner.
+ctl command "setblock $FX $FY $FZ framedblocks:framed_vertical_stairs[facing=north,stairs_type=vertical]" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $((FZ - 1)) minecraft:oak_stairs[facing=west,half=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+VS_CTX_FRONT=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after a front west-facing bottom stairs: $VS_CTX_FRONT"
+frame_is 'framedblocks:framed_vertical_stairs[facing=north,stairs_type=top_fwd]' || fail "the front stairs did not derive top_fwd (state: $VS_CTX_FRONT)"
+ctl command "setblock $FX $FY $((FZ - 1)) air" >/dev/null
+ctl wait 20 >/dev/null
+VS_CTX_CLEAR=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after clearing the front: $VS_CTX_CLEAR"
+frame_is 'framedblocks:framed_vertical_stairs[facing=north,stairs_type=vertical]' || fail "the cleared front did not return to vertical (state: $VS_CTX_CLEAR)"
+ctl command "setblock $((FX - 1)) $FY $FZ minecraft:oak_stairs[facing=north,half=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+VS_CTX_LEFT=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after a left north-facing bottom stairs: $VS_CTX_LEFT"
+frame_is 'framedblocks:framed_vertical_stairs[facing=north,stairs_type=top_ccw]' || fail "the left stairs did not derive top_ccw (state: $VS_CTX_LEFT)"
+ctl command "setblock $FX $((FY + 1)) $FZ framedblocks:framed_vertical_stairs[facing=south]" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $((FX - 1)) $FY $FZ minecraft:oak_stairs[facing=north,half=bottom]" >/dev/null
+ctl wait 20 >/dev/null
+VS_CTX_ABOVE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after a vertical stairs above (left re-triggered): $VS_CTX_ABOVE"
+frame_is 'framedblocks:framed_vertical_stairs[facing=north,stairs_type=vertical]' || fail "a vertical stairs above did not suppress the top corner (state: $VS_CTX_ABOVE)"
+ctl command "setblock $FX $((FY + 1)) $FZ air" >/dev/null
+ctl command "setblock $((FX - 1)) $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+# The bands from the east: top_ccw north is the full north half (image right,
+# looking west: right is north) and only the low south half (image left) -
+# so the upper-south band must stay mostly empty while the upper-north band is
+# drawn. The plain gold cube from the same viewpoint is the control that the
+# bands themselves are real. The lower boxes are not asserted: from this
+# eye-height view the whole block projects into the upper half (measured
+# lower-band south/north = 0/0 on run 50418011711), so a lower-band count
+# cannot discriminate and an assertion on it could never fail.
+ctl command "setblock $FX $FY $FZ $VS_STATE_STR" >/dev/null
+ctl wait 10 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the band-leg vertical stairs did not store the camo"
+ds_view
+ds_counts "$SCRATCH/vstairs-bands.png"
+VS_GOLD=$DS_GOLD
+[ "$VS_GOLD" -ge 200 ] || fail "the framed vertical stairs' camo drew almost no gold from the east ($VS_GOLD)"
+VS_UP_LEFT=$(count_in_box "$SCRATCH/vstairs-bands.png" gold 0.42 0.30 0.50 0.50)
+VS_UP_RIGHT=$(count_in_box "$SCRATCH/vstairs-bands.png" gold 0.50 0.30 0.58 0.50)
+echo "  upper band: south=$VS_UP_LEFT north=$VS_UP_RIGHT"
+[ "$VS_UP_RIGHT" -ge 200 ] || fail "the upper-north band drew almost no gold ($VS_UP_RIGHT)"
+[ $((VS_UP_LEFT * 2)) -le "$VS_UP_RIGHT" ] || fail "the upper-south band drew gold ($VS_UP_LEFT vs upper-north $VS_UP_RIGHT), so the camo is not cut to the top_ccw wedge"
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the cube control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/vstairs-cube.png"
+VS_CUBE_GOLD=$DS_GOLD
+VS_CUBE_UP_LEFT=$(count_in_box "$SCRATCH/vstairs-cube.png" gold 0.42 0.30 0.50 0.50)
+VS_CUBE_UP_RIGHT=$(count_in_box "$SCRATCH/vstairs-cube.png" gold 0.50 0.30 0.58 0.50)
+echo "  cube control: gold=$VS_CUBE_GOLD upper-south=$VS_CUBE_UP_LEFT upper-north=$VS_CUBE_UP_RIGHT"
+[ "$VS_CUBE_UP_LEFT" -ge $((VS_UP_LEFT * 2 + 100)) ] || fail "the cube control's upper-south band ($VS_CUBE_UP_LEFT) is not well above the wedge's ($VS_UP_LEFT)"
+[ "$VS_GOLD" -lt "$VS_CUBE_GOLD" ] || fail "the vertical stairs' gold ($VS_GOLD) is not below the cube's ($VS_CUBE_GOLD), so its camo is not cut"
+if [ "${SELFTEST_VERTICALSTAIRS:-0}" = 1 ] || [ "${SELFTEST:-0}" = SELFTEST_VERTICALSTAIRS ]; then
+    echo "== SELFTEST_VERTICALSTAIRS: the upper-south band was asserted to reach half the upper-north band's gold (it does not: the top_ccw cut leaves it empty) =="
+    [ $((VS_UP_LEFT * 2)) -ge "$VS_UP_RIGHT" ] || fail "selftest: the upper-south band $VS_UP_LEFT did not reach half the upper-north band $VS_UP_RIGHT as asserted (selftest: must fail)"
+fi
+# Break: the frame and the stored camo return together.
+ctl command "setblock $FX $FY $FZ $VS_STATE_STR" >/dev/null
+ctl wait 10 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the break-leg vertical stairs did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+VS_BREAK_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg viewpoint player: $VS_BREAK_POS"
+[ "$VS_BREAK_POS" = "[100,200,102]" ] || fail "the break-leg viewpoint teleport never verified (pos $VS_BREAK_POS)"
+aim
+vs_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $vs_break"
+vs_frame_drop=$(echo "$vs_break" | jq -r '.drops["framedblocks:framed_vertical_stairs"] // 0')
+vs_camo_drop=$(echo "$vs_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$vs_frame_drop" -ge 1 ] || fail "breaking the camo'd framed vertical stairs dropped no framed_vertical_stairs"
+[ "$vs_camo_drop" -ge 1 ] || fail "breaking the framed vertical stairs dropped no $CAMO"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
+echo "== 44. the framed centered panel wears its gold camo as a centred band, and panel plus hammer craft it (and back) =="
+# `FramedCenteredPanelBlock` (FBContent): the 8-texel panel centred in the
+# block (CenteredPanelShapes.java:19-21: Block.box(0,0,4,16,16,12) for NORTH,
+# Block.box(4,0,0,12,16,16) for EAST) on the two-value FACING_NE property
+# (FramedProperties.java:13), placed facing the placer's horizontal direction
+# with SOUTH/WEST flipped to their opposite. Wrench = state.cycle(FACING_NE),
+# the camo carrier notified (the mode default); camo getter = IFramedBlock's
+# default per side, replaced by the port's per-box cut draw as on every frame.
+CP_STATE_STR='framedblocks:framed_centered_panel[facing=north]'
+ctl command "clear @s" >/dev/null
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl tp "$PX" "$PY" "$PZ" >/dev/null
+ctl wait 10 >/dev/null
+ctl interact 101 200 102 >/dev/null
+ctl wait 10 >/dev/null
+[ "$(ctl screen | jq -r .craft_size)" = 3 ] || fail "the crafting table did not reopen for the centered panel recipes"
+# Forward: framed panel + framed hammer -> framed centered panel (1), both
+# ingredients consumed (the jar's shapeless recipe, 10.6.3).
+ctl give framedblocks:framed_panel 1 >/dev/null
+ctl give framedblocks:framed_hammer 1 >/dev/null
+ctl wait 10 >/dev/null
+cp_panels_before=$(count_item framedblocks:framed_panel)
+cp_centered_before=$(count_item framedblocks:framed_centered_panel)
+fill_grid_checked framedblocks:framed_panel 100
+fill_grid_checked framedblocks:framed_hammer 101
+return_cursor
+echo "  centered panel grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_centered_panel 1" ] || fail "the centered panel recipe (framed panel + framed hammer) did not give 1 framed_centered_panel"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+cp_panels_after=$(count_item framedblocks:framed_panel)
+cp_hammer_after=$(count_item framedblocks:framed_hammer)
+cp_centered_after=$(count_item framedblocks:framed_centered_panel)
+echo "  framed panel $cp_panels_before -> $cp_panels_after; hammer left: $cp_hammer_after; centered panel $cp_centered_before -> $cp_centered_after"
+[ "$cp_panels_after" = 0 ] || fail "the centered panel recipe did not consume its framed panel"
+[ "$cp_hammer_after" = 0 ] || fail "the centered panel recipe did not consume its framed hammer"
+[ "$cp_centered_after" -eq $((cp_centered_before + 1)) ] || fail "the crafted centered panel never reached the inventory ($cp_centered_before -> $cp_centered_after)"
+# Back: framed centered panel + framed hammer -> framed panel (1), both
+# consumed (the jar's reverse shapeless recipe).
+ctl give framedblocks:framed_hammer 1 >/dev/null
+ctl wait 10 >/dev/null
+fill_grid_checked framedblocks:framed_centered_panel 100
+fill_grid_checked framedblocks:framed_hammer 101
+return_cursor
+echo "  framed panel back grid result: $(result_stack)"
+[ "$(result_stack)" = "framedblocks:framed_panel 1" ] || fail "the centered panel reverse recipe (centered panel + hammer) did not give 1 framed_panel"
+ctl click-slot 200 shift >/dev/null
+ctl wait 10 >/dev/null
+cp_centered_back=$(count_item framedblocks:framed_centered_panel)
+cp_hammer_back=$(count_item framedblocks:framed_hammer)
+cp_panels_back=$(count_item framedblocks:framed_panel)
+echo "  after the reverse craft: centered panel=$cp_centered_back hammer=$cp_hammer_back framed panel=$cp_panels_back"
+[ "$cp_centered_back" = 0 ] || fail "the reverse recipe did not consume the centered panel"
+[ "$cp_hammer_back" = 0 ] || fail "the reverse recipe did not consume its framed hammer"
+[ "$cp_panels_back" = 1 ] || fail "the reverse recipe did not give back the framed panel"
+ctl close >/dev/null
+ctl wait 5 >/dev/null
+# Place by exact state, prove the block entity exists, then apply gold by a
+# survival right click on the south face (the centred band's south face spans
+# the full width and height there, so the ray cannot graze an edge).
+ctl command "kill @e[type=minecraft:item]" >/dev/null || true
+ctl command "setblock $FX $FY $FZ air" >/dev/null
+ctl wait 10 >/dev/null
+ctl command "setblock $FX $FY $FZ $CP_STATE_STR" >/dev/null
+ctl wait 20 >/dev/null
+CP_STATE=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  framed centered panel state: $CP_STATE"
+frame_is "$CP_STATE_STR" || fail "the placed framed centered panel is not the north state (state: $CP_STATE)"
+expect_camo "$FX" "$FY" "$FZ" "= none" "the framed centered panel has no block entity"
+ctl give "$CAMO" 2 >/dev/null
+ctl wait 10 >/dev/null
+wait_item "$CAMO" 1 >/dev/null
+aim
+select_item "$CAMO"
+ctl wait 5 >/dev/null
+cp_gold_before=$(count_item "$CAMO")
+cp_click=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  centered panel interact: $cp_click"
+ctl wait 10 >/dev/null
+[ "$(count_item "$CAMO")" -eq $((cp_gold_before - 1)) ] || fail "applying the camo to the framed centered panel did not consume one $CAMO"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the framed centered panel did not store the applied camo"
+# Wrench: FACING_NE cycles north <-> east in both spins (state.cycle), the
+# camo kept (shouldNotifyBlockEntityOfWrenchRotation is the mode default).
+ctl give framedblocks:framed_wrench 1 >/dev/null
+ctl wait 10 >/dev/null
+wait_item framedblocks:framed_wrench 1 >/dev/null
+select_item framedblocks:framed_wrench
+ctl wait 5 >/dev/null
+cp_wrench1=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  centered panel wrench click 1: $cp_wrench1"
+ctl wait 20 >/dev/null
+CP_WRENCH1=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 1: $CP_WRENCH1"
+frame_is 'framedblocks:framed_centered_panel[facing=east]' || fail "the wrench did not turn the centered panel north -> east (state: $CP_WRENCH1)"
+ctl key shift down >/dev/null
+ctl wait 10 >/dev/null
+cp_wrench2=$(ctl interact "$FX" "$FY" "$FZ" south)
+echo "  centered panel wrench click 2 (sneaking): $cp_wrench2"
+ctl wait 20 >/dev/null
+ctl key shift up >/dev/null
+ctl wait 5 >/dev/null
+CP_WRENCH2=$(ctl block "$FX" "$FY" "$FZ" | jq -r .state)
+echo "  after wrench click 2: $CP_WRENCH2"
+frame_is 'framedblocks:framed_centered_panel[facing=north]' || fail "the sneaking wrench did not turn the centered panel east -> north (state: $CP_WRENCH2)"
+expect_camo "$FX" "$FY" "$FZ" "= $CAMO (item $CAMO)" "the wrench legs changed the centered panel's camo"
+# From the east (looking west: image right is north) the centred band (z 4..12)
+# must fill both image halves, while the framed panel's north-half band
+# (z 0..8) fills only the north half; the plain cube is the un-cut reference.
+ctl command "setblock $FX $FY $FZ $CP_STATE_STR" >/dev/null
+ctl wait 10 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the band-leg centered panel did not store the camo"
+ds_view
+ds_counts "$SCRATCH/centered-band.png"
+CP_GOLD=$DS_GOLD
+CP_LEFT=$(count_in_box "$SCRATCH/centered-band.png" gold 0.42 0.30 0.50 0.70)
+CP_RIGHT=$(count_in_box "$SCRATCH/centered-band.png" gold 0.50 0.30 0.58 0.70)
+echo "  centered band from the east: gold=$CP_GOLD south-half=$CP_LEFT north-half=$CP_RIGHT"
+[ "$CP_GOLD" -ge 200 ] || fail "the framed centered panel's camo drew almost no gold from the east ($CP_GOLD)"
+[ $((CP_LEFT * 2)) -ge "$CP_RIGHT" ] || fail "the centered panel's south half ($CP_LEFT) is far below its north half ($CP_RIGHT), so the band is not centred"
+[ $((CP_RIGHT * 2)) -ge "$CP_LEFT" ] || fail "the centered panel's north half ($CP_RIGHT) is far below its south half ($CP_LEFT), so the band is not centred"
+ctl command "setblock $FX $FY $FZ framedblocks:framed_panel[facing=north]" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the framed panel control did not store the camo"
+ds_view
+ds_counts "$SCRATCH/centered-panel-control.png"
+P_GOLD=$DS_GOLD
+P_LEFT=$(count_in_box "$SCRATCH/centered-panel-control.png" gold 0.42 0.30 0.50 0.70)
+P_RIGHT=$(count_in_box "$SCRATCH/centered-panel-control.png" gold 0.50 0.30 0.58 0.70)
+echo "  framed panel control from the east: gold=$P_GOLD south-half=$P_LEFT north-half=$P_RIGHT"
+[ "$P_RIGHT" -ge 200 ] || fail "the framed panel control drew almost no gold in its north half ($P_RIGHT)"
+[ $((P_LEFT * 4)) -le "$P_RIGHT" ] || fail "the framed panel control's south half ($P_LEFT) is not far below its north half ($P_RIGHT), so it is not the north-half reference"
+ctl command "setblock $FX $FY $FZ framedblocks:framed_cube" >/dev/null
+ctl wait 20 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+ds_view
+ds_counts "$SCRATCH/centered-cube.png"
+CUBE_GOLD=$DS_GOLD
+echo "  cube control from the east: gold=$CUBE_GOLD"
+[ "$CP_GOLD" -lt "$CUBE_GOLD" ] || fail "the centered panel's gold ($CP_GOLD) is not below the cube's ($CUBE_GOLD), so its camo is not cut"
+[ "$P_GOLD" -lt "$CUBE_GOLD" ] || fail "the framed panel's gold ($P_GOLD) is not below the cube's ($CUBE_GOLD)"
+if [ "${SELFTEST_CENTEREDPANEL:-0}" = 1 ] || [ "${SELFTEST:-0}" = SELFTEST_CENTEREDPANEL ]; then
+    echo "== SELFTEST_CENTEREDPANEL: the centered panel's south half was asserted to fall below half its north half (it does not: the band is centred) =="
+    [ $((CP_LEFT * 2)) -lt "$CP_RIGHT" ] || fail "selftest: the centered panel's south half $CP_LEFT did not fall below half its north half $CP_RIGHT as asserted (selftest: must fail)"
+fi
+# Break: the frame and the stored camo return together.
+ctl command "setblock $FX $FY $FZ $CP_STATE_STR" >/dev/null
+ctl wait 10 >/dev/null
+ctl chat "/framedblocks camo $FX $FY $FZ $CAMO" >/dev/null
+ctl wait 10 >/dev/null
+expect_camo "$FX" "$FY" "$FZ" "$CAMO (item $CAMO)" "the break-leg centered panel did not store the camo"
+ctl command "teleport @s 100.8 200 102" >/dev/null
+ctl wait 20 >/dev/null
+CP_BREAK_POS=$(ctl state 2>/dev/null | jq -c 'try (.player.block_pos | map(floor)) catch []' 2>/dev/null || echo '[]')
+echo "  break-leg viewpoint player: $CP_BREAK_POS"
+[ "$CP_BREAK_POS" = "[100,200,102]" ] || fail "the break-leg viewpoint teleport never verified (pos $CP_BREAK_POS)"
+aim
+cp_break=$(ctl break "$FX" "$FY" "$FZ" --timeout 30)
+echo "  break: $cp_break"
+cp_frame_drop=$(echo "$cp_break" | jq -r '.drops["framedblocks:framed_centered_panel"] // 0')
+cp_camo_drop=$(echo "$cp_break" | jq -r --arg i "$CAMO" '.drops[$i] // 0')
+[ "$cp_frame_drop" -ge 1 ] || fail "breaking the camo'd framed centered panel dropped no framed_centered_panel"
+[ "$cp_camo_drop" -ge 1 ] || fail "breaking the framed centered panel dropped no $CAMO"
+ctl command "clear @s" >/dev/null
+ctl wait 10 >/dev/null
+
 ctl quit >/dev/null 2>&1 || true
 trap - EXIT
 sleep 1
@@ -5024,8 +7241,8 @@ fi
 if [ "$COUNTERFACTUAL" = 1 ]; then
     echo "COUNTERFACTUAL PASS: the same clicks with a diamond block read and drew diamond, not gold, and the camo applicator stamped diamond the same way, and the slope panel drew its half-depth profile in diamond, and the extended slope panel drew its three-band profile in diamond"
 elif [ "$SKIP_RELOAD" = 1 ]; then
-    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break, and the framed slab edge crafted with its ingredients consumed (3 framed slabs into 6 edges), stored a gold camo by right click, wore its gold camo cut to its south half band from the east against the slab-corner control, took the placer facing and clicked half on placement (up face and east face legs), turned its facing with the wrench, and dropped edge plus camo on a break"
+    echo "PASS (reload leg skipped): the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, and the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none, both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, and a copied-empty blueprint cleared a camo, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break, and the framed slab edge crafted with its ingredients consumed (3 framed slabs into 6 edges), stored a gold camo by right click, wore its gold camo cut to its south half band from the east against the slab-corner control, took the placer facing and clicked half on placement (up face and east face legs), turned its facing with the wrench, and dropped edge plus camo on a break, and the framed threeway corner pillar crafted with its ingredients consumed (one framed corner pillar over one framed slab edge into 1), stored a gold camo by right click, wore its gold camo cut to its three quadrants from the east against the corner-pillar control, took its facing and half from the placer and click on placement (up face and east face legs), turned its facing with the wrench, and dropped threeway corner pillar plus camo on a break, and the framed pillar socket crafted with its ingredients consumed (one framed half pillar over one framed slab into 1), stored a gold camo by right click, wore its gold camo cut to plate and seated column from the east against the framed-slab control, took the opposite of the clicked face on placement (up face and east face legs), cycled its facing with the wrench, and dropped socket plus camo on a break, and the framed split pillar socket crafted from and back to the pillar socket with its ingredients consumed, stored a gold camo on its plate part and a diamond on its column part by right clicks on both faces, cycled its facing with the wrench without touching either camo, took the opposite of the clicked face on placement (up face and east face legs), wore its two camos cut to plate and column from the east (gold low, diamond up) against the framed-slab control, and dropped split socket plus both camos on a break, and the framed double slope crafted from two slopes with both ingredients consumed, stored a gold camo on its first half and a diamond on its second by clicks on a facing face and the up face, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own slope halves from the east against the plain-cube control, and dropped double slope plus both camos on a break, and the framed double stairs crafted from a framed stairs over a framed slab edge with both ingredients consumed, stored a gold camo on its first part and a diamond on its second by clicks on a facing face and the up face, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own parts from the east (the second against its single-shape control, the union against the cube), and dropped double stairs plus both camos on a break, and the framed vertical double stairs stored a gold camo on its first part and a diamond on its second by clicks on a facing face and the up face over the upper half, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own parts from the east (the second's band confined to the upper half, the union against the cube), and dropped vertical double stairs plus both camos on a break, and the framed vertical stairs crafted from six framed cubes with its ingredients consumed, stored a gold camo by right click and read it back, turned with the wrench in both spins without touching its camo, derived its stairs type from a neighbouring stairs (front top_fwd, left top_ccw, cleared back to vertical, suppressed by a vertical stairs above), wore its camo cut to its bands from the east against the plain-cube control, and dropped vertical stairs plus camo on a break, and the framed centered panel crafted from a framed panel and a hammer with both ingredients consumed (and back), stored a gold camo by right click, turned with the wrench in both spins without touching its camo, wore its camo as a centred band from the east against the framed-panel control's north-half band, and dropped centered panel plus camo on a break"
 else
-    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break, and the framed slab edge crafted with its ingredients consumed (3 framed slabs into 6 edges), stored a gold camo by right click, wore its gold camo cut to its south half band from the east against the slab-corner control, took the placer facing and clicked half on placement (up face and east face legs), turned its facing with the wrench, and dropped edge plus camo on a break"
+    echo "PASS: the frame drew its texture, the block entity stored the gold camo, the client drew it, the break returned frame + camo, the hammer removed and returned it, an uncamo'd frame returned no camo, a command state (snowy=true) read and drew snow that snowy=false did not, both carried recipes crafted with their ingredients consumed, the four new shapes drew their camo cut to shape (a double slab dropped two), a chest camo fell back to the frame texture, the four new recipes crafted with their ingredients consumed, the connected fence bars and corner stair steps drew where their states name, the inner-corner and top-half stairs and south/west fence bars drew where their states name, the inner_right SW quarter and the fence gate open/in-wall states drew where their states name, an explosion returned the camo beside the frame (an uncamo'd frame only the frame), a setblock destroy returned the camo beside the frame (an uncamo'd frame only the frame), a wither's block break returned the camo beside the frame (an uncamo'd frame only the frame), the marked bouncy/redstone cubes wore their corner-tick overlay over a gold camo while plain-cube and slab controls wore none both marked recipes crafted with their ingredients consumed, a camo'd framed item previewed its camo in the hotbar (the bouncy cube under its slime ticks, an uncamo'd item drawing the frame) and placed its camo on the frame, the framed wrench turned a camo'd stairs frame (sneaking turned it back) and carrier-rotated its camo with it, the framed screwdriver cycled a log camo's axis and a stairs camo's facing, both tool recipes crafted with their ingredients consumed, and an uncamo'd frame and a camo with nothing to cycle were untouched, the framed blueprint crafted, left a frame untouched while blank, copied a gold stairs camo on a sneak click and stamped it on an empty cube, cleared in the air, a copied-empty blueprint cleared a camo, and the camo survived save/reopen, the camo write refused a level-0 LAN guest while its readout stayed open and the owner's write stored unchanged, and a camo patch onto a chest block entity was refused by kind with no Camo tag written, and the camo applicator crafted with its ingredients consumed, left an empty frame untouched while blank, loaded 3 camo blocks through its sneak-opened menu, stamped one on an empty cube taking exactly 1 from inside, and withdrew the exact remainder, and the framed slope crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to the wedge profile from the east against the plain-cube control, and dropped slope plus camo on a break, and the framed slope panel crafted with its ingredients consumed, stored a gold camo by right click and wore it cut to half the slope's depth from the east against the full-slope control, and dropped panel plus camo on a break, and the framed extended slope panel stored a gold camo by right click and wore it cut to its three bands from the east against the plain slope-panel control, and dropped extended panel plus camo on a break, and the framed panel crafted with its ingredients consumed (3 framed cubes into 6 panels), stored a gold camo by right click and wore it cut to its half-depth panel from the east against the plain-cube control, dropped panel plus camo on a break, and a framed panel plus a framed slope panel crafted the framed extended slope panel (PS into 1), and the framed double panel crafted with its ingredients consumed (2 framed panels into 1), stored a gold camo on each half by right clicks on both faces and wore both halves cut to their panels from the east against the single-panel control, dropped two framed panels plus both camos on a break, and a panel placed into a panel inner face replaced it with the double panel keeping the first camo, and the framed corner pillar crafted with its ingredients consumed (2 framed cubes into 4 corner pillars), stored a gold camo by right click and wore it cut to its quarter from the east against the single-panel control, and dropped corner pillar plus camo on a break, and the framed pillar crafted shapelessly from a framed corner pillar with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its central column from the east against the corner-pillar control, and dropped pillar plus camo on a break, and the blueprint stamp consumed exactly one matching camo item in survival, refused a stamp with none held, and consumed nothing in creative, and the framed post crafted shapelessly from a framed fence with its ingredient consumed (and back), took its axis from the clicked face on placement, stored a gold camo by right click, cycled its axis with the wrench in both spins without touching its camo, and wore its gold camo cut to its narrow column from the east, narrower than the framed-pillar control from the same viewpoint, and dropped post plus camo on a break, and the framed slab corner crafted with its ingredients consumed (4 framed slabs into 8 corners), stored a gold camo by right click and wore it cut to its SE upper quarter from the east against the framed-slab control, took its facing and half from the clicked quarter on placement (up face and east face legs), turned its facing with the wrench, and dropped corner plus camo on a break, and the framed half pillar crafted shapelessly from a framed slab corner with its ingredient consumed (and back), stored a gold camo by right click, cycled its facing with the wrench without touching its camo, took the opposite of the clicked face on placement (east face and up face legs), wore its gold camo cut to its east half from the east against the corner-pillar control, and dropped half pillar plus camo on a break, and the framed slab edge crafted with its ingredients consumed (3 framed slabs into 6 edges), stored a gold camo by right click, wore its gold camo cut to its south half band from the east against the slab-corner control, took the placer facing and clicked half on placement (up face and east face legs), turned its facing with the wrench, and dropped edge plus camo on a break, and the framed threeway corner pillar crafted with its ingredients consumed (one framed corner pillar over one framed slab edge into 1), stored a gold camo by right click, wore its gold camo cut to its three quadrants from the east against the corner-pillar control, took its facing and half from the placer and click on placement (up face and east face legs), turned its facing with the wrench, and dropped threeway corner pillar plus camo on a break, and the framed pillar socket crafted with its ingredients consumed (one framed half pillar over one framed slab into 1), stored a gold camo by right click, wore its gold camo cut to plate and seated column from the east against the framed-slab control, took the opposite of the clicked face on placement (up face and east face legs), cycled its facing with the wrench, and dropped socket plus camo on a break, and the framed split pillar socket crafted from and back to the pillar socket with its ingredients consumed, stored a gold camo on its plate part and a diamond on its column part by right clicks on both faces, cycled its facing with the wrench without touching either camo, took the opposite of the clicked face on placement (up face and east face legs), wore its two camos cut to plate and column from the east (gold low, diamond up) against the framed-slab control, and dropped split socket plus both camos on a break, and the framed double slope crafted from two slopes with both ingredients consumed, stored a gold camo on its first half and a diamond on its second by clicks on a facing face and the up face, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own slope halves from the east against the plain-cube control, and dropped double slope plus both camos on a break, and the framed double stairs crafted from a framed stairs over a framed slab edge with both ingredients consumed, stored a gold camo on its first part and a diamond on its second by clicks on a facing face and the up face, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own parts from the east (the second against its single-shape control, the union against the cube), and dropped double stairs plus both camos on a break, and the framed vertical double stairs stored a gold camo on its first part and a diamond on its second by clicks on a facing face and the up face over the upper half, turned its facing with the wrench in both spins without touching either camo, wore its two camos cut to their own parts from the east (the second's band confined to the upper half, the union against the cube), and dropped vertical double stairs plus both camos on a break, and the framed vertical stairs crafted from six framed cubes with its ingredients consumed, stored a gold camo by right click and read it back, turned with the wrench in both spins without touching its camo, derived its stairs type from a neighbouring stairs (front top_fwd, left top_ccw, cleared back to vertical, suppressed by a vertical stairs above), wore its camo cut to its bands from the east against the plain-cube control, and dropped vertical stairs plus camo on a break, and the framed centered panel crafted from a framed panel and a hammer with both ingredients consumed (and back), stored a gold camo by right click, turned with the wrench in both spins without touching its camo, wore its camo as a centred band from the east against the framed-panel control's north-half band, and dropped centered panel plus camo on a break"
 fi
 echo "EXIT:0"

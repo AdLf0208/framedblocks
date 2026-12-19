@@ -1,15 +1,15 @@
-//! FramedBlocks for Horizon — eighteen frame shapes whose camo is a real block.
+//! FramedBlocks for Horizon — twenty frame shapes whose camo is a real block.
 //!
 //! Upstream's `FramedBlockEntity` keeps a camo in the framed block's block entity, and the
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
 //! (`minecraft:grass_block[snowy=true]`), split by [`camo_state`] and drawn with the properties
 //! the state carries; a block item still gives its block's default state. The full cube wears
 //! the camo block's own model; the slab, stairs, fence, fence gate, slope, slope panel and
-//! extended slope panel and panel and corner pillar and pillar and post and slab edge and slab corner and half pillar wear its faces cut to
+//! extended slope panel and panel and corner pillar and pillar and post and slab edge and slab corner and half pillar and threeway corner pillar wear its faces cut to
 //! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
 //! frame instead, so a frame is never invisible. The double panel wears two camos, one cut
 //! to each of its two half panels. This is the same shape at the SDK: a
-//! [`BlockEntityPart`] on the eighteen frames owns the saved data, sends it to clients, and draws
+//! [`BlockEntityPart`] on the twenty frames owns the saved data, sends it to clients, and draws
 //! it, and a [`BlockPart`] answers a frame's right click. The camo item a break gives back
 //! rides the loot roll; a frame placed with a block item in the off hand takes it as its camo
 //! through the frame item's [`ItemPart`].
@@ -24,12 +24,12 @@ use mod_api::{
     BlockSprites, BlockState, BlockUpdateFlags, ClientHost, Command, CommandArgument,
     CommandArgumentValue, Compound, CubeFace, Direction, ExplosionDetonateEvent, Flow, Hand, Hooks,
     HostBlockStates, HostSide, Identifier, InteractionResult, ItemDrop, ItemKey, ItemPart,
-    ItemStack, LevelHost, LevelRef, LevelSide, LivingRef, LootDropsEvent, MenuClickedEvent,
-    MenuClosedEvent, MenuReplace, MenuSlotBacking, OnBlockPlacedByEvent, OnDestroyedByPlayerEvent,
-    PlayerRef, RegisterCommandsEvent, RegisterSpecialModelRendererEvent, Registrar,
-    RegistrationContext, RightClickBlockEvent, RunModCommandEvent, ServerHost, ServerTickEvent,
-    ServerTickPhase, SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag, Text, TriState,
-    UseItemEvent, UseItemOnEvent,
+    ItemStack, LevelHost, LevelRef, LevelSide, LevelTicksHost, LivingRef, LootDropsEvent,
+    MenuClickedEvent, MenuClosedEvent, MenuReplace, MenuSlotBacking, OnBlockPlacedByEvent,
+    OnDestroyedByPlayerEvent, PlayerRef, RegisterCommandsEvent, RegisterSpecialModelRendererEvent,
+    Registrar, RegistrationContext, RightClickBlockEvent, RunModCommandEvent, ServerHost,
+    ServerTickEvent, ServerTickPhase, SettingSpec, SpecialModelPart, SpecialModelRenderer, Tag,
+    Text, TriState, UpdateShapeEvent, UseItemEvent, UseItemOnEvent,
 };
 
 pub mod camo_state;
@@ -42,20 +42,26 @@ use runtime::{
     BLUEPRINT_CAMO_TAG, BLUEPRINT_ITEM_TAG, BLUEPRINT_KEY, BLUEPRINT_TYPE, BlueprintConsume,
     BlueprintCopy, BlueprintGesture, BlueprintStamp, BreakSource, CAMO_ITEM_TAG, CAMO_ITEM_TWO_TAG,
     CAMO_READ_USAGE, CAMO_TAG, CAMO_TWO_TAG, CAMO_WRITE_LEVEL, CAMO_WRITE_USAGE,
-    CUSTOM_DATA_COMPONENT, CamoAction, Cuboid, DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR,
-    FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CORNER_PILLAR, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
-    FRAMED_EXTENDED_SLOPE_PANEL, FRAMED_HALF_PILLAR, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR,
+    CUSTOM_DATA_COMPONENT, CamoAction, ContextStair, Cuboid, DoubleHalf, FRAME_SPRITE,
+    FRAMED_APPLICATOR, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE, FRAMED_CORNER_PILLAR, FRAMED_CUBE,
+    FRAMED_DOUBLE_PANEL, FRAMED_DOUBLE_SLOPE, FRAMED_DOUBLE_STAIRS, FRAMED_EXTENDED_SLOPE_PANEL,
+    FRAMED_HALF_PILLAR, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR, FRAMED_PILLAR_SOCKET,
     FRAMED_POST, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_SLAB_CORNER, FRAMED_SLAB_EDGE,
-    FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY,
-    ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview, MARKED_ITEM_AUX_TRANSFORM,
-    MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin, applicator_apply,
-    applicator_click, applicator_deposit, applicator_slot_key, applicator_withdraw,
-    blueprint_click, blueprint_consume, blueprint_copy, blueprint_model, blueprint_stamp,
-    camo_cycle, camo_item_model, carrier_rotate, double_panel_half, double_panel_halves,
-    double_panel_replacement, frame_boxes, frame_item_model, half_pillar_facing_for_face,
-    is_frame_block, is_frame_block_entity, is_marked_cube, item_preview, marked_overlay,
-    may_be_camo, may_write_camo_by_command, pillar_axis_for_face, slab_corner_placement,
-    slab_edge_placement,
+    FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_SPLIT_PILLAR_SOCKET, FRAMED_THREEWAY_CORNER_PILLAR,
+    FRAMED_VERTICAL_DOUBLE_STAIRS, FRAMED_VERTICAL_STAIRS, FRAMED_WRENCH, FRAMES, Held,
+    ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
+    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, Render, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, Spin,
+    applicator_apply, applicator_click, applicator_deposit, applicator_slot_key,
+    applicator_withdraw, blueprint_click, blueprint_consume, blueprint_copy, blueprint_model,
+    blueprint_stamp, camo_cycle, camo_item_model, carrier_rotate, context_stair, double_panel_half,
+    double_panel_halves, double_panel_replacement, double_slope_half, double_slope_halves,
+    double_slope_placement, double_stairs_half, double_stairs_halves, frame_boxes,
+    frame_item_model, half_pillar_facing_for_face, is_frame_block, is_frame_block_entity,
+    is_marked_cube, item_preview, marked_overlay, may_be_camo, may_write_camo_by_command,
+    opposite_horizontal, pillar_axis_for_face, slab_corner_placement, slab_edge_placement,
+    split_pillar_socket_half, split_pillar_socket_halves, threeway_placement, turn_horizontal,
+    vertical_double_stairs_half, vertical_double_stairs_halves, vertical_double_stairs_placement,
+    vertical_stairs_type,
 };
 
 /// The last slot of the player's main inventory (`Inventory`: 0 to 35, the hotbar 0 to 8).
@@ -92,6 +98,14 @@ impl Hooks for Mod {
                 FRAMED_SLAB_CORNER,
                 FRAMED_HALF_PILLAR,
                 FRAMED_SLAB_EDGE,
+                FRAMED_THREEWAY_CORNER_PILLAR,
+                FRAMED_PILLAR_SOCKET,
+                FRAMED_SPLIT_PILLAR_SOCKET,
+                FRAMED_DOUBLE_SLOPE,
+                FRAMED_DOUBLE_STAIRS,
+                FRAMED_VERTICAL_DOUBLE_STAIRS,
+                FRAMED_VERTICAL_STAIRS,
+                runtime::FRAMED_CENTERED_PANEL,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
@@ -372,23 +386,56 @@ impl BlockPart for Frame {
         let level = host.level(click.dimension.key().id())?;
         let (camo, camo_item) = camo_at(host, level, click.pos);
         let held_id = click.stack.map(|stack| stack.item().id(host));
-        // The double panel's two halves: which camo this click addresses is
+        // The double blocks' two halves: which camo this click addresses is
         // the half it touched (`hitSecondary`,
-        // `FramedDoubleBlockEntity.java:249-275`, as the pure
-        // `double_panel_half` rule reads the pin's face + hit point). Every
-        // other frame has the one camo `camo_at` read.
+        // `FramedDoubleBlockEntity.java:249-275`, as the pure rules read the
+        // pin's face + hit point) — the double panel by its facing axis, the
+        // split pillar socket by which of its plate/column parts lies there.
+        // Every other frame has the one camo `camo_at` read.
         let (own_block, own_facing) = state_block_and_facing(host, event.state);
-        let is_double = own_block.as_deref() == Some(FRAMED_DOUBLE_PANEL);
+        let is_double = matches!(
+            own_block.as_deref(),
+            Some(
+                FRAMED_DOUBLE_PANEL
+                    | FRAMED_SPLIT_PILLAR_SOCKET
+                    | FRAMED_DOUBLE_SLOPE
+                    | FRAMED_DOUBLE_STAIRS
+                    | FRAMED_VERTICAL_DOUBLE_STAIRS
+            )
+        );
         let local = [
             click.hit.point[0] - f64::from(click.pos[0]),
             click.hit.point[1] - f64::from(click.pos[1]),
             click.hit.point[2] - f64::from(click.pos[2]),
         ];
-        let half = double_panel_half(
-            own_facing.as_deref().unwrap_or_default(),
-            click.hit.face,
-            local,
-        );
+        let facing = own_facing.as_deref().unwrap_or_default();
+        let half = if own_block.as_deref() == Some(FRAMED_SPLIT_PILLAR_SOCKET) {
+            split_pillar_socket_half(facing, click.hit.face, local)
+        } else if own_block.as_deref() == Some(FRAMED_DOUBLE_SLOPE) {
+            double_slope_half(
+                facing,
+                &state_property(host, event.state, "slope_type"),
+                click.hit.face,
+                local,
+            )
+        } else if own_block.as_deref() == Some(FRAMED_DOUBLE_STAIRS) {
+            double_stairs_half(
+                facing,
+                state_property(host, event.state, "half") == "top",
+                &state_property(host, event.state, "shape"),
+                click.hit.face,
+                local,
+            )
+        } else if own_block.as_deref() == Some(FRAMED_VERTICAL_DOUBLE_STAIRS) {
+            vertical_double_stairs_half(
+                facing,
+                &state_property(host, event.state, "stairs_type"),
+                click.hit.face,
+                local,
+            )
+        } else {
+            double_panel_half(facing, click.hit.face, local)
+        };
         let (camo_two, camo_item_two) = if is_double {
             camo_two_at(host, level, click.pos)
         } else {
@@ -432,11 +479,12 @@ impl BlockPart for Frame {
                 || held_id.as_deref() == Some(FRAMED_APPLICATOR))
         {
             // The blueprint's copied form and the applicator's stamp carry
-            // one camo in this port; upstream's double-panel copy behaviour
-            // (`DoublePanelCopyBehaviour.java:11-13`) and its per-half
-            // applicator handler are `blocked(BlueprintData camo list)` /
+            // one camo in this port; upstream's per-double-block copy
+            // behaviour (`DoublePanelCopyBehaviour.java:11-13` and the split
+            // socket's) and its per-half applicator handler are
+            // `blocked(BlueprintData camo list)` /
             // `blocked(applicator secondary handler)` here, so neither tool
-            // touches a double panel rather than half-copying it.
+            // touches a double block rather than half-copying it.
             return None;
         }
         if held_id.as_deref() == Some(FRAMED_BLUEPRINT) {
@@ -545,6 +593,55 @@ impl BlockPart for Frame {
         // The break itself is unchanged.
         None
     }
+
+    /// The vertical stairs' `stairs_type` follows its neighbours
+    /// (`FramedVerticalStairsBlock.updateShape:56-71` feeding
+    /// `getStateFromContext`, `:73-144`): recompute it when a neighbour other
+    /// than the back or the clockwise one changes. The pin asks this of every
+    /// block on the frame's block entity type, so another frame answers
+    /// nothing.
+    fn update_shape(
+        &self,
+        level: &mut dyn LevelTicksHost,
+        event: &mut UpdateShapeEvent,
+    ) -> Option<BlockState> {
+        if level.state_block(event.state)? != FRAMED_VERTICAL_STAIRS {
+            return None;
+        }
+        let facing = level.state_property(event.state, "facing")?.to_owned();
+        let side = match event.direction {
+            Direction::North => "north",
+            Direction::South => "south",
+            Direction::East => "east",
+            Direction::West => "west",
+            _ => "",
+        };
+        // The back and the clockwise neighbour never change the type
+        // (`updateShape:66-70`); up and down always recompute.
+        if side == opposite_horizontal(&facing) {
+            return None;
+        }
+        if side == turn_horizontal(&facing, Spin::Clockwise) {
+            return None;
+        }
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        let front = shifted(pos, horizontal_offset(&facing));
+        let ccw = turn_horizontal(&facing, Spin::Counterclockwise);
+        let left = shifted(pos, horizontal_offset(ccw));
+        let above = shifted(pos, [0, 1, 0]);
+        let below = shifted(pos, [0, -1, 0]);
+        let stairs_type = vertical_stairs_type(
+            &facing,
+            context_stair_at(&*level, front),
+            context_stair_at(&*level, left),
+            is_vertical_stairs_at(&*level, above),
+            is_vertical_stairs_at(&*level, below),
+        );
+        if level.state_property(event.state, "stairs_type") == Some(stairs_type) {
+            return None;
+        }
+        level.state_with_property(event.state, "stairs_type", stairs_type)
+    }
 }
 
 #[mod_api::horizon_part]
@@ -559,8 +656,8 @@ impl BlockEntityPart for Frame {
     }
 
     /// `BlockEntity.getUpdateTag`: always both keys, so a removal's empty values reach a client
-    /// whose copy still shows the old camo (an update tag merges field by field). The double
-    /// panel's second pair rides along always (empty on every other frame, whose renderer
+    /// whose copy still shows the old camo (an update tag merges field by field). A double
+    /// block's second pair rides along always (empty on every other frame, whose renderer
     /// never reads it), so a second-camo removal clears the same way.
     fn block_entity_update_tag(
         &self,
@@ -606,23 +703,43 @@ impl BlockEntityPart for Frame {
                 .and_then(|state| state.properties().iter().find(|(name, _)| *name == key))
                 .map(|(_, value)| (*value).to_owned())
         });
-        if event.block == FRAMED_DOUBLE_PANEL {
-            // Two camos, each cut to its own half panel (`FBClient.java:291`
-            // merged double model): the first on the half towards `facing`,
-            // the second on the opposite half; an empty or model-less half
-            // draws the frame texture on its half, as the single frames do.
+        if event.block == FRAMED_DOUBLE_PANEL
+            || event.block == FRAMED_SPLIT_PILLAR_SOCKET
+            || event.block == FRAMED_DOUBLE_SLOPE
+            || event.block == FRAMED_DOUBLE_STAIRS
+            || event.block == FRAMED_VERTICAL_DOUBLE_STAIRS
+        {
+            // Two camos, each cut to its own part (`FBClient.java:291`
+            // merged double model; the split socket's two part shapes; the
+            // double slope's two slope states): the double panel's two half
+            // panels, the split socket's plate and seated column, the double
+            // slope's back-to-back wedges; an empty or model-less part draws
+            // the frame texture on its part, as the single frames do.
             let (camo_two, _) = read_camo_two(&event.entity.nbt);
-            let facing = own_state
-                .as_ref()
-                .and_then(|state| {
-                    state
-                        .properties()
-                        .iter()
-                        .find(|(name, _)| *name == "facing")
-                        .map(|(_, value)| *value)
-                })
-                .unwrap_or("north");
-            let (first_boxes, second_boxes) = double_panel_halves(facing);
+            let prop = |name: &str| {
+                own_state
+                    .as_ref()
+                    .and_then(|state| {
+                        state
+                            .properties()
+                            .iter()
+                            .find(|(key, _)| *key == name)
+                            .map(|(_, value)| *value)
+                    })
+                    .unwrap_or("north")
+            };
+            let facing = prop("facing");
+            let (first_boxes, second_boxes) = if event.block == FRAMED_SPLIT_PILLAR_SOCKET {
+                split_pillar_socket_halves(facing)
+            } else if event.block == FRAMED_DOUBLE_SLOPE {
+                double_slope_halves(facing, prop("slope_type"))
+            } else if event.block == FRAMED_DOUBLE_STAIRS {
+                double_stairs_halves(facing, prop("half") == "top", prop("shape"))
+            } else if event.block == FRAMED_VERTICAL_DOUBLE_STAIRS {
+                vertical_double_stairs_halves(facing, prop("stairs_type"))
+            } else {
+                double_panel_halves(facing)
+            };
             for (slot_camo, half_boxes) in [
                 (camo.as_deref(), &first_boxes),
                 (camo_two.as_deref(), &second_boxes),
@@ -803,6 +920,102 @@ impl ItemPart for FrameItem {
         {
             host.set_block_property(event.pos, "facing", facing);
             host.set_block_property(event.pos, "top", if top { "true" } else { "false" });
+        }
+        // A framed threeway corner pillar takes its facing and half
+        // from the placer direction, clicked face and click point
+        // (`FramedThreewayCornerPillarBlock.getStateForPlacement`,
+        // `:36-42`, `withHalfFacing` + `withTop`): on a Y face the
+        // placer's direction (turned clockwise past the clicked half)
+        // picks the facing, on a vertical face the slab corner's
+        // shipped rule applies. Written over the template default
+        // before anything else reads the placed state. A placement
+        // with no placer writes nothing and keeps north/false.
+        if event.stack.item().id(&*host) == FRAMED_THREEWAY_CORNER_PILLAR
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some((facing, top)) = threeway_placement(dir, face, event.click)
+        {
+            host.set_block_property(event.pos, "facing", facing);
+            host.set_block_property(event.pos, "top", if top { "true" } else { "false" });
+        }
+        // A framed pillar socket (and the split pillar socket, which
+        // inherits its placement) takes the opposite of the clicked
+        // face as its facing (`FramedPillarSocketBlock
+        // .getStateForPlacement`, `:36-41`, `withTargetFacing`) — the
+        // half pillar's shipped rule (`half_pillar_facing_for_face`).
+        // Written over the template default before anything else reads
+        // the placed state; an unknown face writes nothing.
+        if event.stack.item().id(&*host) == FRAMED_PILLAR_SOCKET
+            || event.stack.item().id(&*host) == FRAMED_SPLIT_PILLAR_SOCKET
+        {
+            let facing = half_pillar_facing_for_face(face);
+            if !facing.is_empty() {
+                host.set_block_property(event.pos, "facing", facing);
+            }
+        }
+        // A framed double slope takes its facing and slope type from the
+        // placer's direction, the clicked face and the click point
+        // (`FramedDoubleSlopeBlock.getStateForPlacement:44-47`,
+        // `withHorizontalFacingAndSlopeType`): written over the template
+        // default before anything else reads the placed state.
+        if event.stack.item().id(&*host) == FRAMED_DOUBLE_SLOPE
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some((facing, slope_type)) = double_slope_placement(dir, face, event.click)
+        {
+            host.set_block_property(event.pos, "facing", facing);
+            host.set_block_property(event.pos, "slope_type", slope_type);
+        }
+        // A framed vertical double stairs takes its facing from the placer
+        // direction, the clicked face and the click point
+        // (`FramedVerticalStairsBlock.getStateForPlacement` ->
+        // `withHalfFacing`, `PlacementStateBuilder.java:228-246`), written
+        // over the template default. The neighbour-derived stairs type
+        // (`getStateFromContext`) is not ported: the declared default stands.
+        if event.stack.item().id(&*host) == FRAMED_VERTICAL_DOUBLE_STAIRS
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some(facing) = vertical_double_stairs_placement(dir, face, event.click)
+        {
+            host.set_block_property(event.pos, "facing", facing);
+        }
+        // A framed vertical stairs takes its facing the same way and then
+        // its `stairs_type` from the neighbours
+        // (`FramedVerticalStairsBlock.getStateForPlacement:47-53` ->
+        // `withHalfFacing` + `getStateFromContext`, `:73-144`), written over
+        // the template default.
+        if event.stack.item().id(&*host) == FRAMED_VERTICAL_STAIRS
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some(facing) = vertical_double_stairs_placement(dir, face, event.click)
+        {
+            host.set_block_property(event.pos, "facing", facing);
+            if let Some(level) = placer.level(&*host) {
+                let front = shifted(event.pos, horizontal_offset(facing));
+                let ccw = turn_horizontal(facing, Spin::Counterclockwise);
+                let left = shifted(event.pos, horizontal_offset(ccw));
+                let above = shifted(event.pos, [0, 1, 0]);
+                let below = shifted(event.pos, [0, -1, 0]);
+                let stairs_type = vertical_stairs_type(
+                    facing,
+                    context_stair_of(host, level, front),
+                    context_stair_of(host, level, left),
+                    is_vertical_stairs_of(host, level, above),
+                    is_vertical_stairs_of(host, level, below),
+                );
+                host.set_block_property(event.pos, "stairs_type", stairs_type);
+            }
+        }
+        // A framed centered panel takes its facing from the placer's
+        // horizontal direction, with SOUTH and WEST flipped to the opposite
+        // (`FramedCenteredPanelBlock.getStateForPlacement`), written over the
+        // template default; only north and east ever occur.
+        if event.stack.item().id(&*host) == runtime::FRAMED_CENTERED_PANEL
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some(facing) = runtime::centered_panel_facing(dir)
+        {
+            host.set_block_property(event.pos, "facing", facing);
         }
         let Some(placer) = event.placer else {
             return;
@@ -1972,7 +2185,7 @@ fn screwdriver_click(
         return Some(InteractionResult::Fail);
     };
     let rotated = rotated_camo(host, camo, &writes)?;
-    // On a double panel the screwdriver turns the camo of the half clicked
+    // On a double block the screwdriver turns the camo of the part clicked
     // (`rotateCamo(camo, secondary)`, `FramedBlockEntity.java:132-134`).
     let written = if second {
         write_camo_two(host, level, pos, &rotated, camo_item.unwrap_or_default())
@@ -2111,14 +2324,22 @@ fn describe_camo(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Strin
         return format!("framedblocks camo {x} {y} {z} = another block entity");
     }
     let data = entity.data(host);
-    // A double panel stores two camos; its readout names both, first half
+    // A double block stores two camos; its readout names both, first part
     // then second, each slot in the single-frame form or `none`.
-    let is_double = level
-        .block_state(host, pos)
-        .and_then(|state| host.block_state_string(state))
-        .and_then(|text| CamoState::parse(&text).map(|parsed| parsed.block().to_owned()))
-        .as_deref()
-        == Some(FRAMED_DOUBLE_PANEL);
+    let is_double = matches!(
+        level
+            .block_state(host, pos)
+            .and_then(|state| host.block_state_string(state))
+            .and_then(|text| CamoState::parse(&text).map(|parsed| parsed.block().to_owned()))
+            .as_deref(),
+        Some(
+            FRAMED_DOUBLE_PANEL
+                | FRAMED_SPLIT_PILLAR_SOCKET
+                | FRAMED_DOUBLE_SLOPE
+                | FRAMED_DOUBLE_STAIRS
+                | FRAMED_VERTICAL_DOUBLE_STAIRS
+        )
+    );
     if is_double {
         let slot = |pair: Option<(Option<String>, Option<String>)>| match pair {
             Some((Some(camo), Some(item))) => {
@@ -2182,6 +2403,91 @@ fn state_block_and_facing(
     (Some(parsed.block().to_owned()), facing)
 }
 
+/// One property of a block state by name, as the game writes it (empty when
+/// the state or the property is absent), for the double slope's part routing
+/// and its two-part draw.
+fn state_property(host: &dyn ServerHost, state: BlockState, name: &str) -> String {
+    host.block_state_string(state)
+        .and_then(|text| {
+            let parsed = CamoState::parse(&text)?;
+            parsed
+                .properties()
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        })
+        .unwrap_or_default()
+}
+
+/// The offset one horizontal step in `dir` (none for a vertical or unknown
+/// one), for the vertical stairs' context reads.
+fn horizontal_offset(dir: &str) -> [i32; 3] {
+    match dir {
+        "north" => [0, 0, -1],
+        "south" => [0, 0, 1],
+        "east" => [1, 0, 0],
+        "west" => [-1, 0, 0],
+        _ => [0, 0, 0],
+    }
+}
+
+/// `pos` moved by `offset`.
+fn shifted(pos: [i32; 3], offset: [i32; 3]) -> [i32; 3] {
+    [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]]
+}
+
+/// The neighbour state at `pos` classified for the vertical stairs' context
+/// rule, read through a level host (`getStateFromContext`'s
+/// `level.getBlockState` calls).
+fn context_stair_at(level: &dyn LevelHost, pos: [i32; 3]) -> ContextStair {
+    let Some(state) = level.block_state(pos) else {
+        return ContextStair::NotAStair;
+    };
+    let Some(block) = level.state_block(state) else {
+        return ContextStair::NotAStair;
+    };
+    let names = ["facing", "half", "shape", "top", "right"];
+    let props: Vec<(&str, &str)> = names
+        .into_iter()
+        .filter_map(|name| level.state_property(state, name).map(|value| (name, value)))
+        .collect();
+    context_stair(block, &props)
+}
+
+/// Whether a framed vertical stairs sits at `pos` (`getStateFromContext`'s
+/// `above`/`below` checks).
+fn is_vertical_stairs_at(level: &dyn LevelHost, pos: [i32; 3]) -> bool {
+    level
+        .block_state(pos)
+        .and_then(|state| level.state_block(state))
+        .is_some_and(|block| block == FRAMED_VERTICAL_STAIRS)
+}
+
+/// The neighbour state at `pos` classified for the vertical stairs' context
+/// rule, read through a level handle (`getStateFromContext`'s
+/// `level.getBlockState` calls).
+fn context_stair_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> ContextStair {
+    let Some(state) = level.block_state(host, pos) else {
+        return ContextStair::NotAStair;
+    };
+    let Some(text) = host.block_state_string(state) else {
+        return ContextStair::NotAStair;
+    };
+    let Some(parsed) = CamoState::parse(&text) else {
+        return ContextStair::NotAStair;
+    };
+    context_stair(parsed.block(), parsed.properties())
+}
+
+/// Whether a framed vertical stairs sits at `pos`, through a level handle.
+fn is_vertical_stairs_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    level
+        .block_state(host, pos)
+        .and_then(|state| host.block_state_string(state))
+        .and_then(|text| CamoState::parse(&text).map(|parsed| parsed.block().to_owned()))
+        .is_some_and(|block| block == FRAMED_VERTICAL_STAIRS)
+}
+
 /// Whether `state` is one of this port's frames, whatever shape or properties it carries.
 fn is_frame(host: &dyn ServerHost, state: BlockState) -> bool {
     host.block_state_string(state)
@@ -2205,8 +2511,9 @@ fn camo_at(
     read_camo(&data)
 }
 
-/// The double panel's second camo block and camo item, from its block
-/// entity's saved data (empty on every other frame).
+/// A double block's second camo block and camo item, from its block
+/// entity's saved data (the double panel's or the split pillar socket's;
+/// empty on every other frame).
 fn camo_two_at(
     host: &dyn ServerHost,
     level: LevelRef,
@@ -2263,7 +2570,7 @@ fn clear_camo(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool
     patch_camo(host, level, pos, "", "")
 }
 
-/// Stores the second camo on a double panel's block entity.
+/// Stores the second camo on a double block's block entity.
 fn write_camo_two(
     host: &mut dyn ServerHost,
     level: LevelRef,
@@ -2870,5 +3177,18 @@ mod tests {
             in_blocks(([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])),
             ([0.0, 0.5, 0.0], [1.0, 1.0, 1.0])
         );
+    }
+
+    #[test]
+    fn a_horizontal_step_moves_only_horizontally() {
+        // The vertical stairs' context reads step one block toward its
+        // facing and one counter-clockwise for the left neighbour.
+        assert_eq!(horizontal_offset("north"), [0, 0, -1]);
+        assert_eq!(horizontal_offset("east"), [1, 0, 0]);
+        assert_eq!(horizontal_offset("west"), [-1, 0, 0]);
+        assert_eq!(horizontal_offset("south"), [0, 0, 1]);
+        assert_eq!(horizontal_offset("up"), [0, 0, 0]);
+        assert_eq!(shifted([100, 200, 100], [0, 1, 0]), [100, 201, 100]);
+        assert_eq!(shifted([100, 200, 100], [-1, 0, 0]), [99, 200, 100]);
     }
 }
