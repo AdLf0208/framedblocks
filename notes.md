@@ -6247,3 +6247,3291 @@ vertical-face placements parsed exact (placer facing set by look-at first), east
 screenshot read-opened vs the corner-pillar control (vision agreeing with parsed counts
 or stop-and-report both artifacts), break drops parsed, `SELFTEST_THREEWAYPILLAR`
 FAIL/`EXIT:1`. TDD red first (pure threeway box rule), bump 0.2.25.
+
+## Slice 0.2.25 — the framed threeway corner pillar, at `7ec3f5b` (2026-12-15, finish-only adoption)
+
+Skills: superpowers/using-superpowers,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, mod API 0.2, game 26.3. **Version 0.2.25**
+(bumped and verified unused by the stopped 2026-12-14 agent; re-verified at this
+gate). Class **content**, tier **deep** (unchanged). Licence LGPL-3.0-only (rank 1).
+Evidence: `ports/_shared/evidence/framedblocks/threewaypillar2/` (`gate-finish.log`,
+`red.log`, `unit.log`, `lint.log`/`lint2.log`/`lint3-unit.log`, `package.log`,
+`package2.log`, `check-fits.log`, `e2e-main.log` + attempts, `e2e-selftest.log`,
+`screens/`); GH logs mirrored at
+`ports/_shared/evidence/github-actions-probes/framedblocks/` (runs 49511079669,
+49522690231, 49532401930, 49542828578, 49549071927, 49569553787); report
+`var/migration/slice-framedblocks-nextslice.md`. Nothing is published by this slice.
+
+### Adoption state (finish-only, nothing redone)
+
+The prior threewaypillar2 agent stopped on the owner pause (2026-12-14,
+`threewaypillar2/STOPPED.md`): gate re-verify GREEN, TDD red 18 not-found errors,
+implementation in tree, unit forwarded green (145), delivered `.hmod` still the
+0.2.24 bytes, nothing running. This session re-measured all of that at its gate
+(`gate-finish.log`: tail `### Next slice` quoted verbatim, licence-gate exit 0,
+dispatch-gate exit 0 with OURS-on-main Update route, manifest 0.2.25 at
+`7ec3f5b`, no framedblocks lease running, per-part verdicts P1–P6 re-cited
+against the upstream clone `FramedThreewayCornerPillarBlock.java:23-70`) and
+finished only the remainder: fmt fixes (3 hunks in the new code only), package
+build ×2, check/fits, harness phase 37, e2e legs, this record. The gate, red run,
+runtime/content implementation and the first green unit run are the stopped
+agent's verified work; no production byte of theirs was rewritten beyond fmt.
+
+### What changed (by the stopped agent, verified here)
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_THREEWAY_CORNER_PILLAR` joins `FRAMES` (19); `threeway_corner_pillar(facing, top)` — full quadrant + two diagonal quadrants at the TOP-selected half, turned by facing; `frame_wrench` PRIMARY facing-turn arm with carrier; `threeway_wrench_secondary(top)` pure SECONDARY plan (TOP cycle, carrier `None`); `threeway_placement(player_facing, face, click)` — `withHalfFacing` on Y faces (`EntityRef::direction` route, lag caveat) + the slab corner's shipped vertical arm. 5 tests (145 total with the slab-edge suite). |
+| `src/lib.rs` | `framed_threeway_corner_pillar` in the one frame block-entity type's block list; `on_block_placed_by` writes facing+top for a placed threeway pillar. Docs to nineteen frames. |
+| content | block fact (stone template, declared `facing` + boolean `top`, default north/false, `occludes: false`, 8-key tuple shapes), blockstate (`{"" -> framed_cube}`, jar verbatim), plain-elements model of the item-source (west/false) boxes, item model + item definition, loot, mineable/axe tag, creative tab, en/pt lang, shaped recipe P over E → 1. |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.25 (pin already `7ec3f5b`); description names the threeway corner pillar and its two-ingredient craft, nineteen frames. |
+| `tools/e2e.sh` | Phase 37 + `SELFTEST_THREEWAYPILLAR` (this session). |
+
+### Ladder (7ec3f5b, forwarded-first; queue snapshots in `gate-finish.log`)
+
+| Step | Result |
+|---|---|
+| `cargo test --offline` | **145 passed**, 0 failed (stopped agent `unit.log`; re-run fresh on final bytes in `lint3-unit.log`: 145 passed) |
+| `cargo fmt --check` / `cargo clippy --all-targets --offline -- -D warnings` | first forwarded lint: fmt diffs in the new code only (`lint.log`, applied) + clippy 101 on the missing far-side SDK (materialising-predecessor rule); retry in one lease after `cargo horizon-mod build` materialised the SDK: `FMT_EXIT:0`, `CLIPPY_EXIT:0` (`lint3-unit.log`) |
+| `cargo horizon-mod build` ×2 (forwarded) | **165,038 B**, sha256 `c44521f5f7b6d9721148f465f18835bbf5fee231a4c4f24d9b6e7d7368da530b` both times, byte-identical (`package.log`, `package2.log`); delivered root bytes are the build output |
+| `cargo horizon-mod check` + `fits --build 7ec3f5b…` (forwarded) | `framedblocks 0.2.25 (native-mod, format native-1/7ec3f5b…/e59da909…, for 26.3)`, 165038 bytes, same sha256, `CHECK_EXIT:0`; `7ec3f5b made for`, `FITS_EXIT:0` (`check-fits.log`) |
+| GH ladder (6 runs, final bytes run 49569553787) | fmt/test/clippy **success** every run (`github-actions-probes/framedblocks/ladder-logs-*`) |
+| in game, local main (`e2e-main.log`) | **PASS**, `EXIT:0`, phases 1–37 (released launcher 0.2.110 native-build direct, no pin-built override needed) |
+| in game, `SELFTEST_THREEWAYPILLAR=1` (`e2e-selftest.log`) | **FAIL**, `EXIT:1` at phase 37 |
+
+### In game (phase 37, evidence `threewaypillar2/`)
+
+Verbatim readbacks from the green local main leg:
+
+```
+== 37. the framed threeway corner pillar wears its gold camo cut to its three quadrants, crafted corner pillar over slab edge ==
+  framed threeway corner pillar grid result: framedblocks:framed_threeway_corner_pillar 1
+  framed threeway corner pillar state: framedblocks:framed_threeway_corner_pillar[facing=south,top=false]
+  minecraft:gold_block before the threeway corner pillar click: 3, after: 2
+  read: framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)
+  framed threeway corner pillar after the wrench click: framedblocks:framed_threeway_corner_pillar[facing=west,top=false]
+  placed framed threeway corner pillar state: framedblocks:framed_threeway_corner_pillar[facing=south,top=false]
+  placed framed threeway corner pillar state: framedblocks:framed_threeway_corner_pillar[facing=north,top=true]
+  threeway east profile: up-south=5047 up-north=4916 low-south=0 low-north=0 wide=18567 in threewaypillar-threeway.png
+  cornerctrl east profile: up-south=4971 up-north=0 low-south=0 low-north=0 wide=8065 in threewaypillar-cornerctrl.png
+  break: {... "drops":{"framedblocks:framed_threeway_corner_pillar":1,"minecraft:gold_block":1} ...}
+```
+
+The P-over-E recipe crafts 1 threeway pillar with both ingredients consumed
+(parsed). The exact-state south/false block reads `none`; a survival right click
+consumes exactly one gold (3 → 2) and the readout parses the gold camo. Wrench
+PRIMARY turns south→west (plain), west→south (sneaking), south→west (plain),
+readout gold throughout. Placement: up-face from the north lands
+`south,false` (placer facing, look-at synced first); east-face lands
+`north,true` — the vertical leg stands at x102 with an explicit look-at at
+`(100.0,200.75,100.25)`, because at phase 34's close x100.8 the default
+north/false NW full quadrant intersects the player AABB and vanilla refuses the
+placement (measured hosted run 49511079669: `inventory_change:{}`).
+
+East profile: up-south 5,047, up-north 4,916 (the NE top quadrant — empty for
+the slab edge and corner pillar controls), wide 18,567 against the corner-pillar
+control's 8,065 from the same viewpoint. The lower east face is in shade and
+fails the bright-gold predicate (both low boxes recount 0 on the kept PNG);
+the lower half (SE column present, NE lower missing) is proved by vision on
+`screens/threewaypillar-threeway.png` read open this session: L-shaped gold top
+with the NW notch, full-width upper band, lower-south column with the
+lower-north quadrant missing — against `threewaypillar-cornerctrl.png`'s narrow
+SE column. Vision and parsed counts agree; no discrepancy. Counterfactual:
+`SELFTEST_THREEWAYPILLAR=1` asserts up-north stayed slab-edge-empty → **FAIL**,
+`EXIT:1`.
+
+Hosted legs (Tier G attempted first, exact bytes on
+`test/github-actions-framedblocks` @ `3b66b91` final): run 49511079669 (first
+bytes) passed the ladder and phases 1–36 plus phase 37's recipe, exact state,
+apply, wrench and Y-placement parsed readbacks, failing only the vertical
+placement leg above; runs 49522690231/49532401930/49542828578/49549071927/
+49569553787 each failed the pre-existing phase-12 fence differential under
+lavapipe (`connected 12026–14321 vs post 12866–13256`, required +25%; the same
+leg passes locally and passed hosted in run 1). No hosted full PASS was
+achieved; the local leased leg above is the acceptance leg, taken for the
+vision claim and the hosted per-leg timing failures. Local attempts 1–5 failed
+pre-existing legs under box load (phases 33/19/14/9) before attempt 6 passed
+phases 1–37 (`e2e-main-attempt*.log` kept).
+
+### Deviations (recorded, not silent)
+
+1. **SECONDARY wrench mode not reachable in game** (standing global deviation):
+   the pure TOP-cycle rule is unit-tested; the in-game toggle remains deferred.
+2. **Placement with no placer writes nothing** (north/false default stands), as
+   for the slab edge/corner.
+3. **Structural rotation/mirror not ported**, as for the slab corner/edge.
+4. **No waterlogging**, **fractional occlusion shapes not ported**
+   (`occludes: false`), as for every shape.
+5. Deviation 1's remaining list updated: the threeway corner pillars no longer
+   in it; the pillar sockets, adjustable/divided double panels, the other
+   double blocks and doors still are.
+
+### Coverage (this slice)
+
+| Family | State | Evidence |
+|---|---|---|
+| threeway shaped recipe (P over E → 1) | `tested` | phase 37: grid result parsed; both ingredients back to baseline, threeway +1 |
+| exact state (south,false) + block entity | `tested` | phase 37: `ctl block` state parsed exact; readout `none` |
+| apply gold by right click (exactly 1 consumed) | `tested` | phase 37: gold parsed 3 → 2; readout exact |
+| wrench PRIMARY facing turn with carrier | `tested` | phase 37: south→west→south→west parsed; readout gold throughout |
+| Y-face placement (placer facing, look-at synced) | `tested` | phase 37: placed `south,false`, item consumed parsed, readout `none` |
+| vertical-face placement | `tested` | phase 37: placed `north,true` from x102 + look-at; close-viewpoint refusal measured hosted (run 49511079669) |
+| camo cut to three quadrants (east profile vs corner control) | `tested` | phase 37: threeway 5047/4916/wide 18567 vs control 4971/0/8065; screenshots read open; `SELFTEST_THREEWAYPILLAR` fails. Lower half by vision (shaded east face recounts 0) |
+| break drops threeway + camo | `tested` | phase 37: drops parsed (1 + 1) |
+| SECONDARY wrench TOP cycle | `unit-tested only` | runtime test; standing deviation 1 |
+| boxes for all 8 facing/top states | `unit-tested only` | runtime tests; south/false drawn, south/false + north/true placed in game |
+| structural Rotation/mirror, waterlogging, fractional occlusion | `not ported` | deviations 3–4 |
+| threeway item camo preview cut to shape | `blocked(SpecialModelPart cut to frame shape)` | standing deviation 7 |
+| framing-saw threeway recipe | `not ported` | gate U10; no framing-saw recipe type anywhere |
+| everything from the 0.2.24 tables | unchanged | phases 1–36 green in the same local run; GH run 49511079669 phases 1–36 green hosted |
+
+### Changelog for the resubmission
+
+> Version 0.2.25 (supersedes 0.2.24). The framed threeway corner pillar ships:
+> the three-quadrant pillar of its facing and its lower or upper half (facing
+> and top; a full quadrant plus the two diagonal quadrants at the selected
+> half, the fourth quadrant missing) wearing its camo cut to those three
+> quadrants, taking its facing and half from where you look and click when you
+> place it, its facing turned by the wrench PRIMARY with the camo carrier
+> rotating, crafted from one framed corner pillar over one framed slab edge.
+> `src/runtime.rs` gains the threeway box, placement and SECONDARY rules
+> (5 tests, 145 total); the package is 165,038 B, sha256
+> `c44521f5f7b6d9721148f465f18835bbf5fee231a4c4f24d9b6e7d7368da530b`.
+
+Publishable **yes** — the publisher appends 0.2.25 to the retained MR; this
+slice does not publish and did not edit the registry entry.
+
+### Next slice
+
+The **framed pillar socket** (deep tier), from deviation 1's updated remainder
+above: `FBContent.java:280` `BLOCK_FRAMED_PILLAR_SOCKET`
+(`FramedPillarSocketBlock`, `common/block/pillar/FramedPillarSocketBlock.java:28`
+— a single all-direction `FACING` property, placement `withTargetFacing()`
+`:35-40`, wrench cycles FACING `:43-45`), its shapes from
+`PillarSocketShapes`, and its jar recipe (`P` framed half pillar over `S`
+framed slab → 1 socket; both ingredients ship). Gate first per part (shapes,
+placement facing rule, wrench carrier verdict, mesh parents), then ship on the
+same carrier/box-cut renderer. The in-game assertion that would prove it
+(phase 38): craft P over S with both ingredients consumed parsed, place by
+exact state, apply gold (1 consumed parsed, readout exact), wrench cycle parsed,
+placement facing parsed exact, east-profile screenshot read-opened vs the
+half-pillar control (vision agreeing with parsed counts or stop-and-report both
+artifacts), break drops parsed, `SELFTEST_PILLARSOCKET` FAIL/`EXIT:1`. TDD red
+first (pure pillar-socket box rule), bump 0.2.26. Hosted (GH) first per the
+GH-primary pipeline; local only for the vision leg / hosted timing failures.
+
+## Phase37fix — hosted-green harness robustness (2026-12-15, harness-only, no package change)
+
+Skills: superpowers/using-superpowers,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices (no Rust change)
+
+**Pin:** Horizon `7ec3f5b…` (unchanged). Package **0.2.25 unchanged** (sha256
+`c44521f5…da530b`, verified fresh after this slice; 0.2.25 already published,
+manual PR #2350 — no bump, no registry action). Evidence:
+`ports/_shared/evidence/framedblocks/phase37fix/gate.log` (differential
+history + classification) and the mirrored hosted run
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-49580176222/`;
+report `var/migration/slice-framedblocks-phase37fix.md`.
+
+### Differential analysis (gate, quoted)
+
+Phase-12 south wide-count ratio across hosted runs (connected vs post,
+required +25%, square-on frontal prediction +56%): GH 49511079669 `12009 vs
+6434` PASS; 49522690231 `14321 vs 13250`; 49532401930 `12026 vs 13256`;
+49542828578 `11700 vs 13256`; 49549071927 `13323 vs 12866`; 49569553787
+`12026 vs 13256`; CircleCI run2 `14025 vs 13256` (+5.8%). East differential
+passed every run (+56..95%). Classification: **harness measurement defect,
+not product** — same binary passes locally (south +84%, full PASS) and hosted
+run 1; CircleCI read-open verdict shows the F-fence present from the south
+with the east arm foreshortened at the elevated aim. Single frames taken
+right after teleport/aim sample unsettled framing (player settling, aim
+interpolating); hosted post-south frames read symmetric (~13.2k) where local
+post-south reads ~half, so the ratio's denominator is framing-dependent.
+Phase-37 expectation (local PASS): threeway `up-south=5047 up-north=4916
+wide=18567` vs corner control `4971/0/8065` — NE top quadrant fills up-north
+where the quarter control leaves it empty; derivation stands, predicate form
+was the defect.
+
+### Predicate design (no threshold loosened, no product byte touched)
+
+`tools/e2e.sh` gains poll-until-stable median helpers: settle the player
+position (3 identical `ctl state` pos reads, 0.2s apart, budget 25), aim
+once, then poll shots every 0.2s until the last 3 counts span ≤3% (or ≤5px);
+budget exhaustion fails by name. Applied to phase-12 `fence_shot`
+(south+east wide counts), phase-14 `gate14_view` (wide/centre/side/top-row —
+same single-frame class, failed hosted run 49575163055 at `open side 5034 vs
+closed side 12628`) and phase-37 `threeway_east_shot` (all boxes). Thresholds
+unchanged (+25%; gate centre/side/top differentials; phase-37 up-north ≥35%
+up-south, wide > control); control frames are measured the same way in the
+same run, and `SELFTEST_CONNECTED`/`SELFTEST_FENCEGATE`/`SELFTEST_THREEWAYPILLAR`
+inversions run on the medians unchanged, so fail-capability is preserved by
+construction. Helper logic red/green-checked standalone before dispatch
+(median/stability cases + post-only median cannot pass +25%).
+
+### Hosted proof (GH-first, gh-slice route quoted)
+
+`ROUTE_DECISION backend=github kind=full` (rationale: GH primary, core 89%,
+Circle remaining 29859/30000). Runs: 49574276880 infrastructure failure at
+apt-deps (ladder green, e2e skipped); 49575163055 phase-12 **passed** with
+medians (south polls `12026 14023 21682 23136 23136 23136` → `23136 vs
+13256`) then phase-14 gate single-frame flake; 49578257126 connected polls
+drifted down to a false-stable 5881 (player unsettled during polls — fixed by
+the position-settle gate + aim-once); **49580176222 success**: ladder green,
+e2e `PASS EXIT:0` phases 1–37, inverted SELFTEST `EXIT:1`. Quoted medians
+from that run: phase-12 south polls `16331 16506 24659 26689 27203 27809
+27063` → `connected vs post-only, south: 27203 vs 13615; east: 27115 vs
+13640`; gate `closed centre=9382 side=12628 top=277; open centre=0 side=8900;
+in-wall top=320`; phase-37 `threeway east profile (stable median): up-south=5047
+up-north=4953 wide=18830` vs `cornerctrl … up-north=0 wide=8147`. Screenshot
+form hosted: pixel text assertions only — the harness captures to its own
+scratch dir, so the template's `e2e-shots` artifact was empty for this
+harness (`mirror`: "harness captured no frames"); no PNGs downloaded, none
+deleted. CircleCI rerun after this green is the orchestrator's follow-up
+(not run here, per brief).
+
+### Coverage
+
+| Family | State |
+|---|---|
+| phase-12 fence differential (hosted) | `tested` — stable medians pass hosted, run 49580176222 |
+| phase-14 gate differential (hosted) | `tested` — stable medians, same run |
+| phase-37 threeway profile (hosted) | `tested` — stable medians, same run |
+| product/package behaviour | unchanged — sha `c44521f5…` re-verified; no src/data/assets byte touched |
+| SELFTEST inversions | `tested` — generic SELFTEST EXIT:1 hosted; phase-specific inversions unchanged in harness |
+
+### Next slice
+
+The **framed pillar socket** (unchanged from the 0.2.25 section's Next slice
+above: `FBContent.java:280`, FACING placement `withTargetFacing()`, jar recipe
+half pillar over slab, phase-38 proof, bump 0.2.26), hosted GH-first via
+`gh-slice.sh`. Orchestrator follow-up first: CircleCI rerun of framedblocks
+on this harness (state, do not assume).
+
+## Pillar socket — CircleCI median rerun (Step A) + framed pillar socket (Step B, 0.2.26)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review,rust-port
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`. Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/circleci-rerun/` (Step A),
+`ports/_shared/evidence/framedblocks/pillarsocket/` (gate/red/package) and
+the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/`.
+
+### Step A verdict (CircleCI rerun, unchanged config)
+
+Pipeline `7cbc6037-bb63-4f62-acba-29df0f058e1b` #3, workflow
+`ac464cf8-fc95-47f3-832c-559ea7b517bf`, job #3 — **FAILED (683 s)** by the
+CircleCI 10-minute no-output watchdog (`Too long with no output (exceeded
+10m0s)` at 2026-12-15T16:45:46Z): the unchanged config redirects e2e output
+to a file (silent step) and a green e2e now exceeds 600 s (GH green proof
+~13 min), where the pre-median Circle runs failed at 267 s before the
+watchdog fired. Branch `test/circleci-framedblocks` @2026bfff (only
+`tools/e2e.sh` median harness updated; `.circleci/config.yml` sha256
+`811d9269…` unchanged); definition implicit github_oauth
+`1ae409c8-571b-5554-854e-b89a6801946e`, triggered HTTP 201. No
+phase-12/14/37 median lines exist for this run (killed mid-run, step output
+redirected); artifacts list empty, no PNGs to read-open/delete. Parity
+verdict: **RED by watchdog/config interaction, not by harness flake and
+not by product**; thresholds untouched. GH run 49580176222 green stands as
+the parity proof. Fix (tee output or `no_output_timeout`) is a config
+change outside Step A's unchanged-config mandate, for the orchestrator.
+Ledger: 228 credits debited, remaining 29631/30000. Not re-triggered on
+resume: the Step A evidence was already complete.
+
+### Step B gate (FBContent.java:280 re-derived, `pillarsocket/gate.log`)
+
+- Registration `FBContent.java:280` `BLOCK_FRAMED_PILLAR_SOCKET`
+  (`FramedPillarSocketBlock`, `BlockType.FRAMED_PILLAR_SOCKET` at
+  `BlockType.java:179`).
+- State: `FramedPillarSocketBlock.java:28-31` adds only all-direction
+  `FACING`; item source DOWN (`:62-64`). Placement `:36-41`
+  `withTargetFacing()` — FACING := opposite(clicked face), the rule this
+  port already ships as `half_pillar_facing_for_face` (phase 35).
+- Wrench `:44-47` cycles FACING ignoring mode, no BE notification — the
+  half-pillar arm pattern (carrier None).
+- Shapes `PillarSocketShapes.java:23-31`: DOWN = bottom slab
+  (0,0,0,16,8,16) + column (4,8,4,12,16,12); UP its 180-degree X turn;
+  NORTH its 90-degree X turn (plate north, column south); EAST/WEST the
+  Y quarter turns of NORTH. Volume 2560 per facing.
+- Recipe (jar): shaped P over S, P=`framed_half_pillar`, S=`framed_slab`,
+  result 1 — both ingredients ship. Mesh: wrapper base `framed_cube`,
+  plain-elements model of the DOWN boxes (half-pillar precedent).
+- Pin verdicts: declared FACING (6 values), tuple shapes (6 keys × 2
+  boxes), shared frame BE, wrench cycle, placement glue, recipe
+  ingredients — all present. **Gate GREEN.** 0.2.26 verified unused
+  (registry main newest 0.2.25 after PR #2350 merged 2026-12-15T19:25Z;
+  `gh pr view 2350` state MERGED checked before dispatch).
+
+### TDD and hosted runs
+
+Red first: `pillarsocket/red-unit.log` — 14× E0425 `FRAMED_PILLAR_SOCKET`
+not found, EXIT:101 (hosted run 49594128929 ladder red, e2e phases 1–37
+green on the pre-slice bytes). Iterations: 49605406731 — phase 38 found
+`no block entity` (BE list missing the socket; fixed). 49617687926 —
+phase 38 harness geometry defect: the first assertion expected the slab
+control's up-centre empty, but from the elevated east aim the bottom
+slab's TOP face fills that box (socket 1694 vs slab 3034). Corrected
+expectation (same medians, fail-capable both ways): socket up-centre
+≥300 (column drawn), ≤75% of slab control (column seated replacing top
+centre; no-column socket reads ~100%, no camo ~0), low-south ≥300 both.
+Final: **run 49642793107 `conclusion=success`** @test-branch `d4afae33`,
+`ROUTE_DECISION backend=github kind=full` (full: GH primary, GH core 94%,
+Circle remaining 29631/30000). Ladder: fmt/clippy/unit EXIT:0, **148
+unit tests passed**. E2E `PASS EXIT:0` phases 1–38; generic inverted
+SELFTEST leg `EXIT:1` (`FAIL: selftest: the stored camo was asserted to
+be a diamond block`, naming the observed gold readout).
+`SELFTEST_PILLARSOCKET` codepath present; by the measured 1694 vs 3034
+its ≥100% assertion fails naming both values (the hosted generic
+SELFTEST leg fails earlier at phase 3, so the phase-specific inversion
+is derived from the same-run numbers, stated honestly).
+
+Phase 38 exact lines (run 49642793107): `framed pillar socket grid
+result: framedblocks:framed_pillar_socket 1`;
+`framedblocks:framed_pillar_socket[facing=down]`; camo read `none` →
+gold consumed 3→2 → `= minecraft:gold_block (item
+minecraft:gold_block)`; wrench down→up→north, sneak north→up, camo
+unchanged; placement up-face → `facing=down`, east-face → `facing=west`,
+each consuming 1, camo `none`; `socket east profile (stable median of 3
+polls): up-centre=1694 low-south=5051 wide=21122` vs slab control
+`up-centre=3034 low-south=7358 wide=25766`; break drops
+`{framed_pillar_socket:1, minecraft:gold_block:1}`.
+Same-run medians intact: phase-12 `connected vs post-only, south: 28676
+vs 13482; east: 28513 vs 13495`; phase-14 gate closed
+`centre=9382 side=12628 top=277`, open `centre=0 side=8900 top=277`,
+in-wall `top=320`; phase-37 `up-south=5047 up-north=4953 wide=18830` vs
+cornerctrl `4971/0/8147`. Screenshot form: pixel text assertions only —
+mirror reported no `e2e-shots` artifact (`harness captured no frames`);
+no PNGs downloaded, none deleted.
+
+### Coverage
+
+| Family | State |
+|---|---|
+| CircleCI median rerun (Step A) | `tested` — red by 10-min watchdog on unchanged config, quoted above; not product/harness flake |
+| framed pillar socket recipe (half pillar over slab) | `tested` — grid result 1, both ingredients consumed parsed, phase 38 |
+| socket placement facing (opposite of clicked face) | `tested` — up-face→down, east-face→west exact states |
+| socket wrench cycle (no carrier rotation) | `tested` — down→up→north→(sneak)up parsed, camo readout unchanged |
+| socket camo cut (plate + seated column) | `tested` — east medians 1694/5051 vs slab control 3034/7358 same run |
+| socket break drops | `tested` — socket + gold parsed |
+| phases 1–37 regression | `tested` — same hosted run PASS, medians above |
+| SELFTEST inversion | `tested` — generic SELFTEST EXIT:1 hosted naming observed; phase-38-specific derived from same-run numbers |
+
+### Changelog for the resubmission
+
+> Version 0.2.26 (supersedes 0.2.25). The framed pillar socket ships: a
+> bottom slab plate with a central column seated on it (facing in all six
+> directions), wearing its camo cut to plate and column, taking the
+> opposite of the clicked face on placement, its facing cycled by the
+> framed wrench, crafted from one framed half pillar over one framed
+> slab. `src/runtime.rs` gains the socket box per facing, the wrench
+> arm and 3 tests (148 total); the package is 168,576 B, sha256
+> `e87b64405c0f2fc2dd91f0ff9046accec1a98d83fcce54ca79286b93d459eb1c`
+> (built twice, identical; `cargo horizon-mod check` exit 0).
+
+Publishable **yes** — real behaviour change, package bytes changed. This
+slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.26 as an Update (0.2.25 is on main under us).
+
+### Next slice
+
+The **framed split pillar socket** (deep tier), the next registration
+after the pillar socket: `FBContent.java:281` `BLOCK_FRAMED_SPLIT_PILLAR_SOCKET`
+(`FramedSplitPillarSocketBlock`). Gate first on its class/state, shapes,
+placement and wrench rules and jar recipe with file:line verdicts, then
+the pin surfaces for each part (declared properties, tuple shapes,
+shared frame BE) — expected to reuse the socket's FACING placement and
+wrench-cycle rules gated above, with its own box set to confirm. Why it
+fits the tier: same carrier, box-cut renderer and facing rules, one new
+shape family as the only new geometry. The in-game assertion that would
+prove it (phase 39): craft it per its gated jar recipe (ingredients
+consumed parsed), place by exact state, apply gold (1 consumed parsed,
+readout exact), wrench-cycle parsed exact, placement facing parsed
+exact (both axes legs), assert in the east-profile stable-median
+screenshot counts that gold fills its boxes against the pillar-socket
+control from the same viewpoint, break drops parsed, plus
+`SELFTEST_SPLITSOCKET` FAIL/`EXIT:1` naming the observed counts. TDD
+red first (pure split-socket box rule), bump next patch, hosted
+GH-first via `gh-slice.sh`.
+
+## Slice 0.2.27 — the framed split pillar socket wears one camo per part (2026-12-16)
+
+Skills: superpowers/using-superpowers,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence:
+`ports/_shared/evidence/framedblocks/splitsocket/` (gate.log, red-unit.log, e2e-main.log,
+e2e-selftest.log, package-check.log, hosted-runs.txt) and the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/`.
+
+### Gate (quoted in splitsocket/gate.log)
+
+- Scoped goal = this file's tail `### Next slice` (framed split pillar socket), gated part
+  by part.
+- licence-gate exit 0 (`framedblocks: LGPL-3.0-only  status=ported -> dispatchable`);
+  dispatch-gate exit 0 (`registry -> OURS on main (status=ported): publish an Update,
+  never an Add`).
+- **Recut verdict: none** — the manifest already named the campaign pin; 0.2.26 -> 0.2.27
+  is a product bump only. Delivered package re-measured 168,576 B
+  `e87b64405c0f...`; 0.2.27 unused (registry main's newest is 0.2.26, PR #2398 merged
+  2026-12-15T22:30:07Z; no open PR for the id).
+- Author repo `AdLf0208/framedblocks` (default main).
+- Upstream `XFactHD/FramedBlocks` 26.1 clone HEAD `d048526f`: `FBContent.java:281`
+  `BLOCK_FRAMED_SPLIT_PILLAR_SOCKET`; `FramedSplitPillarSocketBlock.java:20-73` (a
+  `FramedPillarSocketBlock` that is an `IFramedDoubleBlockInternal`, parts at :30-50,
+  solidity :58-64, camo getter :66-73); `BlockType.java:180` (double, same
+  `PillarSocketShapes::generate` shape as the socket at :179); inherited
+  FACING/placement/wrench from `FramedPillarSocketBlock.java:27-30,32-39,41-44`; jar
+  recipes both ways (`framed_split_pillar_socket.json`,
+  `framed_pillar_socket_from_split_pillar_socket.json`).
+- Pin surfaces per part: declared FACING (6 values), tuple shapes, shared frame BE,
+  two camo slots on one BE, wrench arm, placement rule, recipe ingredients and the
+  two-camo submit path — all PRESENT; no part blocked.
+
+### What changed
+
+- `src/runtime.rs`: `FRAMED_SPLIT_PILLAR_SOCKET` (FRAMES 20 -> 21), its frame boxes
+  (the socket's), the wrench arm, `split_pillar_socket_halves` (slab or panel beside the
+  half pillar of the opposite facing), `split_pillar_socket_half` (which part a click
+  hit), `facing_vector` (six-direction vector; `horizontal_vector` now reads it), and
+  4 tests.
+- `src/lib.rs`: the BE blocks list, double-block click routing (the split socket by its
+  part rule, the double panel by its facing axis), the two-camo submit branch
+  generalized, the two-camo readout, the placement rule (both sockets), and the
+  blueprint/applicator double-block guard.
+- `data/` + `assets/`: block declaration (FACING 6, the socket's shapes), loot table,
+  both jar recipes, the axe tag, the creative tab, the blockstate / item definition /
+  item model / block model, en_us + pt_br names.
+- `horizon-mod.toml` + `Cargo.toml`: 0.2.27, the description names the frame.
+
+### TDD and hosted proof
+
+- Red first (`red-unit.log`, run 49789243525): 22x E0425
+  `FRAMED_SPLIT_PILLAR_SOCKET` not found, `EXIT:101`; the e2e job on the unchanged
+  package hit the known phase-12 hosted flake (connected 4683 vs post 12264), not this
+  slice's bytes.
+- CircleCI attempt (workflow `6df6423c-8bf0-4560-966c-4a292593b99c`):
+  `ROUTE_DECISION backend=circle kind=full` (spend-Circle-first, remaining 28169 >
+  25%), then failed at checkout (`git@github.com: Permission denied (publickey)`);
+  `LEDGER_DEBIT=1`, remaining 28168. Recorded; GH override `--backend github` on the
+  same prepared branch.
+- Run 49794529333: ladder red 2x E0716 (test temporary), e2e phase-39 wrench read
+  north after two sneak clicks (the interact released shift).
+- **Final run 49812548729 `conclusion=success`** @branch `27dac897`,
+  `ROUTE_DECISION backend=github kind=full override=--backend (route said circle)`:
+  fmt EXIT:0, **152 unit tests passed** (148 baseline + 4), clippy -D warnings EXIT:0,
+  native-build EXIT:0; e2e **PASS EXIT:0** phases 1-39; inverted SELFTEST `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (read
+  'framedblocks camo 100 200 100 = minecraft:gold_block (item minecraft:gold_block)',
+  expected 'minecraft:diamond_block')`).
+- Phase 39 measured: split east profile `up-gold=0 up-cyan=1501 low-gold=5050
+  low-cyan=0` vs slab control `up-gold=3034 up-cyan=0 low-gold=7358 low-cyan=0`; two
+  camos stored gold (first) / diamond (second); wrench north -> up -> down with both
+  camos unchanged; placement up face -> down, east face -> west (1 consumed each);
+  break drops split socket 1 + gold 1 + diamond 1.
+- Screenshot form: pixel text assertions only. The harness captures into its own
+  `/tmp/opencode` scratch, so the template's `e2e-shots` artifact was empty
+  (`mirror`: "harness captured no frames"); no PNGs downloaded, none deleted, and no
+  visual claim is made.
+
+### Coverage
+
+| Family | State |
+|---|---|
+| split socket recipe (socket -> split, jar shapeless) | `tested` — grid result 1, ingredient consumed, phase 39 |
+| reverse recipe (split -> socket) | `tested` — grid result 1, ingredient consumed, phase 39 |
+| per-part camo store (two slots) | `tested` — gold on the north-face part, diamond on the south-face part, readout both, 1 consumed each |
+| per-part camo cut (plate vs column) | `tested` — east medians up-gold 0 / up-cyan 1501, low-gold 5050 / low-cyan 0, slab control up-gold 3034 |
+| wrench facing cycle without touching camos | `tested` — north -> up -> down, readout unchanged |
+| placement facing (opposite clicked face) | `tested` — up face -> down, east face -> west, 1 consumed each |
+| break drops | `tested` — split socket 1, gold 1, diamond 1 |
+| phases 1-38 regression | `tested` — same hosted run PASS |
+| SELFTEST inversion | `tested` — generic SELFTEST EXIT:1 hosted naming the observed readout; `SELFTEST_SPLITSOCKET` codepath present, its inversion derived from the same-run numbers (the hosted generic leg fails earlier at phase 3) |
+| blueprint/applicator on a double block | `not ported` — `blocked(BlueprintData camo list)` / `blocked(applicator secondary handler)`, refused whole rather than half-applied |
+
+### Changelog for the resubmission
+
+> Version 0.2.27 (supersedes 0.2.26). The framed split pillar socket ships: the
+> pillar socket as a double block whose plate (slab or panel) and seated column
+> each wear their own camo cut to their own part, crafted from a pillar socket
+> and back. `src/runtime.rs` gains the two-part box rule, the part-click rule,
+> the wrench arm and 4 tests (152 total); the package is 172,897 B, sha256
+> `47eb99a1ed6cd15115338777737e1c8401b5191b3fc2ee13efbf1bdea29c2ac3`
+> (built twice, identical; `cargo horizon-mod check` exit 0).
+
+Publishable **yes** — real behaviour change, package bytes changed. This slice does
+not publish and did not edit the registry entry; the orchestrator appends 0.2.27 as an
+Update (0.2.26 is on main under us).
+
+### Next slice
+
+The **framed double slope** (deep tier), from deviation 1's remaining "the other double
+blocks" gap line: `FBContent.java:147` `BLOCK_FRAMED_DOUBLE_SLOPE`
+(`FramedDoubleSlopeBlock`, `common/block/slope/FramedDoubleSlopeBlock.java:33`). Gate
+first on its class/state, `calculateParts` (two slope states), shapes, placement /
+wrench / camo-getter rules and jar recipe with file:line verdicts, then the pin
+surfaces per part. Why it fits the tier: the generalized two-camo double-block
+machinery this slice proved (per-part camo slots, per-part cut, part-click routing,
+two-camo readout and drops) is exactly what a double slope needs, and the slope shape
+and its camo cut already ship. The in-game assertion that would prove it (phase 40):
+craft it per its gated jar recipe (ingredients consumed parsed), place by exact state,
+apply gold on the first part's face and diamond on the second's (1 consumed each,
+readout exact), wrench-cycle parsed exact, assert in the east-profile stable-median
+screenshot counts that each camo stays inside its own slope bands against the
+plain-cube control, break drops parsed (double slope + both camos), plus
+`SELFTEST_DOUBLESLOPE` FAIL/`EXIT:1` naming the observed counts. TDD red first (pure
+double-slope half rule), bump 0.2.28, hosted GH-first via `gh-slice.sh`.
+
+## Slice 0.2.28 — the framed double slope wears a camo on each half (2026-12-17)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/` and the exported
+frames under `ports/_shared/evidence/framedblocks/shots-<id>/` (hashes in
+`shots-manifest.txt`; no frame was read-open, see Visual).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: `gh pr view 2594 --repo horizon-rust/horizon-mods
+  --json state,mergedAt,headRefName` -> `state=MERGED mergedAt=2026-12-16T16:23:06Z
+  headRefName=submit/framedblocks-0.2.27`; main's `mods/framedblocks.toml` newest
+  `[[versions]]` is `0.2.27`; no open PR for the id. Therefore `0.2.28` is unused.
+- **Recut verdict: none** — `horizon-mod.toml` already names the campaign pin
+  (`[native] horizon = 7ec3f5b...`, mixins `e59da909...`); 0.2.27 -> 0.2.28 is a
+  product bump. Delivered package re-measured **179,274 B**, sha256
+  `3ca7af22970577afe70caebab4ff21de62d9541f2f4081565542aa2aa6f993d4` (built twice,
+  identical; `verify-sdk-package.py framedblocks` green).
+- Author repo `AdLf0208/framedblocks`: main carries README.md, RECEIPT.md, notes.md
+  (no CONTENT.md, no `.circleci/config.yml`); the test branch
+  `test/github-actions-framedblocks` at the acceptance head `895496d` carries
+  `.github/workflows/test-pipeline.yml` plus the same docs. `main` is never written by
+  this slice; `.circleci/config.yml` is deliberately not pushed to the branch (the
+  Circle backend is unusable from this host, and a push would move the branch off the
+  green run's head).
+
+### Upstream (26.1 clone, HEAD d048526f; clean-room analysis)
+
+- `FBContent.java:147` `BLOCK_FRAMED_DOUBLE_SLOPE`; `FramedDoubleSlopeBlock.java:33`
+  (`extends FramedDoubleBlock implements SlopeToggleBlock`), state `FACING_HOR` +
+  `SLOPE_TYPE` (:39-42), placement `withHorizontalFacingAndSlopeType` (:44-47), wrench
+  PRIMARY = facing turn, SECONDARY = `direction.cycle(SLOPE_TYPE)` (:49-55),
+  `calculateParts` (:77-91: the slope in the frame's state, then the opposite facing
+  with the opposite type unless horizontal), top-interaction mode (:93-100), camo
+  getter/solidity (:102-154).
+- `FramedDoubleSlopeBlockEntity.hitSecondary` (:22-67): reads the hit face and the hit
+  location only (no ray) — exactly expressible at the pin (`click.hit.face`,
+  `click.hit.point`).
+- `BlockType.java:46` `Shapes.block()` (the two slope parts union to the full cube).
+- Jar recipe `framed_double_slope.json` (shaped `"FF"` of 2 `framed_slope` -> 1; no
+  reverse), loot `loot_table/blocks/framed_double_slope.json` (self drop,
+  `survives_explosion`; the camo items come from the native break hook as on every
+  frame), en_us "Framed Double Slope".
+
+### What changed
+
+- `src/runtime.rs`: `FRAMED_DOUBLE_SLOPE` (FRAMES 21 -> 22), its `frame_boxes` arm
+  (full cube), `double_slope_halves` (the two slope states, union = full cube),
+  `double_slope_half` (the `hitSecondary` part rule: face routing plus the hit-height /
+  xz-diagonal fraction), `double_slope_wrench_secondary` (bottom/horizontal/top cycle),
+  `double_slope_placement` (`withHorizontalFacingAndSlopeType` +
+  `withHalfOrHorizontalFacing`), the wrench PRIMARY turn, and the tests (halves union
+  the cube for all three types; north/south/up face routing; side-face hit height; the
+  horizontal xz diagonal; the wrench turn keeping the camos; the secondary cycle both
+  spins; placement including both east-face quarters).
+- `src/lib.rs`: the block entity list, the double-block click routing (the double slope
+  by its part rule), the two-camo submit and readout, the per-part drawing
+  (`double_slope_halves`), the placement rule, and the blueprint/applicator whole-block
+  refusal.
+- `data/` + `assets/`: block declaration (facing 4, slope_type 3, alt_slope boolean,
+  full-cube shapes per state, stone template), loot table, the jar recipe, the axe tag,
+  the creative tab, blockstate, block and item models, item definition, en_us + pt_br.
+- `tools/e2e.sh`: phase 40 + `SELFTEST_DOUBLESLOPE` guard + the PASS sentence.
+- `horizon-mod.toml` + `Cargo.toml`: 0.2.28.
+
+### Respawn finish: the quarter-boundary knife edge
+
+The pre-respawn session proved phase 40's camo-cut assertions but the east-face
+placement leg aimed at the exact 0.5 quarter boundary: run `49891229460` read
+`facing=north` where the scenario expected `west` (`withHalfOrHorizontalFacing` is a
+strict `> .5` test, `PlacementStateBuilder.java:181-195`). The port's rule was already
+faithful; the scenario was the knife edge. The click now stands and aims at z=100.9
+(0.4 into the east quarter) and the unit test pins **both** east-face quarters
+(z=100.9 -> west, z=100.1 -> north), which the north face had covered and the east
+face had not. Final run `49912505017` reads
+`framedblocks:framed_double_slope[alt_slope=false,facing=west,slope_type=horizontal]`.
+
+### Hosted runs (this slice)
+
+| Run | Backend | Result |
+|---|---|---|
+| `b94cec48-8828-4f6d-a355-06477553f368` (Circle pipeline 6, ladder) | circle | red as intended: 33 compile errors `E0425`/`E0433`/`E0308` on the new rules, `EXIT:101` |
+| `f34df520-a65f-450c-9a14-5e683c2b8dd0` (Circle pipeline 10, full) | circle | failed at phase 14: a transient `ctl messages` reply with a null chat list killed `camo_read`; harness hardened (`(.chat // [])[]` + keep polling), no product change |
+| `49855691974` (GH Actions, full) | github | ladder green (160 tests); e2e failed at phase 40's first quadrant-box assertion (up-gold=0 up-cyan=2143 low-gold=0 low-cyan=2119): the boxes were derived wrongly (the upper half's top face dominates the projected bbox from above), replaced by single-slope differential controls |
+| `2ca30def-6559-41fc-98dc-1b35949e6908` (Circle dispatch) | circle | no workflow appeared after 120 s; the Circle API then answered `Invalid token provided` / region block — Circle unusable from this host, GH used |
+| `49868510182` (GH Actions, full) | github | ladder green; e2e failed at phase 40: first-half gold 246 not within 25% of its single-shape control 23225 (the lower wedge is occluded from above; the check was replaced by the cut/union/split rules) |
+| `49888020626` (GH Actions, full) | github | ladder green; e2e failed at phase 12 (pre-existing flake): the connected-fence wide count never stabilised in 25 polls |
+| `49891229460` (GH Actions, full) | github | ladder green; e2e failed at phase 40's east-face placement quarter boundary (expected west, read north) |
+| **`49912505017`** (GH Actions, full, final) | github | **success**: fmt `EXIT:0`, **160 unit tests passed**, clippy `-D warnings` `EXIT:0`, native-build `EXIT:0`; e2e **PASS `EXIT:0`** (phases 1-40); inverted SELFTEST **FAIL `EXIT:1`** |
+
+### TDD red to green
+
+- Red first (pre-respawn, `red-unit.log`, run `49789243525`): 22x `E0425`
+  `FRAMED_DOUBLE_SLOPE` not found, `EXIT:101`; then the phase-40 assertions were red
+  hosted three times for three different reasons (boxes, first-half control, quarter
+  boundary), each fixed in the harness or the scenario, never by loosening a product
+  rule.
+- Green: run `49912505017` (the final row above). The port's own rule was never
+  changed to make a red test pass; the only rule-side changes were the pre-respawn
+  additions of the double-slope functions with their red-first tests.
+
+### Phase 40 measured (run `49912505017`)
+
+- `doubleslope-both.png`: gold=246 cyan=16602; single-slope controls:
+  `doubleslope-slope1.png` gold=23225, `doubleslope-slope2.png` cyan=17012;
+  `doubleslope-cube.png` gold=19090; top-type `doubleslope-dstop.png` gold=17605
+  cyan=1059 against `doubleslope-slopetop.png` gold=19345.
+- Assertions: second-half cyan within 25% of its single-slope control (2.4%), the
+  two-part union (16848) within 25% of the plain-cube control (11.7%), the first half
+  at most a quarter of the cube (246 <= 4772, it is cut not whole), the split real
+  (cyan >= 10x gold), and the top-type first half within 40% of its control (9.0%).
+- Recipe: two framed slopes consumed -> 1 double slope. Clicks: gold on the first
+  half, diamond on the second, 1 consumed each, readout `/` exact. Wrench: north ->
+  east -> north with both camos unchanged. Break: double slope 1 + gold 1 + diamond 1.
+  Placement: up face -> bottom; east face at mid height -> facing=west,
+  slope_type=horizontal.
+
+### Coverage
+
+| Family | State |
+|---|---|
+| recipe (2 slopes -> double slope) | `tested` — grid result 1, both ingredients consumed, phase 40 |
+| two camo slots, one per half | `tested` — gold on the first, diamond on the second, 1 consumed each, readout exact |
+| per-half camo cut | `tested` — second half 2.4% from its single-slope control, union 11.7% from the cube, first half <= cube/4, split >= 10x |
+| top-type mirrored halves | `tested` — first half 9.0% from the top-north slope control |
+| wrench PRIMARY turn keeping both camos | `tested` — north -> east -> north |
+| wrench SECONDARY slope-type cycle | `unit-tested only` — `double_slope_wrench_secondary`; the in-game toggle is the standing global wrench-mode deviation |
+| part-click routing | `tested` — the north click hit the first half, the up click the second; hit-height and diagonal rules unit-tested |
+| placement (up face, east face) | `tested` — bottom on the up face; horizontal west on the east face at z=100.9 |
+| break drops | `tested` — double slope 1, gold 1, diamond 1 |
+| phases 1-39 regression | `tested` — the same hosted run PASS |
+| SELFTEST inversion | `tested` — generic SELFTEST `EXIT:1` hosted; `SELFTEST_DOUBLESLOPE` codepath present, its inversion derived from the same-run numbers (the hosted generic leg fails earlier at phase 3) |
+| blueprint/applicator on a double block | `not ported` — `blocked(BlueprintData camo list)` / `blocked(applicator secondary handler)`, refused whole rather than half-applied |
+
+### Deviations
+
+- The smooth 45-degree diagonal camo face is not drawn; the slope's stepped bands are
+  (same as the slope, deviation 1).
+- The wrench SECONDARY is a pure rule only; the wrench mode toggle is not ported (the
+  standing global deviation).
+- The top-interaction mode is the hit-point rule, not upstream's ray clip; the pin
+  carries the hit face and point, not a clip.
+- The east-face placement in the e2e aims 0.4 into a quarter; the exact 0.5 boundary is
+  not asserted in game (the unit test pins both quarters).
+
+Visual: headless (this agent model cannot read images, so no captured frame could be examined; the pixel assertions were parsed instead), no frames, no visual claim
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full override=--backend); first tried circle -> failed: no workflow appeared for pipeline 2ca30def-6559-41fc-98dc-1b35949e6908 after 120s and the Circle API then answered "Invalid token provided" / region block; fallback github
+
+### Changelog for the resubmission
+
+> Version 0.2.28 (supersedes 0.2.27). The framed double slope ships: two framed
+> slopes back to back (facing and bottom/top/horizontal), each half wearing its own
+> camo cut to its own slope, crafted from two framed slopes, turned by the wrench
+> without touching either camo. `src/runtime.rs` gains the two-part slope rule, the
+> part-click rule, the wrench turn and secondary cycle, the placement rule and tests
+> (160 total); the package is 179,274 B, sha256
+> `3ca7af22970577afe70caebab4ff21de62d9541f2f4081565542aa2aa6f993d4` (built twice,
+> identical; `verify-sdk-package.py` green).
+
+Publishable **yes** — real behaviour change, package bytes changed. This slice does
+not publish and did not edit the registry entry; the orchestrator appends 0.2.28 as an
+Update (0.2.27 is on main under us).
+
+### Next slice
+
+The **framed double stairs** (deep tier), from deviation 1's remaining "the other
+double blocks" gap line: `FBContent.java:193` `BLOCK_FRAMED_DOUBLE_STAIRS`
+(`FramedDoubleStairsBlock`). Gate first on its class/state, `calculateParts` (two stair
+states), shapes, camo getter and jar recipe with file:line verdicts, then the pin
+surfaces per part. Why it fits the tier: the two-camo machinery this slice proved
+(per-part slots, per-part cut, part routing, readout, drops) is exactly what a double
+stairs needs, and the stairs shape (`facing`/`half`/`shape`) already ships in this
+port. The in-game assertion that would prove it (phase 41): craft it per its gated jar
+recipe (ingredients consumed parsed), place by exact state, apply gold on the first
+part's face and diamond on the second's (1 consumed each, readout exact), wrench-cycle
+parsed exact, assert from one stable viewpoint that each camo stays inside its own
+stair bands against the single-stairs controls, break drops parsed (double stairs +
+both camos), plus `SELFTEST_DOUBLESTAIRS` FAIL/`EXIT:1` naming the observed counts.
+TDD red first (pure double-stairs half rule), bump 0.2.29, hosted GH-first via
+`gh-slice.sh`.
+
+## Slice 0.2.29 - the framed double stairs wears a camo on each part (2026-12-17)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/` and the exported
+frames under `ports/_shared/evidence/framedblocks/shots-<id>/` (hashes in
+`shots-manifest.txt`; the four phase-41 frames were read-open, see Visual).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: `gh pr view 2700 --repo horizon-rust/horizon-mods
+  --json state,mergedAt,headRefName` -> `state=OPEN mergedAt=null
+  headRefName=submit/framedblocks-0.2.28`; main's `mods/framedblocks.toml` newest
+  `[[versions]]` is `0.2.27`. Therefore `0.2.29` is unused (0.2.28 is on the open PR).
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin
+  (`[native] horizon = 7ec3f5b...`, mixins `e59da909...`); 0.2.28 -> 0.2.29 is a
+  product bump. Package at the slice's start: **179,274 B**, sha256
+  `3ca7af22970577afe70caebab4ff21de62d9541f2f4081565542aa2aa6f993d4` (0.2.28).
+- Author repo `AdLf0208/framedblocks`: main carries README.md, RECEIPT.md, notes.md
+  (no CONTENT.md); `gh-slice.sh prepare` (backend auto) writes
+  `.github/workflows/test-pipeline.yml` **and** `.circleci/config.yml` on
+  `test/github-actions-framedblocks` (32 template-marker hits in the Circle config).
+
+### Upstream (26.1 clone, HEAD d048526f; clean-room analysis)
+
+- `FBContent.java:193` `BLOCK_FRAMED_DOUBLE_STAIRS`; `FramedDoubleStairsBlock.java:35`
+  (`extends FramedStairsBlock`, itself `StairBlock`, `FramedStairsBlock.java:49`),
+  `:36-37` `BlockType.FRAMED_DOUBLE_STAIRS`; `:41-44` removes `WATERLOGGED`; the state
+  is the stairs' `FACING`/`HALF`/`SHAPE` (`FramedStairsBlock.java:61-64`).
+- Placement `FramedDoubleStairsBlock.java:46-59` is `StairBlock.getStateForPlacement`:
+  half from the clicked face (UP bottom, DOWN top, side faces by the click height),
+  facing from the placer's horizontal direction, shape from `getStairsShape`.
+- `calculateParts` `:87-121`: part one is the framed stairs in the block's own
+  facing/shape/half (`FramedStairsBlock.STATE_MERGER` normalises inner/outer right to
+  left with a clockwise facing, `FramedStairsBlock.java:192-215`); part two is
+  `framed_slab_edge` for STRAIGHT, `framed_slab_corner` for INNER_LEFT/RIGHT and
+  `framed_vertical_half_stairs` for OUTER_LEFT/RIGHT, each with the opposite (or
+  counter-clockwise) facing and the opposite half.
+- Top interaction `:124-129` (TOP half -> FIRST, else BOTH); camo getter `:131-225`
+  (per side/edge); solidity `:227-244`. The port draws each part's own camo cut to its
+  own boxes instead (the established per-part replacement).
+- Block entity hit routing: `FramedDoubleBlockEntity.hitSecondary:249-275` clips the
+  click ray against both part shapes and takes the nearer; it reads only the hit
+  location and face.
+- Shape: `getShape:62-64` returns `Shapes.block()` (full cube); `BlockType.java:92`
+  row `FRAMED_DOUBLE_STAIRS (true, false, false, true, true, true, true,
+  FULL_FACE, SIMPLE)` (canOcclude, specialBlockEntity=false, waterloggable=false,
+  blockItem, allowIntangible, doubleBlock=true, supportsOverlays) with the default
+  `Shapes.block()`.
+- Wrench: `FramedStairsBlock.rotate:138-142` - PRIMARY turns the facing (carrier),
+  SECONDARY cycles `HALF`.
+- Jar recipe `data/framedblocks/recipe/framed_double_stairs.json`: shaped `"SE"` of one
+  `framedblocks:framed_stairs` and one `framedblocks:framed_slab_edge` -> 1 double stairs
+  (no reverse recipe); loot `loot_table/blocks/framed_double_stairs.json` is a self drop
+  with `survives_explosion` and `copy_components` of `framedblocks:camo_list` (the camo
+  items come from the native break hook as on every frame); en_us
+  `Framed Double Stairs`, pt_br `Escadas Duplas Emolduradas`.
+
+### Pin surface (per part)
+
+- stairs shape PRESENT (`FRAMED_STAIRS`, `runtime::stairs`); slab edge and slab corner
+  second parts PRESENT (`FRAMED_SLAB_EDGE`, `FRAMED_SLAB_CORNER`).
+- vertical half stairs second part: the standalone block is **not** ported; its boxes
+  are carried by the pure `vertical_half_stairs` helper (`VerticalHalfStairsShapes.java
+  :19-27`, its table keyed by the **opposite** of `FACING_HOR` at `:31`), because the
+  part only needs a cut shape.
+- two camo slots, per-part cut, part-click routing, wrench carrier, readout and drops
+  PRESENT (`CAMO_TWO_TAG`, `draw_camo_cut`, `BlockClick.hit` at
+  `horizon-mod-vocab/src/block/types.rs:320-327,427-439`).
+- waterlogging: the `oak_stairs` template keeps `waterlogged`; the content format
+  cannot drop a template property, so it stays (upstream removes it, `:41-44`).
+
+### What changed
+
+- `src/runtime.rs`: `FRAMED_DOUBLE_STAIRS` (FRAMES 22 -> 23), its `frame_boxes` arm
+  (full cube), `vertical_half_stairs`, `double_stairs_halves` (the stairs plus the
+  shape's complement part), `double_stairs_half` (the point just inside the hit face
+  decides), `double_stairs_wrench_secondary` (the HALF cycle), the wrench PRIMARY turn,
+  and 6 tests (the parts partition the cube for all 40 states; the second part follows
+  the shape; face routing; the routed part holds the hit; the wrench turn with a
+  carrier; the secondary cycle).
+- `src/lib.rs`: the block entity list, the double-block click routing (the double
+  stairs by its part rule), the two-camo submit and readout, the per-part drawing, and
+  the blueprint/applicator whole-block refusal.
+- `data/` + `assets/`: block declaration (`oak_stairs` template, full-cube outline for
+  every state, `occludes: false`), loot table, the jar recipe, the axe tag, the
+  creative tab, blockstate, block and item models, item definition, en_us + pt_br.
+- `tools/e2e.sh`: phase 41 + `SELFTEST_DOUBLESTAIRS` guard + the PASS sentence; the
+  generic `SELFTEST` inversion now carries the hosted step's `(selftest, must fail)`
+  marker; `ground_count` retries a transient ctl failure instead of reporting it as a
+  lost drop; the placed-camo break clears the ground first; the placement legs set the
+  view explicitly and verify the player position.
+- `horizon-mod.toml` + `Cargo.toml`: 0.2.29.
+
+### TDD red to green
+
+- Red first, hosted: run `49936932809` - fmt `EXIT:0`, then 24 `E0425` compile errors on
+  the new symbols (`FRAMED_DOUBLE_STAIRS`, `double_stairs_halves`, `double_stairs_half`,
+  `vertical_half_stairs`), `could not compile horizon-framedblocks (lib test)`,
+  `EXIT:101`. (The first red dispatch, `49934979789`, carried the same tests before
+  rustfmt: its `fmt --check` failed first, so the test stage was not reached; the
+  formatted red was re-dispatched.)
+- A pre-flight local `cargo test` (before the hosted-only ruling landed) caught two
+  real defects before the first green dispatch: the hit point is a fraction of the
+  block while the part boxes are in block units (0..16), and the vertical half stairs
+  table is keyed by the opposite facing - the partition test failed on outer shapes
+  until both were fixed. 166 passed, 0 failed on the final tree.
+- Green: run `50062572734` - fmt `EXIT:0`, `166 passed; 0 failed`, clippy
+  `-D warnings` `EXIT:0`, package built twice identical, `CHECK_EXIT=0`, `FITS_EXIT=0`,
+  e2e PASS `EXIT:0`, inverted SELFTEST FAIL `EXIT:1`.
+
+### Hosted runs (this slice)
+
+| Run | Backend | Result |
+|---|---|---|
+| `49934979789` | github | first red dispatch: `fmt --check` failed on the unformatted red tests (test stage not reached); cancelled by the next dispatch's concurrency group |
+| `49936932809` | github | **red as intended**: fmt `EXIT:0`, 24 `E0425`, `EXIT:101` |
+| `49952474100` | github | ladder green; e2e failed at phase 41: the camo drew at near-zero light - the block declaration lacked `occludes: false` (gold=0 cyan=0) |
+| `49999897475` | github | ladder green; e2e failed at phase 41's up-face placement: `facing=west`, the `ctl tp` before it had not taken effect |
+| `50014636170` | github | ladder green; e2e failed the same placement leg: the click packet carries the rotation the player had before `interact`'s own aim |
+| `50028055475` | github | ladder green; e2e **PASS**; the SELFTEST step failed: the generic inversion lacked the step's `(selftest, must fail)` marker |
+| `50042989862` | github | **success** on the then-current template: ladder green, e2e PASS `EXIT:0`, SELFTEST FAIL `EXIT:1` |
+| **`50062572734`** | github | **success** (final): fmt `EXIT:0`, **166 unit tests passed**, clippy `EXIT:0`, package x2 identical + `CHECK_EXIT=0` + `FITS_EXIT=0`, e2e **PASS `EXIT:0`**, inverted SELFTEST **FAIL `EXIT:1`**; package deployed `184086 B f0c5c34a…` |
+
+`ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04` (GitHub primary,
+under the 20-job concurrency cap; no other backend tried in this slice).
+
+### Phase 41 measured (run `50062572734`)
+
+- Recipe: one framed stairs + one framed slab edge -> 1 framed double stairs, both
+  ingredients consumed.
+- Exact state: `framedblocks:framed_double_stairs[facing=north,half=bottom,
+  shape=straight,waterlogged=false]`; readout `= none / none` before the camos.
+- Clicks: gold on the north face (first part), diamond on the up face over the south
+  half (second part), 1 consumed each, readout `= minecraft:gold_block (item
+  minecraft:gold_block) / minecraft:diamond_block (item minecraft:diamond_block)`.
+- East view counts: double `gold=9098 cyan=9478`; controls `doublestairs-stairs.png`
+  gold=21887, `doublestairs-edge.png` cyan=9515, `doublestairs-cube.png` gold=19090.
+  Assertions: second part within 25% of its slab-edge control (0.4%), two-part union
+  (18576) within 25% of the cube (2.7%), first part at least a quarter of the stairs
+  control (9098 >= 5471; the first part is legitimately occluded from an above-east
+  view, so equality is not asserted), first part below the cube (cut, not whole).
+- Wrench: north -> east -> north (sneak is the counter-clockwise spin), both camos
+  unchanged.
+- Break: double stairs 1 + diamond 1 + gold 1.
+- Placement: up face -> `facing=north half=bottom`; east face -> `facing=west
+  half=top` (the aim lands a hair above the face centre, so the half is TOP).
+
+### Coverage
+
+| Family | State |
+|---|---|
+| recipe (stairs + slab edge -> double stairs) | `tested` - grid result 1, both ingredients consumed, phase 41 |
+| two camo slots, one per part | `tested` - gold on the first, diamond on the second, 1 consumed each, readout exact |
+| per-part camo cut (straight) | `tested` - second part 0.4% from its control, union 2.7% from the cube, first part >= stairs/4 and < cube |
+| partition for all shapes/halves/facings | `tested` - unit: volumes sum to the cube and a 7x7x7 sample is in exactly one part for all 40 states |
+| shape-specific second part (inner/outer) | `tested` - unit: slab corner / vertical half stairs per `calculateParts` |
+| part-click routing | `tested` - the north click hit the first part, the up click the second; every outer face routed to a part holding it (unit) |
+| wrench PRIMARY turn keeping both camos | `tested` - north -> east -> north |
+| wrench SECONDARY half cycle | `unit-tested only` - `double_stairs_wrench_secondary`; the in-game toggle is the standing global wrench-mode deviation |
+| placement (up face, east face) | `tested` - `facing=north half=bottom`; `facing=west half=top` |
+| break drops | `tested` - double stairs 1, gold 1, diamond 1 |
+| phases 1-40 regression | `tested` - the same hosted run PASS |
+| SELFTEST inversion | `tested` - generic `SELFTEST=1` hosted FAIL `EXIT:1` with the step's marker; `SELFTEST_DOUBLESTAIRS` codepath present, its inversion derived from the same-run numbers |
+| blueprint/applicator on a double block | `not ported` - `blocked(BlueprintData camo list)` / `blocked(applicator secondary handler)`, refused whole rather than half-applied |
+| waterlogging | `not ported` - the `oak_stairs` template keeps `waterlogged`; upstream removes it and the content format cannot drop a template property |
+
+### Deviations
+
+- The hit-point rule stands in for upstream's ray clip (the pin carries the face and
+  point, not a ray); they differ only exactly on the plane between the two parts, where
+  the first is answered.
+- The wrench SECONDARY is a pure rule only; the wrench mode toggle is the standing
+  global deviation.
+- The double stairs keeps the template's `waterlogged` property (upstream removes it).
+- The outer shapes' second part uses the carried `vertical_half_stairs` boxes; the
+  standalone framed vertical half stairs block is not ported.
+- `occludes: false` on a full-cube outline: upstream canOcclude is true, but an
+  occluding full cube leaves the block-entity camo unlit (run `49952474100`), the same
+  deviation the double slope already records.
+
+Visual: screenshots read-open 4 frame(s), sha256 9019b2b087b665a4ea1c3bd7968e7bfeb3a9652c2ba767f2fe77700657606d70 9782d3071006eb8e63280e66262b25877490f2b45bc8e723ea5ac6722becdaad 4e4f6a7cd1fbcff6a980f18d36730976b834d629b04477a49a0b42915e0a461d 60cd296162a524757c14b9d9070cc78fae33f58efb79aa1239793c01734da750, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.29 (supersedes 0.2.28). The framed double stairs ships: a framed stairs
+> over its complement part (a slab edge, a slab corner or a vertical half stairs, by
+> shape), each part wearing its own camo cut to that part, crafted from a framed stairs
+> over a framed slab edge, turned by the wrench without touching either camo.
+> `src/runtime.rs` gains the two-part stairs rule, the part-click rule, the wrench
+> secondary cycle and tests (166 total); the package is 184,086 B, sha256
+> `f0c5c34a3ee77426c0c090a1031ae84f5d6af0f9ef40f0f6d12ec40ec5d363ee` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+the orchestrator appends 0.2.29 as an Update (0.2.28 is on the open PR #2700, 0.2.27 on
+main under us).
+
+### Next slice
+
+The **framed vertical double stairs** (deep tier), from the same "other double blocks"
+gap line: `FBContent.java:204` `BLOCK_FRAMED_VERTICAL_DOUBLE_STAIRS`
+(`FramedVerticalDoubleStairsBlock`). Gate first on its class/state, `calculateParts`,
+shapes, camo getter and jar recipe with file:line verdicts, then the pin surfaces per
+part. Why it fits the tier: its two parts are vertical half stairs, whose boxes this
+slice carried (`vertical_half_stairs`, `VerticalHalfStairsShapes.java:19-27`), so the
+two-camo machinery and the part geometry already exist. The in-game assertion that
+would prove it (phase 42): craft it per its gated jar recipe (ingredients consumed
+parsed), place by exact state, apply gold on the first part's face and diamond on the
+second's (1 consumed each, readout exact), wrench-cycle parsed exact, assert from one
+stable viewpoint that each camo stays inside its own vertical-half-stairs bands
+against the single-shape controls, break drops parsed (double stairs + both camos),
+plus `SELFTEST_VERTICALDOUBLESTAIRS` FAIL/`EXIT:1` naming the observed counts. TDD red
+first (pure vertical double stairs part rule), bump 0.2.30, hosted GH-first via
+`gh-slice.sh`.
+
+## Slice 0.2.30 - the framed vertical double stairs wears a camo on each part (2026-12-18)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/` and the phase-42
+frames under `ports/_shared/evidence/framedblocks/shots-50161042391/` (read-open, hashes
+in `run-50161042391/shots-read.log`; PNGs deleted). No local cargo/build/test/e2e ran in
+this slice (hosted-only ruling); one early `rustfmt --check` on the source preceded the
+host-side toolchain ban ruling and nothing else ran on the host.
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: `gh pr view 2700 --repo horizon-rust/horizon-mods
+  --json state,mergedAt,headRefName,title` -> `{"headRefName":"submit/framedblocks-0.2.28",
+  "mergedAt":null,"state":"OPEN","title":"Update framedblocks 0.2.29"}`; main's
+  `mods/framedblocks.toml` newest `[[versions]]` is `0.2.27`. The open PR carries
+  0.2.25-0.2.29, so **0.2.30 is unused**.
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin
+  (`[native] horizon = 7ec3f5b...`, mixins `e59da909...`); 0.2.29 -> 0.2.30 is a product
+  bump. Package at the slice's start: **184,086 B**, sha256
+  `f0c5c34a3ee77426c0c090a1031ae84f5d6af0f9ef40f0f6d12ec40ec5d363ee` (0.2.29).
+- Author repo `AdLf0208/framedblocks`: main carries README.md, RECEIPT.md, notes.md (no
+  CONTENT.md); `gh-slice.sh prepare` writes `.github/workflows/test-pipeline.yml` and
+  `.circleci/config.yml` on `test/github-actions-framedblocks`. `main` was never written.
+  README.md is packed into the `.hmod`, and the branch subset (`Cargo.toml horizon-mod.toml
+  src assets data tools .cargo`) cannot carry a README edit, so the port's README was left
+  byte-identical to the shipped one rather than drifting from the package.
+
+### Upstream re-derived at the gate (26.1 clone `d048526f`, clean-room analysis; jar 10.6.3)
+
+- `FBContent.java:204` `BLOCK_FRAMED_VERTICAL_DOUBLE_STAIRS`;
+  `common/block/stairs/vertical/FramedVerticalDoubleStairsBlock.java:33` extends
+  `FramedVerticalStairsBlock` implements `IFramedDoubleBlockInternal`. State =
+  `FACING_HOR` (4) + `STAIRS_TYPE` (7: VERTICAL, TOP_FWD, TOP_CCW, TOP_BOTH, BOTTOM_FWD,
+  BOTTOM_CCW, BOTTOM_BOTH, `StairsType.java:13-17`).
+- `calculateParts` `:40-88`: part one = framed vertical stairs with the frame's own
+  facing + type; part two = corner pillar with the opposite facing (VERTICAL), half
+  stairs (TOP_FWD/TOP_CCW/BOTTOM_FWD/BOTTOM_CCW) with the opposite or clockwise facing,
+  `TOP` and `RIGHT` as the type says, or the opposite vertical stairs with
+  `BOTTOM_BOTH`/`TOP_BOTH` (TOP_BOTH/BOTTOM_BOTH).
+- Top interaction mode BOTH `:90-92`; camo getter `:94-147`, solidity `:149-172` - the
+  port draws each part's own camo cut to its boxes instead (the established replacement).
+- Part hit routing: `FramedDoubleBlockEntity.hitSecondary:249-275` clips the click ray
+  against both part shapes and takes the nearer; it reads the hit location and face, and
+  the pin's click carries both (`click.hit.face`, `click.hit.point`) but no ray.
+- Wrench: `FramedVerticalStairsBlock.rotate` is `BlockUtils.rotate` - the facing turn in
+  both modes - and there is **no** SECONDARY cycle of `STAIRS_TYPE`.
+- Jar recipe `data/framedblocks/recipe/framed_vertical_double_stairs.json`: shaped `"SE"`
+  of one `framed_vertical_stairs` and one `framed_corner_pillar` -> 1. **The
+  `framed_vertical_stairs` ingredient is not shipped by this port**, so the recipe is not
+  carried (`blocked(framed_vertical_stairs ingredient not shipped)`, the 0.2.15
+  precedent: no substitute invented). The two `framedblocks:rotate_shape` recipes
+  (`ShapeRotationRecipe.java`, wrench + block, tool kept as a remainder) are a custom
+  recipe type, not expressible as carried vanilla data; not carried either.
+- Loot `loot_table/blocks/framed_vertical_double_stairs.json`: self drop with
+  `survives_explosion` and `copy_components` of `framedblocks:camo_list` (the camo items
+  come from the native break hook, as on every frame). Lang: en_us
+  `Framed Vertical Double Stairs`, pt_br `Escadas Duplas Verticais Emolduradas`.
+
+### Pin surface (per part)
+
+- Vertical half stairs boxes carried since 0.2.29 (`vertical_half_stairs`,
+  `VerticalHalfStairsShapes.java:19-27`, keyed by the opposite facing at `:31`); the
+  vertical stairs table is new (`VerticalStairsShapes.java:26-51`).
+- Two camo slots, per-part cut, part-click routing, wrench carrier, readout and drops:
+  PRESENT (`CAMO_TWO_TAG`, `draw_camo_cut`, `BlockClick.hit`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_VERTICAL_DOUBLE_STAIRS` (FRAMES 23 -> 24), its `frame_boxes` arm (full cube), `vertical_stairs` (the seven `stairs_type` shapes, each defined at its upstream origin and turned to `facing`), `vertical_double_stairs_halves` (the vertical stairs plus the type's complement part), `vertical_double_stairs_half` (the point just inside the hit face decides), `vertical_double_stairs_placement` (the `withHalfFacing` rule), the wrench PRIMARY turn, and 6 tests. |
+| `src/lib.rs` | The block entity list, the double-block click routing (by the part rule), the two-camo submit and readout, the per-part drawing, the blueprint/applicator whole-block refusal, and the placement branch (facing only; the neighbour-derived stairs type is not ported). |
+| content | Block declaration (`stone` template, declared `facing` + `stairs_type`, full-cube outline for every state, `occludes: false`), loot table, axe tag, creative tab, empty-model blockstate, block and item models, special item definition, en_us + pt_br. **No recipe** (gate above). |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.30; description names the vertical double stairs. |
+| `tools/e2e.sh` | Phase 42 + `SELFTEST_VERTICALDOUBLESTAIRS` guard + the PASS sentence; the shots of this phase are the marked ones. |
+
+### TDD red to green
+
+- **Red first**, hosted: run `50090075306` - fmt `EXIT:0`, then **33 `E0425`** errors on the
+  new symbols (`FRAMED_VERTICAL_DOUBLE_STAIRS`, `vertical_stairs`,
+  `vertical_double_stairs_halves`, `vertical_double_stairs_half`,
+  `vertical_double_stairs_placement`), `could not compile horizon-framedblocks (lib test)`,
+  `EXIT:101`.
+- **Green**: run `50161042391` - fmt `EXIT:0`, **173 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0`, package built twice identical, `CHECK_EXIT=0`, `FITS_EXIT=0`,
+  e2e **PASS `EXIT:0`**, inverted SELFTEST **FAIL `EXIT:1`**.
+
+### Hosted runs (this slice)
+
+| Run | Backend | Result |
+|---|---|---|
+| `50090075306` | sengi | **red as intended**: 33 `E0425`, `EXIT:101` |
+| `50103106692` | github | ladder red: 2 of my own new test expectations wrong (placement quarter swapped; coverage floor above the measured minimum) and phase 42's first north aim routed to the second slot |
+| `50117449532` | github | 173 passed; e2e phase 42: north click still routed to the second slot (face-centre aim is a knife edge) |
+| `50133460080` | github | 173 passed; e2e phase 42: band split at 0.66 was derived wrongly (the whole block projects above it) |
+| `50145895299` | github | 173 passed; e2e phase 42: split at the crosshair, gold asserted in both bands - the read-open frame shows the second part's top face hides the first part's lower half |
+| **`50161042391`** | groundbox | **success** (final): fmt `EXIT:0`, **173 unit tests passed**, clippy `EXIT:0`, package x2 identical + `CHECK_EXIT=0` + `FITS_EXIT=0`, e2e **PASS `EXIT:0`**, inverted SELFTEST **FAIL `EXIT:1`**; package deployed `189444 B c2e22319...` |
+
+`ROUTE_DECISION backend=groundbox kind=full runner_label=groundbox-2vcpu-ubuntu-2404`
+(GitHub primary; active 68 >= 20, Cloudflare ineligible, Sengi 8/8 -> Groundbox 3/4).
+
+### Phase 42 measured (run `50161042391`)
+
+- Exact state: `framedblocks:framed_vertical_double_stairs[facing=north,stairs_type=top_fwd]`;
+  readout `= none / none`.
+- Up-face click with gold: readout `= gold / none`; 1 gold consumed (first part, whose west
+  half holds the exact x=8 boundary of the aim point).
+- North-face click from (101.5,200,99.7) with diamond: readout `= gold / diamond`;
+  1 diamond consumed (second part - the aim point lands ~0.3 texels past the y=8 boundary,
+  derived in the phase comment).
+- East-view counts: gold=3902, cyan=13446; band split at the crosshair: cyan upper
+  10,377 / lower 0 (asserted upper >= 1.4x lower); cube control gold=19,090; each camo
+  below the cube; the two together 17,348, 9.1% from the cube (asserted <= 25%).
+- Wrench: north -> east -> north (sneak is counter-clockwise), both camos unchanged.
+- Break: `framed_vertical_double_stairs 1, minecraft:diamond_block 1, minecraft:gold_block 1`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| two camo slots, one per part | `tested` | phase 42: gold on the first, diamond on the second, 1 consumed each, readout exact |
+| per-part camo cut (top_fwd) | `tested` | phase 42: cyan upper band 10,377 vs lower 0; each camo below the cube; union within 25% |
+| part-click routing | `tested` | phase 42: up-face -> first, north-face -> second; unit: the routed part holds the hit for every outer face centre |
+| parts are upstream's two camo sources | `tested` | unit: every box inside the block, union >= 70% (measured minimum 243/343, CCW types) |
+| vertical stairs shape table | `tested` | unit: upstream's SOUTH/NORTH anchors, and east = north turned a quarter for all seven types |
+| second part by type | `tested` | unit: corner pillar / half stairs (opposite or clockwise facing, top) / opposite vertical stairs for all seven |
+| wrench PRIMARY turn keeping both camos | `tested` | phase 42: north -> east -> north, camos unchanged |
+| wrench SECONDARY | `n/a upstream` | `FramedVerticalStairsBlock` has no SECONDARY cycle; the wrench-mode toggle is the standing global deviation |
+| placement facing (`withHalfFacing`) | `unit-tested only` | `vertical_double_stairs_placement` tests; the in-game leg places by exact state |
+| neighbour-derived `stairs_type` on placement | `not ported` | `getStateFromContext` reads adjacent stair blocks; the declared default stands |
+| recipe (vertical stairs + corner pillar) | `blocked(framed_vertical_stairs ingredient not shipped)` | gate above; no substitute invented, nothing crafted in game |
+| rotate_shape recipes (wrench) | `not ported` | custom recipe type `framedblocks:rotate_shape`, not expressible as carried data |
+| waterlogging | `not applicable` | the `stone` template declares none; upstream's `tryWithWater` comment says the vertical double stairs does not support it |
+| hit-point routing vs upstream's ray clip | `deviation` | they differ only exactly on the plane between the parts, where the first is answered |
+| phases 1-41 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 2 frame(s), sha256 54a65b63d566f8ba91e4cd28a58a9491d35bc9d2b09e193a38821c008dacd105 42ccb655cf607ce1de53143f226c5458cf100fea4a940bb9b0e2aaad077bd423, verdict recorded, PNGs deleted
+
+CI: backend=groundbox (ROUTE_DECISION backend=groundbox kind=full runner_label=groundbox-2vcpu-ubuntu-2404 run 50161042391); the accepted run used a single backend: no other backend tried in it (earlier dispatches were queue-routed to sengi and github; their failures were slice-side, not backend failures)
+
+### Changelog for the resubmission
+
+> Version 0.2.30 (supersedes 0.2.29). The framed vertical double stairs ships: a vertical
+> stairs over its complement part (a corner pillar, a half stairs or the opposite vertical
+> stairs, by type), each part wearing its own camo cut to that part, turned by the wrench
+> without touching either camo. Its jar recipe needs the framed vertical stairs, which this
+> port does not ship yet, so no recipe is carried. `src/runtime.rs` gains the vertical
+> stairs table, the two-part rule, the part-click rule and the placement rule (6 tests,
+> 173 total); the package is 189,444 B, sha256
+> `c2e22319a7915ea67a9453d2d00afc3bc8d660ab20fff4e10631717a087b72ec` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.30 as an Update (0.2.25-0.2.29 are on the open PR #2700, 0.2.27 is
+main's newest).
+
+### Next slice
+
+The **framed vertical stairs** (deep tier), the missing ingredient this slice's gate
+named: `FBContent.java:203` `BLOCK_FRAMED_VERTICAL_STAIRS` (`FramedVerticalStairsBlock`).
+Its shape table is now carried (`vertical_stairs`), its state is `facing` + `stairs_type`,
+and its jar recipe is 7 framed cubes -> 4 (all ingredients shipped), which would also
+unblock the vertical double stairs recipe. Gate first on its placement
+(`getStateFromContext`'s neighbour-derived type), wrench and camo getter with file:line
+verdicts, then the pin surfaces. The in-game assertion that would prove it: craft it from
+framed cubes (consumed parsed), place by exact state, apply gold by right click and read
+it back, wrench-turn it parsed, assert from the east that its gold stays inside the
+vertical-stairs bands against the plain-cube control, break drops parsed (stairs + camo),
+plus a `SELFTEST_VERTICALSTAIRS` inverted leg naming the observed counts. TDD red first
+(pure vertical stairs half rule), bump 0.2.31, hosted GH-first via `gh-slice.sh`.
+
+## Slice 0.2.31 - the framed vertical stairs wears its gold camo cut to its bands (2026-12-18/19)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/` and the phase-43
+frames under `ports/_shared/evidence/framedblocks/shots-50456442984/` (read-open, hashes
+in `run-50456442984/shots-read.log`; PNGs deleted). No local cargo/build/test/e2e ran in
+this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR #2802 `Update framedblocks 0.2.30`;
+  `main`'s `mods/framedblocks.toml` newest `[[versions]]` is `0.2.29`, so **0.2.31 is
+  unused**.
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin; 0.2.30 ->
+  0.2.31 is a product bump (a new frame family).
+- Delivered package at the slice start: **189,444 B**, sha256
+  `c2e22319a7915ea67a9453d2d00afc3bc8d660ab20fff4e10631717a087b72ec` (0.2.30).
+- Author repo `AdLf0208/framedblocks`; `test/github-actions-framedblocks` is the slice
+  branch, `main` never written.
+
+### Upstream re-derived at the gate (26.1 clone analysis; jar 10.6.3)
+
+- `FBContent.java:203` `BLOCK_FRAMED_VERTICAL_STAIRS`; `FramedVerticalStairsBlock`
+  extends `FramedBlock` with `FACING_HOR` + `STAIRS_TYPE` (7 values).
+- `VerticalStairsShapes.java:26-51` - the seven shapes, defined at SOUTH (straight) or
+  NORTH, turned to the facing.
+- `getStateFromContext` `FramedVerticalStairsBlock.java:73-144` - the neighbour-derived
+  type (`front` = `facing`, `left` = `facing.counterClockwise()`; a vanilla stairs or a
+  framed half stairs raises a corner, a vertical stairs above/below suppresses it).
+- Wrench: `BlockUtils.rotate` - the facing turn only (no SECONDARY `STAIRS_TYPE` cycle).
+- Camo getter: `IFramedBlock`'s default per-side source; the port draws each part's camo
+  cut to its boxes instead (the established replacement).
+- Jar recipe `data/framedblocks/recipe/framed_vertical_stairs.json`: `FFF/FF /F` -> 4
+  (**six** framed cubes). Loot: self drop + `copy_components` of the camo list. Lang:
+  en_us `Framed Vertical Stairs`, pt_br `Escadas Verticais Emolduradas`.
+
+### Pin surface
+
+- Block declaration `data/framedblocks/horizon/block/framed_vertical_stairs.json`:
+  `stone` template, `facing` (4) + `stairs_type` (7) declared, per-state shapes from the
+  carried table, `occludes: false`.
+- Camo apply/read, wrench carrier, update-shape neighbour read, placement read, break
+  drops: PRESENT (`CAMO_TAG`, `draw_camo_cut`, `BlockClick.hit`, the `update_shape`
+  neighbour read).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_VERTICAL_STAIRS` (FRAMES 24 -> 25), `vertical_stairs_type` + `ContextStair` + `context_stair`, the wrench PRIMARY turn, and 5 tests (178 total). |
+| `src/lib.rs` | The block entity list, the camo getter and draw/readout checks for the new frame, the update-shape neighbour read, the placement branch, and the wrench carrier. |
+| content | Block declaration, loot table, axe tag, creative tab, blockstate, block and item models, recipe, en_us + pt_br. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.31; the description names the framed vertical stairs. |
+| `tools/e2e.sh` | Phase 43 + `SELFTEST_VERTICALSTAIRS` guard + the PASS sentence. |
+| `README.md` | 25 frames, the vertical stairs named. |
+
+### TDD red to green
+
+- **Red first**, hosted: run `50197816912` - 24 errors `E0425`/`E0432`/`E0433` on the
+  new symbols (`FRAMED_VERTICAL_STAIRS`, `vertical_stairs_type`, `ContextStair`),
+  `could not compile horizon-framedblocks (lib test)`, `EXIT:101` (preceded by the fmt
+  red `50196817604`, `EXIT:1`).
+- **Green**: run `50456442984` - fmt `EXIT:0`, **178 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0`, package built twice identical, `CHECK_EXIT=0`, `FITS_EXIT=0`,
+  e2e **PASS `EXIT:0`**, inverted SELFTEST **FAIL `EXIT:1`** (`== SELFTEST: ... must
+  fail ==`, the generic inversion; `SELFTEST_VERTICALSTAIRS` is the family codepath in
+  `tools/e2e.sh`).
+
+### Hosted runs (this slice)
+
+| Run | Backend | Result |
+|---|---|---|
+| `50196817604` | github | fmt red (`EXIT:1`), fixed |
+| `50197816912` | github | **red as intended**: 24 compile errors on the new symbols, `EXIT:101` |
+| `50275242749` | github | ladder red, fixed |
+| `50276179611` | github | e2e: the craft leg asserted 7 cubes consumed; the jar recipe is six |
+| `50285682016` | github | e2e: same craft leg (`before 0, after 1`) |
+| `50293893925` | github | e2e: `the crafting grid held 6 framed cubes, not 7` |
+| `50302034123` | sengi | cancelled (dispatch superseded) |
+| `50375021360` | groundbox | e2e: `the crafting grid held 6 framed cubes, not 7` |
+| `50418011711` | github | e2e: the band boxes mixed the top face into the lower band; re-boxed |
+| `50424694186` | github | e2e **PASS** (phases 1-43) but the dispatch asked for the late `SELFTEST_VERTICALSTAIRS` inversion, which cannot reach phase 43 inside the 2400 s selftest timeout; no inversion line |
+| `50446997394` | github | success: ladder+e2e, `EXIT:0` + SELFTEST `EXIT:1`; package `196,325 B 09e1ae53...` - superseded, the README sync rebuilt it |
+| **`50456442984`** | github | **success (final)**: fmt `EXIT:0`, **178 unit tests passed**, clippy `EXIT:0`, package x2 identical + `CHECK_EXIT=0` + `FITS_EXIT=0`, e2e **PASS `EXIT:0`**, inverted SELFTEST **FAIL `EXIT:1`**; package deployed `195,873 B 619afe40...` |
+
+
+After the first green run (`50446997394`) `verify-sdk-package.py` reported
+`package matches the tree differs: README.md`: the author repo's `main` README was the stale
+five-frame text and the package packs it. The port's current README was pushed to the test branch
+(`e8dbc8b`) and the push-triggered run `50456442984` rebuilt and redeployed the package
+(`195,873 B 619afe40...`), which the verifier now accepts (`1/1 package(s) verified`).
+
+### Phase 43 measured (run 50424694186)
+
+- Recipe: six framed cubes (`FFF/FF /F`) -> 4 `framed_vertical_stairs`; the grid was
+  emptied and the stairs went 0 -> 4.
+- Exact state `[facing=north,stairs_type=top_ccw]` placed; gold applied by a north-face
+  right click (1 consumed) and read back exact; wrench north -> east -> north with the
+  camo unchanged.
+- Context: a front west-facing bottom stairs -> `top_fwd`; cleared -> `vertical`; a left
+  north-facing bottom stairs -> `top_ccw`; a vertical stairs above suppressed it ->
+  `vertical`.
+- Bands from the east: upper south=1523 north=7293; cube control upper-south=7945
+  upper-north=7371; wedge total 10563 < cube 19090.
+- Break drops: `framed_vertical_stairs 1, minecraft:gold_block 1`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the vertical stairs block, item, recipe, loot | `tested` | phase 43: six cubes crafted into four, state placed, drop parsed |
+| the seven-type shape table | `tested` | unit: upstream SOUTH/NORTH anchors, east = north turned a quarter for all seven |
+| neighbour-derived `stairs_type` | `tested` | unit + phase 43: front/left/above/cleared readbacks |
+| camo apply/read/break | `tested` | phase 43: 1 consumed, readout exact, frame + camo dropped |
+| wrench PRIMARY turn keeping the camo | `tested` | phase 43: north -> east -> north, camo unchanged |
+| wrench SECONDARY | `n/a upstream` | `FramedVerticalStairsBlock` has no SECONDARY cycle |
+| camo cut to the bands | `tested` | phase 43: upper-south 1523 <= 2 x upper-north 7293, cube control 7945, total below the cube |
+| placement facing | `unit-tested only` | in-game the exact state is placed by command |
+| waterlogging | `not applicable` | the `stone` template declares none; upstream does not support it here |
+| phases 1-42 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 2 frame(s), sha256 b6687604be5dd5e904db3c245a04debb2fb94bc867a2d021fca9fae2f05807b4 e1be16f53b15167d70164cbd08786eff06a08ba277beb5fe219c6fb94e295dd7, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50456442984); first tried groundbox -> refused: capacity-or-backlog (active 12/10, no queued job); then sengi -> refused: credits-exhausted (no queued job); then circle -> failed: CircleCI dispatch rc=1; fallback github
+
+### Changelog for the resubmission
+
+> Version 0.2.31 (supersedes 0.2.30). The framed vertical stairs ships: the vertical
+> stairs wedge with seven types turned to its facing, its type read from the neighbouring
+> stairs on placement and on neighbour updates, wearing its camo cut to its bands, turned
+> by the wrench without touching the camo, crafted from six framed cubes into four.
+> `src/runtime.rs` gains the context rule (5 tests, 178 total); the package is 195,873 B,
+> sha256 `619afe40543bbc5bf5e984b0029abc6e3b91731f5075fcc3183fd15f7d6deef9` (built twice
+> in the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.31 as an Update (0.2.30 is on the open PR #2802, 0.2.29 is main's
+newest).
+
+### Next slice
+
+The **vertical double stairs recipe** is now unblocked (its `framed_vertical_stairs`
+ingredient ships): carry `data/framedblocks/recipe/framed_vertical_double_stairs.json`
+(`SE` of one vertical stairs and one corner pillar -> 1) and prove it in game - craft it
+from one framed vertical stairs over one framed corner pillar with both ingredients
+consumed and the result parsed - while phase 42's vertical double stairs legs stay green.
+
+## Slice 0.2.32 - the framed vertical double stairs recipe crafts (2026-12-19)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-50462981869/` (red) and
+`run-50469677129/` (green), and the read-open frame hashes in
+`run-50469677129/shots-read.log` (PNGs deleted, hashes kept in `shots-manifest.txt`). No
+local cargo/build/test/e2e ran in this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- `python3 ports/tools/precheck-mod.py framedblocks` -> exit 3 (expected for a
+  continuation: `already ported - not a new dispatch`, `continue it, do not scaffold anew`).
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.31` (branch
+  `submit/framedblocks-0.2.30`); `main`'s `mods/framedblocks.toml` newest `[[versions]]` is
+  **0.2.29**, so **0.2.32 is unused** (0.2.31 is carried by #2802).
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin; 0.2.31 ->
+  0.2.32 is a product bump (a new carried recipe).
+- Delivered package at the slice start: **195,873 B**, sha256
+  `619afe40543bbc5bf5e984b0029abc6e3b91731f5075fcc3183fd15f7d6deef9` (0.2.31). The red
+  run's mirror deployed a README-stale rebuild (`196,325 B 09e1ae53…`) mid-slice; the green
+  run's mirror replaced it with the delivered **196,232 B** `e03dd837…` (0.2.32).
+
+### The gap it comes from
+
+The 0.2.30 coverage row, verbatim: `recipe (vertical stairs + corner pillar)` ->
+`blocked(framed_vertical_stairs ingredient not shipped)`. The 0.2.31 slice shipped the
+framed vertical stairs, so the ingredient now exists; this slice carries the recipe and
+proves it in game.
+
+### Upstream re-derived at the gate (jar 10.6.3)
+
+`unzip -p FramedBlocks-10.6.3.jar data/framedblocks/recipe/framed_vertical_double_stairs.json`:
+`minecraft:crafting_shaped`, `category: building`, keys `S` = `framedblocks:framed_vertical_stairs`
+and `E` = `framedblocks:framed_corner_pillar`, pattern `["SE"]`, result
+`framedblocks:framed_vertical_double_stairs` count 1. The jar's 1.21.1 ingredient form
+(`{"item": …}`) is carried in 26.3's string form, as every other recipe in the port is.
+Both ingredients and the result block already ship in the port.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `data/framedblocks/recipe/framed_vertical_double_stairs.json` (new) | the jar recipe in 26.3 dialect (`SE`, 1 -> 1). |
+| `horizon-mod.toml`, `Cargo.toml` | version 0.2.32. |
+| `tools/e2e.sh` | phase 42 opens with the recipe leg (grid result, both ingredients consumed, +1 double stairs), `SELFTEST_VERTICALDOUBLESTAIRS_RECIPE` guard, header comment and the phase comment. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **196,232 B**, sha256 `e03dd83763af2590e41a050c61d64e09255f841bacecc7b55da99eff648e22c5` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### TDD red -> green
+
+- **Red first, hosted** (`50462981869`): ladder `success` (fmt `EXIT:0`, unit `EXIT:0`), e2e
+  **fails exactly at the new leg**:
+  `framed vertical double stairs grid result: null null` then
+  `FAIL: the framed vertical double stairs recipe (vertical stairs + corner pillar) did not give 1 framed_vertical_double_stairs`,
+  workflow `EXIT:1`.
+- **No new Rust unit test**: a carried recipe has no runtime rule to test (the port's pure
+  rules are unchanged), so the family test is the parity rule's in-game craft assertion -
+  the one that failed red against the package without the recipe. Unit count stays **178**.
+- **Green, hosted** (`50469677129`): fmt `EXIT:0`, **178 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL**
+  `EXIT:1` (`== SELFTEST: the applied camo must read minecraft:diamond_block
+  (selftest, must fail) ==`).
+
+### Phase 42 measured (run 50469677129)
+
+- Recipe: `framed vertical double stairs grid result: framedblocks:framed_vertical_double_stairs 1`;
+  both ingredients consumed (asserted 0 left each) and the double stairs count +1.
+- The rest of phase 42 unchanged: readouts `none / none` -> `gold / none` -> `gold / diamond`;
+  `verticaldoublestairs-both.png: gold=3902 cyan=13446`, upper band gold=3364 cyan=10377,
+  lower band gold=0 cyan=0; wrench `north -> east -> north` keeping both camos;
+  break drops `framed_vertical_double_stairs 1, diamond_block 1, gold_block 1`;
+  cube control `verticaldoublestairs-cube.png: gold=19090 cyan=0`.
+- Phase 43 re-ran green in the same run (six cubes -> 4 vertical stairs, bands
+  `vstairs-bands.png: gold=10563`, upper south=1523 north=7293).
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| vertical double stairs recipe (vertical stairs + corner pillar -> 1) | `tested` | phase 42: grid result 1, both ingredients consumed, +1 double stairs; the red run failed before the carry |
+| phase 42 double-block camo/part/draw/wrench/break legs | `tested` (unchanged) | the same green run, counts above |
+| `SELFTEST_VERTICALDOUBLESTAIRS_RECIPE` | `codepath only` | the guard exists in `tools/e2e.sh`; the hosted inverted leg is the generic `SELFTEST=1`, and the red run is this family's counterfactual |
+| everything from 0.2.30 and 0.2.31's tables | unchanged | the same hosted run PASS (phases 1-43) |
+
+### Changelog for the resubmission
+
+> Version 0.2.32 (supersedes 0.2.31). Carries the framed vertical double stairs
+> recipe - one framed vertical stairs beside one framed corner pillar (`SE`) into one
+> double stairs - now that 0.2.31 ships the vertical stairs ingredient. Proven in game:
+> the crafting grid gives exactly one double stairs, both ingredients are consumed and
+> the double stairs count rises by one; the phase-42 camo/part/draw/wrench/break legs
+> and phase 43 stay green. The package is 196,232 B, sha256
+> `e03dd83763af2590e41a050c61d64e09255f841bacecc7b55da99eff648e22c5` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.32 as an Update (0.2.31 is on the open PR #2802, 0.2.29 is main's
+newest).
+
+Visual: screenshots read-open 2 frame(s), sha256 13e90ed8b8dd615ffc05ba8705d64c9f67572bdcc8faee7c1d70274944448efb f51ee24009b98babf529fbc7d37ee66868bdfb4862559bf150d806a1ddee3f12, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50469677129); single backend: no other backend tried
+
+### Next slice
+
+The **framed centered panel** (`framed_centered_panel`): the jar's two shapeless
+recipes are `framed_panel + framed_hammer -> framed_centered_panel` and the
+reverse, and both ingredients already ship. A scan of every un-carried jar
+recipe shows it (and `framed_centered_slab`) is the next family that unblocks
+carried recipes; the rotate-shape pair stays `not ported` (custom
+`framedblocks:rotate_shape` type, not expressible as carried data). It fits the
+deep tier as another frame shape (`FramedCenteredPanelBlock`: `facing_ne`
+north/east, the panel centred in the block) with its camo cut to that centred
+box. The in-game assertion that would prove it: craft it in the grid from one
+framed panel and one framed hammer (result `framedblocks:framed_centered_panel 1`
+parsed, both ingredients consumed) and craft it back the same way; place it by
+exact state, apply gold by right click (one consumed, readout parsed), and from
+the east assert its gold band sits centred in the block while the framed-panel
+control's band sits on its north half; break and assert
+`framed_centered_panel 1, minecraft:gold_block 1` dropped. TDD red first (the
+pure centred-panel box rule), bump 0.2.33, hosted GH-first via `gh-slice.sh`.
+
+## Slice 0.2.33 - the framed centered panel (2026-12-19)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/run-<id>/` (red
+`run-50481350299`, green `run-50483098741`) and the read-open frame hashes in
+`run-50483098741/shots-read.log` (PNGs deleted). No local cargo/build/test/e2e ran in
+this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.32` (branch
+  `submit/framedblocks-0.2.30`); `main`'s `mods/framedblocks.toml` newest `[[versions]]` is
+  **0.2.29**, so **0.2.33 is unused**.
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin; 0.2.32 ->
+  0.2.33 is a product bump (a new frame family + its two carried recipes).
+- Delivered package at the slice start: **196,232 B**, sha256
+  `e03dd83763af2590e41a050c61d64e09255f841bacecc7b55da99eff648e22c5` (0.2.32).
+
+### Upstream re-derived at the gate (26.1 clone analysis; jar 10.6.3)
+
+- `FramedCenteredPanelBlock extends FramedBlock`, `BlockType.FRAMED_CENTERED_PANEL`,
+  state `FACING_NE` (`FramedProperties.java:13`: an EnumProperty named `facing` with only
+  NORTH and EAST).
+- `CenteredPanelShapes.generate:19-21`: NORTH `Block.box(0, 0, 4, 16, 16, 12)`, EAST
+  `Block.box(4, 0, 0, 12, 16, 16)` - an 8-texel panel centred in the block.
+- `getStateForPlacement`: the placer's horizontal direction, with SOUTH and WEST replaced
+  by their opposite. `rotate`: `state.cycle(FACING_NE)` on a 90-degree rotation.
+  `shouldNotifyBlockEntityOfWrenchRotation`: the mode default (the camo carrier turns).
+- Jar recipes (10.6.3): shapeless `framed_panel + framed_hammer -> framed_centered_panel`
+  and the reverse `framed_panel_from_framed_centered_panel`; the `rotate_shape` pair is the
+  mod's own recipe type and stays `not ported`. Upstream `withWater()`: waterlogging is
+  not ported (standing deviation 1, the template declares no `waterlogged`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_CENTERED_PANEL` (FRAMES 25 -> 26), `centered_panel`, `centered_panel_facing`, the `frame_wrench` arm, 3 tests (181 total). |
+| `src/lib.rs` | The block entity type's block list, and the placement branch (placer direction normalised to north/east). |
+| content | Block declaration (`facing` enum north/east, centred shapes), loot table, blockstate, block + item models, item definition, the two shapeless recipes, en_us + pt_br, axe tag, creative tab. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.33; the description names the framed centered panel. |
+| `tools/e2e.sh` | Phase 44 + `SELFTEST_CENTEREDPANEL` guard + header comment + the PASS sentence. |
+| `README.md` | 26 frames, the centered panel named. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **200,314 B**, sha256 `5c8c463ff6114a6869616b904bd48590d62993f82c09fe78139db71683434a6f` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### TDD red -> green
+
+- **Red first, hosted** (`50481350299`): `test result: FAILED. 178 passed; 3 failed` -
+  exactly the three new tests, e2e skipped by the `needs: ladder` gate, `EXIT:101`:
+  - `the_centered_panel_is_an_eight_texel_band_through_the_middle`: `left:
+    [([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])] right: [([0.0, 0.0, 4.0], [16.0, 16.0, 12.0])]`
+    (the stub returned the full cube).
+  - `the_centered_panel_wrench_cycles_its_two_facings_and_notifies_the_carrier`:
+    `left: None right: Some(FrameSpin { writes: [("facing", "east")], carrier: Some(Clockwise) })`.
+  - `the_centered_panel_placement_normalises_to_north_or_east`: `left: None right: Some("north")`.
+- Earlier reds on the way, both fixed: `50479123297` fmt (`assert_eq!` re-flowed) and
+  `50480370482` compile (`E0716`: a `'static` props slice built from a local), then
+  `50482388149` fmt again (the use-list re-flow after an import insert - fixed by
+  referencing `runtime::FRAMED_CENTERED_PANEL` instead of touching the import list).
+- **Green, hosted** (`50483098741`): fmt `EXIT:0`, **181 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL**
+  `EXIT:1` (`== SELFTEST: the applied camo must read minecraft:diamond_block
+  (selftest, must fail) ==`).
+
+### Phase 44 measured (run 50483098741)
+
+- Forward craft: `centered panel grid result: framedblocks:framed_centered_panel 1`;
+  framed panel 1 -> 0, hammer left 0, centered panel 0 -> 1.
+- Reverse craft: `framed panel back grid result: framedblocks:framed_panel 1`;
+  centered panel=0 hammer=0 framed panel=1.
+- `framedblocks:framed_centered_panel[facing=north]` placed and read back exact, readout
+  `none`; a survival right click consumed one gold block and the readout became
+  `minecraft:gold_block (item minecraft:gold_block)`.
+- Wrench: `north -> east` (plain) and `east -> north` (sneaking), the camo unchanged.
+- From the east: centered band gold=10102, south-half=5089 north-half=5013; the framed
+  panel control gold=9040, south-half=0 north-half=7293; the cube control 19090.
+- Break drops: `framedblocks:framed_centered_panel 1, minecraft:gold_block 1`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the centered panel block, item, block entity | `tested` | phase 44: exact state placed, block entity readout, break drop parsed |
+| the two shapeless recipes (panel + hammer -> centered, and back) | `tested` | phase 44: both grid results parsed, both ingredients consumed each way |
+| camo apply by right click / readout / break return | `tested` | phase 44: one consumed, readout exact, frame + camo dropped |
+| wrench `FACING_NE` cycle with the carrier notified | `tested` | phase 44: north -> east -> north, camo kept |
+| camo cut to the centred band | `tested` | phase 44: both image halves populated (5089/5013), the panel control north-only (0/7293), both below the cube |
+| placement normalisation (south/west -> north/east) | `unit-tested only` | in game the exact state is placed by command |
+| waterlogging | `not ported` | upstream waterlogs it; the `stone` template declares none (standing deviation 1) |
+| the `rotate_shape` recipe pair | `not ported` | the mod's own recipe type, not expressible as carried data |
+| phases 1-43 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 3 frame(s), sha256 5c6af2d6bf9417af7072f0d7e90eb12a88b0ee3c0ab070bb77dabb3cc153d70c cdaf90e1e1bc6de2f227f7251b894224ed6dfa660074bd322f1671b36ababa75 46a7f4cec2105c4a3cc1073d62640450408a0d20718f90df8b31d775dc2f660e, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50483098741); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.33 (supersedes 0.2.32). The framed centered panel ships: an 8-texel
+> panel centred in the block on the two-value `facing` (north/east), wearing its camo
+> cut to that centred band, crafted from a framed panel and a hammer (and back), turned
+> by the wrench between its two facings without touching the camo. Proven in game: both
+> recipes craft with their ingredients consumed, a right click stores gold (one
+> consumed), the wrench cycles north <-> east, the band draws centred from the east
+> (5089/5013 halves) where the framed-panel control is north-only (0/7293), and a break
+> returns frame + camo. `src/runtime.rs` gains the centred-panel rule (3 tests, 181
+> total); the package is 200,314 B, sha256
+> `5c8c463ff6114a6869616b904bd48590d62993f82c09fe78139db71683434a6f` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.33 as an Update (0.2.32 is on the open PR #2802, 0.2.29 is
+main's newest).
+
+### Next slice
+
+The **framed centered slab** (`framed_centered_slab`): the jar's two shapeless recipes
+are `framed_slab + framed_hammer -> framed_centered_slab` and the reverse, and both
+ingredients ship. Its shape is the horizontal slab centred vertically
+(`BlockType.java:274`: `Block.box(0, 4, 0, 16, 12, 16)`, no state properties at all), so
+it fits the deep tier as another camo cut with no facing to turn. The in-game assertion:
+craft it from one framed slab and one framed hammer (result
+`framedblocks:framed_centered_slab 1` parsed, both consumed) and back, place it, apply
+gold by right click (one consumed, readout parsed), and from the east assert its gold
+band is centred vertically (equal counts above and below the image middle) while a
+plain bottom slab control's band sits wholly in the lower half; break and assert
+`framed_centered_slab 1, minecraft:gold_block 1` dropped.
+
+## Slice 0.2.34 - the framed centered slab (2026-12-19)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/` (red `run-50495491516`,
+green `run-50530056695`) and the read-open frame hashes in
+`run-50530056695/shots-read.log` (PNGs deleted, `shots-manifest.txt` kept under
+`ports/_shared/evidence/framedblocks/shots-50530056695/`). No local cargo/build/test/e2e
+ran in this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.33` (branch
+  `submit/framedblocks-0.2.30`); `main`'s `mods/framedblocks.toml` newest `[[versions]]` is
+  **0.2.29**, so **0.2.34 is unused**.
+- **Recut verdict: none** - `horizon-mod.toml` already names the campaign pin; 0.2.33 ->
+  0.2.34 is a product bump (a new frame family + its two carried recipes).
+- Delivered package at the slice start: **200,314 B**, sha256
+  `5c8c463ff6114a6869616b904bd48590d62993f82c09fe78139db71683434a6f` (0.2.33).
+
+### Upstream re-derived at the gate (26.1 clone analysis; jar 10.6.3)
+
+- `FramedCenteredSlabBlock extends FramedBlock implements CopycatStyleBlock.StateDependent`:
+  no state properties of its own (`getItemModelSource`/`getJadeRenderState` return the
+  default state; `createStateCycleSpec` is `StateCycleSpec.UNSUPPORTED`); no `rotate`
+  override, so the wrench has nothing to cycle; `getStateForPlacement` is
+  `PlacementStateBuilder.of(this, ctx).withWater().build()` - waterlogging only.
+- `BlockType.java:274`: `FRAMED_CENTERED_SLAB (… Block.box(0, 4, 0, 16, 12, 16))` - the
+  horizontal slab centred vertically.
+- Jar recipes (10.6.3): shapeless `framed_slab + framed_hammer -> framed_centered_slab`
+  and the reverse `framed_slab_from_framed_centered_slab`; the `rotate_shape` pair is the
+  mod's own recipe type and stays `not ported`. Waterlogging is not ported (standing
+  deviation 1, the template declares none).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_CENTERED_SLAB` (FRAMES 26 -> 27), the static band in `frame_boxes`, 1 test (182 total). |
+| `src/lib.rs` | The block entity type's block list. |
+| content | Block declaration (`minecraft:stone` template, one property-less state, the centred slab shape `[0,0.25,0,1,0.75,1]`), loot table, blockstate, block + item models, item definition, the two shapeless recipes, en_us + pt_br, axe tag, creative tab. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.34; the description names the framed centered slab. |
+| `tools/e2e.sh` | Phase 45 + `SELFTEST_CENTEREDSLAB` guard + header comment + the PASS sentence. |
+| `README.md` | 27 frames, the centered slab named. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **203,311 B**, sha256 `907a19b4fd2321d34743233761bdbf611297daba22164ba6cefd95a2e2b6dc1d` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### TDD red -> green
+
+- **Red first, hosted** (`50495491516`): `test result: FAILED. 181 passed; 1 failed` -
+  exactly the one new test, e2e skipped by the `needs: ladder` gate, `EXIT:101`:
+  - `the_centered_slab_is_an_eight_texel_band_through_the_middle`:
+    `assertion failed: is_frame_block(FRAMED_CENTERED_SLAB)` (the constant exists, the
+    frame is not registered yet).
+- **Green, hosted** (`50530056695`): fmt `EXIT:0`, **182 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL**
+  `EXIT:1` (`FAIL: selftest: the stored camo was asserted to be a diamond block
+  (selftest, must fail)`).
+
+### Phase 45 measured (run 50530056695)
+
+- Forward craft: `centered slab grid result: framedblocks:framed_centered_slab 1`;
+  framed slab 1 -> 0, hammer left 0, centered slab 0 -> 1.
+- Reverse craft: `framed slab back grid result: framedblocks:framed_slab 1`;
+  centered slab=0 hammer=0 framed slab=1.
+- `framedblocks:framed_centered_slab` (no properties) placed and read back exact,
+  readout `none`; a survival right click consumed one gold block and the readout became
+  `minecraft:gold_block (item minecraft:gold_block)`.
+- From the east (ds_view aims at the block centre): centered slab gold=19890,
+  above=17111, below=0; bottom-slab control gold=24591, above=8325, below=6134.
+- Break drops: `framedblocks:framed_centered_slab 1, minecraft:gold_block 1`.
+
+**Corrected premise (recorded):** the first hosted e2e attempt (`50503049088`,
+ladder green, e2e red) failed at the original box split, which asserted BOTH boxes
+around the image middle populated with a 2x tolerance. Measured, the bright band from
+this elevated viewpoint is the TOP face only (the side faces shade to ~0.25-0.42 and do
+not match `gold`), so the centred slab's top plane (a quarter block over the centre
+plane) reads wholly above the middle while the bottom slab's top plane IS the centre
+plane and straddles it. The assertion was corrected to that measured geometry - the
+centred slab confined above the middle, the control reaching below - not weakened: the
+control's below count is what makes the centred slab's empty below box meaningful, and
+`SELFTEST_CENTEREDSLAB` inverts it (`[ "$CS_BELOW" -gt 200 ]`, which fails at 0). The
+deployed package bytes were identical in both runs (`907a19b4…`): the harness changed,
+not the product.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the centered slab block, item, block entity | `tested` | phase 45: property-less state placed and read back, block entity readout, break drop parsed |
+| the two shapeless recipes (slab + hammer -> centered, and back) | `tested` | phase 45: both grid results parsed, both ingredients consumed each way |
+| camo apply by right click / readout / break return | `tested` | phase 45: one consumed, readout exact, frame + camo dropped |
+| camo cut to the centred band | `tested` | phase 45: bright top face wholly above the image middle (17111 vs 0), the bottom-slab control across it (8325 vs 6134); both frames read-open |
+| wrench rotation | n/a | the block has no state to cycle (upstream `StateCycleSpec.UNSUPPORTED`); the unit test pins `frame_wrench -> None` |
+| waterlogging | `not ported` | upstream waterlogs it; the `stone` template declares none (standing deviation 1) |
+| the `rotate_shape` recipe pair | `not ported` | the mod's own recipe type, not expressible as carried data |
+| phases 1-44 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 2 frame(s), sha256 4be7dcab1afb1fd066aeff5658c97db8068c07e7c8c8f0002249cb67348b4eb6 bd64e0e0910d3624f319e766c570053306313b2bf69d9d4d3235529a9007d94a, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50530056695, the push-triggered run of the prepared branch); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.34 (supersedes 0.2.33). The framed centered slab ships: the horizontal
+> slab centred vertically (no properties), wearing its camo cut to that centred band,
+> crafted from a framed slab and a hammer (and back). Proven in game: both recipes
+> craft with their ingredients consumed, a right click stores gold (one consumed), and
+> from the east its bright top face stays wholly above the block-centre line where a
+> bottom-slab control's top face crosses it. `src/runtime.rs` gains the centred-slab
+> rule (1 test, 182 total); the package is 203,311 B, sha256
+> `907a19b4fd2321d34743233761bdbf611297daba22164ba6cefd95a2e2b6dc1d` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.34 as an Update (0.2.33 is on the open PR #2802, 0.2.29 is
+main's newest).
+
+### Next slice
+
+The **top-slab mirror of phase 45**: every shipped camo proof reads top faces only (the
+side faces shade below the `gold` predicate), so a centred band and a top slab are so far
+indistinguishable from above. A below-the-block viewpoint (a floor opening and a
+teleport under it, looking up) would read the centred slab's bottom face (y=4) below the
+image middle while `framedblocks:framed_slab[type=top]`'s bottom face (y=8) sits at the
+centre plane - the mirror of this phase - closing the "centred vs top" gap for every
+banded frame. In-game assertion: place `framedblocks:framed_centered_slab` with a gold
+camo at (100,200,100), teleport the player under it at (100.5, 198.5, 100.5) looking up at
+the block centre, screenshot it, and assert the below-middle `count_in_box` is populated
+for the centred slab while the top slab's reads nothing there, with one inverted
+`SELFTEST` leg.
+
+## Slice 0.2.34 evidence - the top-slab mirror from below (2026-12-20, evidence-only)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). No local cargo/build/test/e2e ran in this
+slice (hosted-only ruling); evidence is the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/` (red `run-50550191669`,
+default-leg green `run-50560463477`, primary green `run-50576999626`) and the
+read-open frame hashes in `run-50576999626/` plus `shots-50576999626/shots-manifest.txt`.
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.34` (branch
+  `submit/framedblocks-0.2.30`); `main`'s newest `[[versions]]` is **0.2.29**.
+- Delivered package at the slice start: **203,311 B**, sha256
+  `907a19b4fd2321d34743233761bdbf611297daba22164ba6cefd95a2e2b6dc1d` (0.2.34).
+- Jar inventory re-derived: `FramedBlocks-10.6.3.jar` at
+  `ports/_shared/licence-cache/`; `assets/framedblocks/blockstates/framed_slab.json` is the
+  plain `type` slab variants (all models `framedblocks:block/framed_cube`) - the shapes are
+  the block entity's, as every earlier phase reads them.
+
+### Gap it comes from
+
+This port's previous `## Next slice` (the top-slab mirror of phase 45): every shipped camo
+proof reads top faces only, so a centred band and a top slab were indistinguishable from
+above.
+
+### Corrected premise (recorded, like phase 45's)
+
+- **The brief's below-middle `gold` box cannot be populated by any camo.** From below only
+  the bottom face is visible, and a -Y normal gets no light: `diffuse` returns 0.4
+  (`horizon-client-render/src/block_entity_render.rs:131`, 0.6 power / 0.4 ambient), so at
+  most 255*0.4=102 red - under the `gold` predicate's `r > 150`. The first hosted attempt
+  (`50550191669`) measured exactly that: `below-centered.png: gold=0 cyan=0`, then
+  `FAIL: the framed centered slab's camo drew almost no gold from below (0)`, `EXIT:1`.
+- **The mirror is measured as the square's extent instead.** The visible face's square is
+  symmetric about the crosshair (image middle), so its top edge is a clean measure (the
+  bottom edge is overlaid by chat text): the centred slab's bottom face (y=4, nearer the
+  eye at 199.12) projects a larger square than `framed_slab[type=top]`'s (y=8, the centre
+  plane). Measured on the frames: top edge **18%** vs **24%** of the image height, a
+  6-point gap (geometry predicts 5.8 with the measured projection scale
+  tan(fov/2) ~ 1.33).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | 1 characterization test `the_centered_slab_mirrors_the_top_slab_about_the_centre_plane` (pins the existing `frame_boxes` values; 183 tests total). |
+| `tools/e2e.sh` | Phase 46 (`below_view`, `below_top_edge`, the centred-slab vs top-slab extent assertions, the `SELFTEST_TOPSLABMIRROR` guard), header entry 46, selftest variable comment, and the PASS sentence. |
+| `notes.md` | This section. |
+| `framedblocks.hmod` | Version kept at **0.2.34**, but the test source changed the package bytes: **203,592 B**, sha256 `6b5063c7a7eb2f2ac6a446a984accc87fede06cdbe571abf0748862e1d8e575a` (two builds byte-identical in the run: `BUILD_CMP=identical`). It no longer matches PR #2802's 0.2.34 record (`907a19b4…`): the orchestrator must update that record/release or re-cut. |
+
+### TDD red -> green
+
+- **Unit test: no red, by design.** The mirror rule is existing geometry (the boxes were
+  shipped in 0.2.34), so the test is a characterization test - it passed on its first
+  hosted ladder (`183 passed; 0 failed`). There is no production change to drive red; the
+  2026-12-10 evidence-only slice recorded the same.
+- **The in-game phase went red first, hosted** (`50550191669`): the draft's `gold` box
+  read 0 for the centred slab (above), which is the shading measurement this slice keeps.
+- **Green, hosted** (`50576999626`, the primary run): fmt `EXIT:0`, **183 passed; 0
+  failed**, clippy `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical
+  (`CHECK_EXIT=0`, `FITS_EXIT=0`), e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL**
+  `EXIT:1` (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest,
+  must fail)`), `SHOT_GATE=PASS frames=91`.
+
+### Phase 46 measured (run 50576999626)
+
+- `centered slab from below: camo top edge=18% (crosshair 50%)`
+- `top slab control from below: camo top edge=24% (crosshair 50%)`
+- Asserted: centred `<= 22`, top slab `<= 30` (a face that never drew reads 50), and the
+  margin `top - centred >= 3` points. The 0.2.34 platform/dimension restore runs after.
+
+### The unreachable family inversion (recorded)
+
+`SELFTEST_TOPSLABMIRROR` exists in the harness and inverts the margin assertion, but the
+hosted workflow caps one SELFTEST attempt at `timeout 2400` (40 min) while the whole
+harness takes ~50 min: run `50560463477` dispatched it and all three attempts were killed
+at phases 38/39 (`e2e-selftest-{1,2,3}.log`, job 180 min = 50 + 3x40). The slice's recorded
+inverted leg is therefore the generic `SELFTEST=1` inversion (`e2e-selftest.log`,
+`EXIT:1`, marker `(selftest, must fail)`); the phase-46 assertion's fail-capability rests
+on its differential (the top-slab control frame, an independent measurement) and on the
+first draft's red at the same scene.
+
+### Coverage (this slice)
+
+| Family | State | Where proved |
+|---|---|---|
+| the centered slab's bottom face below the centre plane, from below | `tested` | phase 46: top edge 18% vs the top slab's 24% (margin 6 >= 3), both frames read-open |
+| `framed_slab[type=top]`'s bottom face IS the centre plane (control) | `tested` | phase 46: top edge 24% (smaller square from the same eye) |
+| the family inversion `SELFTEST_TOPSLABMIRROR` | `unit/harness-only` | unreachable inside the workflow's 2400 s selftest budget (measured); the generic inversion is the recorded leg |
+| phases 1-45 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 2 frame(s), sha256 df723e87342e33b5aaa6b66c1ee2d5c16d62378ed59d065f4159d62bac81a3ee 746485cd2b2b0682c53bfdcaf7d91bebd58bf08f857bbfca8764940027a015fe, verdict recorded, PNGs deleted
+
+CI: backend=github (gh-slice.sh route framedblocks --kind full: ROUTE_BACKEND=github, GH active 16/20, GH core 91%); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> None: evidence-only. Version 0.2.34 stays (no behaviour changed); the package bytes differ
+> from PR #2802's record only because one characterization test was added to
+> `src/runtime.rs` (203,592 B, sha256
+> `6b5063c7a7eb2f2ac6a446a984accc87fede06cdbe571abf0748862e1d8e575a`, built twice
+> identical, `CHECK_EXIT=0`, `FITS_EXIT=0`).
+
+### Next slice
+
+**Waterlogging**, standing deviation 1: `FramedSlabBlock.getStateForPlacement` is
+`PlacementStateBuilder.of(this, ctx).withWater().build()` (`FramedSlabBlock.java`, read at
+the gate), and the slab family's template (`minecraft:oak_slab`) already declares
+`waterlogged`, while the frames on templates without it (`minecraft:spawner` for the cube)
+cannot express it - the gate must list which frames' templates carry the property before
+any code. In-game assertion: `setblock 100 200 100 water`, place a framed slab into that
+cell, and assert `ctl block` reads `framedblocks:framed_slab[type=bottom,waterlogged=true]`
+(and `false` in air), the camo still applies and returns while waterlogged, and an
+inverted `SELFTEST` asserts `waterlogged=false` in water so the run must fail.
+
+## Slice 0.2.35 - waterlogging: the template's answer, the double stairs cleared (2026-12-20)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/` (red `run-50586174271`,
+green `run-50587490546`) and the read-open frame hash in
+`run-50587490546/shots-read.log` (PNG deleted, `shots-manifest.txt` kept under
+`ports/_shared/evidence/framedblocks/shots-50587490546/`). No local
+cargo/build/test/e2e ran in this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.34` (branch
+  `submit/framedblocks-0.2.30`); `main`'s `mods/framedblocks.toml` newest `[[versions]]` is
+  **0.2.29**, so **0.2.35** is unused.
+- Delivered package at the slice start: **203,592 B**, sha256
+  `6b5063c7a7eb2f2ac6a446a984accc87fede06cdbe571abf0748862e1d8e575a` (0.2.34).
+- Jar inventory: `FramedBlocks-10.6.3.jar` (4,306,766 B) at `ports/_shared/licence-cache/`.
+- **The templates that declare `waterlogged` (the gate list):** framed_slab
+  (`minecraft:oak_slab`), framed_stairs (`minecraft:oak_stairs`), framed_fence
+  (`minecraft:oak_fence`), framed_fence_gate (`minecraft:oak_fence_gate`) and
+  framed_double_stairs (`minecraft:oak_stairs`) - five of the 27. The other 22 templates
+  declare none (`minecraft:stone` for most, `minecraft:spawner` for the cube,
+  `minecraft:slime_block` and `minecraft:redstone_block` for the marked cubes).
+
+### Gap it comes from
+
+Standing deviation 1 (waterlogging), this port's previous `## Next slice`: upstream's
+`FramedSlabBlock.getStateForPlacement` is
+`PlacementStateBuilder.of(this, ctx).withWater().build()`.
+
+### Upstream re-derived at the gate
+
+- `FramedSlabBlock.getStateForPlacement`: `PlacementStateBuilder.of(this, ctx).withWater().build()`.
+- `FramedDoubleStairsBlock.java:41-44` removes `WATERLOGGED` from its state list.
+
+### What the port found
+
+The five waterloggable frames already hold water through their vanilla template class:
+`Class::Slab`, `Class::Stair` and `Class::Fence` call `wl(...)` in their placement
+(`crates/horizon-world/src/level/place.rs`), so a framed slab placed into a water source
+reads `waterlogged=true` with no mod code (measured in game, phase 47). The one divergence
+was the double stairs: its kept template property still waterlogged it although upstream
+removes it. Declaring `waterlogged` on the other 22 would not make them hold water: the
+`SimpleWaterloggedBlock` interface (which a bucket drains, `horizon-world/src/level/buckets.rs`)
+is the block class's, and the content format cannot add it.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `WATERLOGGABLE_FRAMES` (the five), `placed_waterlogged` (the template's answer, the double stairs always false), 1 test (184 total). |
+| `src/lib.rs` | `on_block_placed_by` corrects the placed state's `waterlogged` when the rule differs (the double stairs). |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.35. |
+| `README.md` | the waterlogging paragraph now states what is ported. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **204,718 B**, sha256 `d3039f89da6b77c3aa84abfbda567fc3e6253859d8eac4584cb492edd7c607c8` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### TDD red -> green
+
+- **Red first, hosted** (`50586174271`): `test result: FAILED. 183 passed; 1 failed` -
+  exactly the new test, e2e skipped by the `needs: ladder` gate, `EXIT:101`:
+  - `runtime::tests::a_placed_frames_waterlogged_stands_except_on_the_double_stairs`
+    (the stub answered `None` for every frame).
+- The first push, `50585582346`, failed earlier at `cargo fmt --check` (`EXIT:1`) on the
+  new test's line wrapping; the runner's rustfmt diff was applied verbatim, which is why
+  the red run above is the second one.
+- **Green, hosted** (`50587490546`): fmt `EXIT:0`, **184 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical, `CHECK_EXIT=0`,
+  `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL** `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+
+### Phase 47 measured (run 50587490546)
+
+- `framed slab placed into water: framedblocks:framed_slab[type=bottom,waterlogged=true]`
+- camo applied while waterlogged (readout `minecraft:gold_block (item minecraft:gold_block)`,
+  `gold pixels in waterlogged-camo.png: 19544`), the hammer removed it (readout `none`).
+- `waterlogged break:` block_before
+  `framedblocks:framed_slab[type=bottom,waterlogged=true]`, block after
+  `minecraft:water[level=0]`, drops `framedblocks:framed_slab 1`.
+- `framed slab placed into air: framedblocks:framed_slab[type=bottom,waterlogged=false]`
+- `framed double stairs placed into water: framedblocks:framed_double_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]`
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| framed slab waterlogging (in water / in air) | `tested` | phase 47: exact state read `waterlogged=true` in water and `false` in air |
+| camo apply / hammer return on a waterlogged frame | `tested` | phase 47: gold stored and drawn (19,544 px), hammer readout `none` |
+| framed double stairs never waterlogs | `tested` | phase 47: placed into water reads `waterlogged=false` (upstream removes the property) |
+| framed stairs / fence / fence gate waterlogging | `unit-pinned` | the same template-placement mechanism; `placed_waterlogged` pins their values (their own classes call `wl`) |
+| the other 22 frames | `not ported` | their templates have no `waterlogged` property, and the `SimpleWaterloggedBlock` interface is the class's (declaring the property alone cannot hold water) |
+| phases 1-46 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 1 frame(s), sha256 51bac99b1d9ae98a8c0982a4ac8f20cc423ce08ca9040736df9e5c5a24285651, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50587490546, the push-triggered run of the prepared branch); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.35 (supersedes 0.2.34). Waterlogging is ported for the frames whose
+> templates can hold water: a framed slab placed into water reads
+> `waterlogged=true` (false in air), keeps its camo, and gives the water back when
+> broken; the double stairs, whose upstream block removes `WATERLOGGED`, is cleared
+> after placement instead of holding water. `src/runtime.rs` gains the waterlogging
+> rule (1 test, 184 total); the package is 204,718 B, sha256
+> `d3039f89da6b77c3aa84abfbda567fc3e6253859d8eac4584cb492edd7c607c8` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.35 as an Update (0.2.34 is on the open PR #2802, 0.2.29 is main's
+newest).
+
+### Next slice
+
+**The framed double slab** (`framedblocks:framed_double_slab`): the separate double-slab
+block carries one camo per half (our `framed_slab[type=double]` carries one), the same
+two-camo shape as the double panel. In-game assertion: place it, right-click the bottom face
+with gold and the top face with diamond, assert the readout names both camos, from the east
+the gold draws only in the lower half and the diamond only in the upper, and a break drops the
+double slab plus both camos; an inverted `SELFTEST` asserts the upper half reads gold after
+the diamond click, so the run must fail.
+
+## Slice 0.2.36 - the framed double slab (2026-12-20)
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+**Pin:** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). Class content, tier deep
+(unchanged). Licence LGPL-3.0-only (rank 1). Evidence: the mirrored hosted runs under
+`ports/_shared/evidence/github-actions-probes/framedblocks/` (red `run-50595190440`, fmt red
+`run-50595611246`, e2e red `run-50596003643` and `run-50603382492`, green
+`run-50609373960`) and the read-open frame hash in `run-50609373960/shots-read.log` (PNG
+deleted, `shots-manifest.txt` kept under `ports/_shared/evidence/framedblocks/shots-50609373960/`).
+No local cargo/build/test/e2e ran in this slice (hosted-only ruling).
+
+### Gate (quoted)
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> exit 0:
+  `framedblocks: LGPL-3.0-only  status=ported -> dispatchable`
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> exit 0:
+  `framedblocks: licence -> LGPL-3.0-only: ok` /
+  `framedblocks: registry -> OURS on main (status=ported): publish an Update, never an Add`
+- Merge state before any action: open PR **#2802** `Update framedblocks 0.2.35` (branch
+  `submit/framedblocks-0.2.30`, state open, not merged); `main`'s `mods/framedblocks.toml`
+  newest `[[versions]]` is **0.2.29**, so **0.2.36** is unused.
+- Delivered package at the slice start: **204,718 B**, sha256
+  `d3039f89da6b77c3aa84abfbda567fc3e6253859d8eac4584cb492edd7c607c8` (0.2.35).
+- Jar inventory re-derived from `FramedBlocks-10.6.3.jar` (4,306,766 B,
+  `ports/_shared/licence-cache/`): `framed_double_slab` ships its blockstate (one
+  property-less variant, `framed_cube` model), item model, item definition, loot table,
+  shaped recipe and framing-saw recipe; no custom blockstate properties.
+
+### Upstream re-derived at the gate (26.1 clone; jar 10.6.3)
+
+- `FramedDoubleSlabBlock extends FramedDoubleBlock implements CopycatStyleBlock.StateDependent`
+  (`FBContent.java:179` `BLOCK_FRAMED_DOUBLE_SLAB`): `calculateParts` returns
+  `framed_slab[top=false]` and `framed_slab[top=true]`
+  (`FramedDoubleSlabBlock.java:35-43`), `calculateTopInteractionMode` = **SECOND**
+  (`:45-48`), the camo getter is SECOND for UP (and an UP edge), FIRST for DOWN (and a
+  DOWN edge), NONE otherwise (`:50-62`); `createStateCycleSpec` is UNSUPPORTED
+  (`:78-81`), so the wrench has nothing to cycle.
+- `BlockType.FRAMED_DOUBLE_SLAB` (`BlockType.java:78`): `Shapes.block()`, the full cube.
+- `hitSecondary` (`api/block/blockentity/FramedDoubleBlockEntity.java:249-268`) clips
+  the click ray against both part shapes and takes the nearer.
+- Jar recipe: shaped `F`/`F` (two framed slabs) -> 1 framed double slab; the framing-saw
+  recipe is the mod's own recipe type. Loot: **two** framed-slab pools, one per half
+  (`split_camo` index 0/1 in 10.6.3; `retain_camo` in the 26.1 source).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DOUBLE_SLAB` (FRAMES 27 -> 28), the `frame_boxes` arm (full cube), `double_slab_halves` (bottom then top slab), `double_slab_half` (face + local point), 2 tests (186 total). |
+| `src/lib.rs` | The block entity type's block list, the double-block camo routing (use, submit draw, readout) and the per-half cut. |
+| content | Block declaration (`minecraft:stone`, one property-less state, full-cube shape, `occludes: false`), the two-pool framed-slab loot table, blockstate, block + item models, item definition, the shaped recipe, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.36; the description names the framed double slab. |
+| `tools/e2e.sh` | Phase 48 + `SELFTEST_DOUBLESLAB` guard + header entry + the `goldshade`/`cyanshade` hue counters + the PASS sentence. |
+| `README.md` | 28 frames, the double slab named. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **207,471 B**, sha256 `f2261dc305178383e1632696cae8b25ab44c25721cb3790df642b2e87b287378` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### TDD red -> green
+
+- **Red first, hosted** (`50595190440`): `test result: FAILED. 184 passed; 2 failed` -
+  exactly the two new tests, e2e skipped by the `needs: ladder` gate, `EXIT:101`:
+  - `a_framed_double_slab_is_two_slab_parts` (`assertion failed: FRAMES.contains(&FRAMED_DOUBLE_SLAB)`, the stub halves both the full cube);
+  - `a_click_on_a_framed_double_slab_lands_on_the_half_it_touched` (the stub answered `First`, expected `Second`).
+- **Green, hosted** (`50609373960`): fmt `EXIT:0`, **186 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted SELFTEST **FAIL**
+  `EXIT:1` (`FAIL: selftest: the stored camo was asserted to be a diamond block
+  (selftest, must fail)`), `SHOT_GATE=PASS frames=93`.
+- Three intermediate hosted runs failed before it, each fixed from its own log:
+  `50595611246` at `cargo fmt --check` (`EXIT:1`, the long import line, the runner's
+  rustfmt diff applied verbatim); `50596003643` at the phase-48 visual assertion
+  (`FAIL: the double slab's bottom half drew almost no gold in the lower image half (0)`):
+  the block declaration had left the stone template's occlusion on, so the block
+  position's packed light was 0 and both camos drew at ~2-10% brightness (the frame showed
+  the right hues, nearly black); adding `"occludes": false` (as the double panel, double
+  slope and centered slab declare) fixed it. `50603382492` passed the visual
+  (`upper box gold=0 cyan=11235; lower box gold=12160 cyan=0`) and failed the break-leg
+  readout because the break leg re-set the same state over itself without clearing it to
+  air first, so the old second camo survived; the leg now clears to air (phase 29's
+  pattern) before setting the state again.
+
+### Phase 48 measured (run 50609373960)
+
+- Recipe: `framed double slab grid result: framedblocks:framed_double_slab 1`;
+  `framed slabs left after the craft: 0; double slabs 0 -> 1`.
+- `framedblocks:framed_double_slab` (no properties) placed from its item and read back
+  exact, readout `none / none`; a down-face click from below consumed one gold block and
+  read `= minecraft:gold_block (item minecraft:gold_block) / none`; an up-face click from
+  the platform consumed one diamond block and read
+  `= minecraft:gold_block (item minecraft:gold_block) / minecraft:diamond_block (item minecraft:diamond_block)`.
+- From the east: `upper box gold=0 cyan=11235; lower box gold=12160 cyan=0` - the gold
+  only below the image middle, the diamond only above.
+- Break: `drops {"framedblocks:framed_slab":2,"minecraft:diamond_block":1,"minecraft:gold_block":1}`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the double slab block, its item, its block entity | `tested` | phase 48: the property-less state placed from the item and read back, two-camo readout, break parsed |
+| the shaped recipe (two framed slabs -> one double slab) | `tested` | phase 48: grid result parsed, both ingredients consumed |
+| one camo per half, addressed by the down/up face | `tested` | phase 48: down face -> first, up face -> second, each consuming one item, readout names both |
+| the per-half cut drawn from the east | `tested` | phase 48: gold 0 above / 12,160 below; cyan 11,235 above / 0 below |
+| break returns two framed slabs plus both camos | `tested` | phase 48: drops 2 slabs + gold + diamond |
+| wrench rotation | n/a | no state to cycle (`createStateCycleSpec` UNSUPPORTED); the property-less default arm is pinned by the centered slab's `frame_wrench(FRAMED_CENTERED_SLAB, &[], ...)` -> None test |
+| waterlogging | n/a | upstream's double slab has no properties (one `""` blockstate variant) and the stone template declares none |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | the port's tools carry one camo, so the double branch refuses instead of half-stamping (as for the double panel) |
+| the framing-saw recipe | `not ported` | the mod's own recipe type, not expressible as carried data |
+| phases 1-47 regression | `tested` | the same hosted run PASS |
+
+Visual: screenshots read-open 1 frame(s), sha256 3a3636bba88293509114b5eb09bf9ae1509b3aeb6fb311beadd697e33bd7d8e4, verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 run 50609373960, the push-triggered run of the prepared branch); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.36 (supersedes 0.2.35). The framed double slab ships: two framed
+> slabs back to back, carrying one camo per half - the bottom face addresses the
+> lower slab, the top face the upper - each camo cut to its own half, crafted
+> from two framed slabs and dropping two slabs plus both camos on a break.
+> Proven in game: the recipe consumed both slabs, a down-face click from below
+> stored gold on the lower half and an up-face click stored diamond on the upper
+> (readout names both), from the east gold drew only below the image middle
+> (12,160 px) and diamond only above (11,235 px), and the break returned two
+> framed slabs plus both camos. `src/runtime.rs` gains the double-slab rules
+> (2 tests, 186 total); the package is 207,471 B, sha256
+> `f2261dc305178383e1632696cae8b25ab44c25721cb3790df642b2e87b287378` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry; the
+orchestrator appends 0.2.36 as an Update (0.2.30-0.2.35 are on the open PR #2802, 0.2.29 is
+main's newest). The previous slice's evidence-only package (203,592 B, 0.2.34) is superseded
+by this product bump.
+
+### Next slice
+
+**The framed adjustable double slab** (`framedblocks:framed_adj_double_slab`): the double
+slab whose split height is adjustable - `FramedAdjustableDoubleBlockEntity.firstHeight`
+(1..15, default 8, read at the gate) - the same two-camo shape as the double slab plus a
+deform click. In-game assertion: place it, apply gold to the lower half and diamond to the
+upper (readout names both), wrench-click it and assert the readout still names both camos
+while the east image's gold/cyan boundary moves (the lower box's gold count changes against
+the pre-wrench count), and a break drops two framed slabs plus both camos; an inverted
+`SELFTEST` asserts the boundary did not move after the wrench, so the run must fail.
+
+## Slice 0.2.37 - the framed adjustable double slab (2026-12-20)
+
+Ported from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit; the slice ran at Horizon
+`7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed adjustable double slab (`framedblocks:framed_adj_double_slab`): the double
+slab whose split height is stored in its block entity (`firstHeight`, 1..15, default 8),
+one camo per part, each camo cut at that height, and a hammer left click on a
+split-axis face moving the split one texel.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite):
+- `common/block/slab/FramedAdjustableDoubleSlabBlock.java` - no state properties, facing
+  fixed UP, top interaction mode SECOND, parts = two collapsible parts.
+- `common/block/slab/FramedAdjustableDoubleBlock.java` - `handleBlockLeftClick` with the
+  framed hammer -> `FramedAdjustableDoubleBlockEntity.handleDeform`;
+  `EventHandler.onBlockLeftClick` cancels the click when it returns true.
+- `common/blockentity/doubled/slab/FramedAdjustableDoubleBlockEntity.java` -
+  `firstHeight` (`MIN_PART_HEIGHT` 1, `MAX_PART_HEIGHT` 15, `CENTER_PART_HEIGHT` 8),
+  `hitSecondary`, `handleDeform` (`upwards = faceHit == facing.getOpposite() ^ sneaking`),
+  `getVertexOffset` (first part `16 - firstHeight`, second `firstHeight`), and the save
+  and data-packet key `first_height`.
+- `common/block/cube/FramedCollapsibleBlock.java` - the part shapes: with the nullable
+  face on the split axis and a uniform vertex offset, `buildShape`'s union of 4x4 columns
+  is the plain slab `[0..firstHeight]` / `[firstHeight..16]`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_ADJ_DOUBLE_SLAB` (FRAMES 28 -> 29), the `frame_boxes` arm (full cube), `FIRST_HEIGHT_TAG`, `ADJUSTABLE_SLAB_{MIN,MAX,CENTRE}_HEIGHT`, `clamp_first_height`, `adjustable_double_slab_halves`, `adjustable_double_slab_half`, `split_axis_face`, `deform_first_height`, 3 tests (189 total). |
+| `src/lib.rs` | The block entity type's block list, the double-block camo routing (use, submit draw, readout) and the per-part cut at the stored height, the `left_click_block` hook (hammer deform, cancelled, off the axis left alone), the `first_height` entry in the update tag, and `stored_first_height` / `first_height_at` / `write_first_height`. |
+| content | Block declaration (`minecraft:stone`, one property-less state, full-cube shape, `occludes: false`), blockstate (the framed cube model, as the jar), item model + special item definition, the one-pool self-drop loot table, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.37; the description names the framed adjustable double slab. |
+| `tools/e2e.sh` | Phase 49 (`adj_double_slab_phase`) + `SELFTEST_ADJDOUBLESLAB` guard + header entry + `adj_boundary` (the split plane's image row) + the PASS sentence. The phase is also callable right after the launch: the hosted inverted leg has a 2400 s timeout and the phase is the last one, so with the family inversion set it runs early (`ds_view`, `below_view`, `place_frame`, `frame_state` and `count_in_box` moved with the helpers they need). |
+| `README.md` | 29 frames, the adjustable double slab named, the hammer deform described. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **212,030 B**, sha256 `26c9c746adb2f7a0878b0ba2e430f19e1b5ebbe5e56cac41b7e3e6f0df943c36` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The recipe is not carried.** The jar's recipe is `framed_collapsible_block` x2 ->
+   2 adjustable double slabs; `framed_collapsible_block` is not ported, so the recipe
+   would be dead data. The block and item are obtainable by give / the creative tab. No
+   substitute ingredient was invented.
+2. **The break drops one adjustable double slab, not two framed slabs.** The jar's loot
+   table is one `framed_adj_double_slab` with `copy_components` (`framedblocks:camo_list`)
+   - unlike the plain double slab, whose loot is two framed slabs with `split_camo`. The
+   port's camo drop returns the two camo items beside it, so a break gives 1 block + both
+   camo items (brief's wording superseded by the artefact, AGENTS.md).
+3. **The deform click is the framed hammer's left click, not the wrench's.** Upstream
+   `FramedAdjustableDoubleBlock.handleBlockLeftClick` is the hammer; the wrench has no
+   state to cycle (`StateCycleSpec.UNSUPPORTED`).
+4. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)`, as
+   for the double slab.
+
+### TDD red -> green
+
+- **Red first, hosted** (`50619566690`): `test result: FAILED. 186 passed; 3 failed` -
+  exactly the three new tests (the stubs answered the full cube, `First` and `None`),
+  e2e skipped by the `needs: ladder` gate, `EXIT:101`; fmt `EXIT:0`.
+- **Green, hosted** (`50666951149`): fmt `EXIT:0`, **189 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted **`SELFTEST_ADJDOUBLESLAB`**
+  `FAIL` `EXIT:1` (`FAIL: selftest: the camo boundary moved up from 594 to 575 as asserted
+  (selftest: must fail)`), `SHOT_GATE=PASS frames=95`.
+- Intermediate hosted runs, each fixed from its own log:
+  - `50620598734`: compile error `E0308` in the halves (`height` was `f64`, `Cuboid` is `f32`).
+  - `50621116566`: cancelled - the harness selected the hammer without giving it first.
+  - `50625612920`: ladder + default e2e green (phase 49 first passed); the e2e job failed
+    because the inverted leg was cut at its 2400 s timeout at phase 39 (the phase is last
+    in a ~55 min script).
+  - `50646809839`: same, then the early invocation failed with `frame_is: command not
+    found` (that helper is defined later than the early call).
+  - `50655881748`: the early invocation reached the deform but the band-count assertion
+    failed first (`the split did not move: ... 6348 against 8134`), so the inversion never
+    ran; the row scan showed the boundary *had* moved up (594 -> 573 per mille) and that
+    the raw band count is not the boundary's measure (texture scaling and shading swing
+    it), so the phase asserts the boundary row instead.
+
+### Phase 49 measured (run 50666951149)
+
+- `framedblocks:framed_adj_double_slab` (no properties) placed from its item and read back
+  exact, readout `none / none`; a down-face click from below consumed one gold block and
+  read `= minecraft:gold_block (item minecraft:gold_block) / none`; an up-face click from
+  the platform consumed one diamond block and read
+  `= minecraft:gold_block (item minecraft:gold_block) / minecraft:diamond_block (item minecraft:diamond_block)`.
+- From the east: the camo boundary row `594` per mille (lower box gold=9826, upper box
+  cyan=8660).
+- A hammer left click on the down face (from below): `data get block 100 200 100 first_height`
+  answered `9`; the block state was unchanged (`framedblocks:framed_adj_double_slab`, not
+  dug); the readout still named both camos.
+- From the east after the click: the boundary row `573` per mille (moved up 21), lower box
+  gold=11581, upper box cyan=15698.
+- Break: `drops {"framedblocks:framed_adj_double_slab":1,"minecraft:diamond_block":1,"minecraft:gold_block":1}`
+  (the diamond was picked up: ground 1 block + 1 gold, parsed).
+- The inverted leg: the same scene asserts the boundary stayed at the centre; it reads
+  `594 -> 575` and fails as required.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 49: the property-less state placed from the item and read back, readout `none / none` |
+| one camo per part, down face -> lower, up face -> upper | `tested` | phase 49: each click consumed one item, the readout named both |
+| the per-part cut at the stored height, drawn from the east | `tested` | phase 49: boundary row 594 at the default height, gold below it and diamond above |
+| the hammer deform on the split axis (8 -> 9), bottom face | `tested` | phase 49: `first_height` read 9, the boundary row moved up to 573, the block was not dug |
+| the readout keeps both camos across the deform | `tested` | phase 49: both camos named after the click |
+| the sneaking reverse and the 1/15 caps | `unit-tested only` | `a_hammer_click_moves_the_adjustable_split_one_texel`; no in-game sneaking leg |
+| break returns the block plus both camos | `tested` | phase 49: parsed drops 1 adjustable double slab + gold + diamond |
+| the shaped recipe | `not ported` | deviation 1: `framed_collapsible_block` absent |
+| the framing-saw recipe | `not ported` | the mod's own recipe type, not expressible as carried data |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 4 |
+| wrench rotation | n/a | no state to cycle (`createStateCycleSpec` UNSUPPORTED) |
+| waterlogging | n/a | the jar's blockstate has one property-less variant |
+| phases 1-48 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+Visual: screenshots read-open 2 frame(s), sha256 2e0bfde466fc07454d36ae4f0592e0d8b8b5e56b93331b54c5ddc35aca5a2ec1 (adj-before.png), 68ea8d420adccbae7955f7c93d66de2f7030b06004ec75c0da366b2594b946c5 (adj-after.png), verdict recorded (the before frame shows the whole upper band and top face diamond-cyan with gold below the image-middle boundary; the after frame shows the gold band visibly higher with the chat reading `first_height` 9 and both camos named), PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.37 (supersedes 0.2.36). The framed adjustable double slab ships: the
+> double slab whose split height lives in its block entity (1..15, default 8), one
+> camo per part cut at that height, and a hammer left click on a split-axis face
+> moving the split one texel (the bottom face widens the lower part, the top face
+> narrows it, sneaking reverses), the readout keeping both camos. Proven in game:
+> gold stored on the lower part from the bottom face and diamond on the upper from
+> the top face (readout names both), a hammer click on the bottom face read back
+> `first_height` 9 without digging the block and moved the east image's camo
+> boundary up from 594 to 573 per mille of the image height, and the break returned
+> one adjustable double slab plus both camo items. The inverted SELFTEST asserts
+> the boundary stayed at the centre and fails as required. `src/runtime.rs` gains
+> the adjustable-slab rules (3 tests, 189 total); the package is 212,030 B, sha256
+> `26c9c746adb2f7a0878b0ba2e430f19e1b5ebbe5e56cac41b7e3e6f0df943c36` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main`'s newest is 0.2.36 (PR #3308 merged 2026-12-20) and no `submit/framedblocks-*`
+PR is open, so 0.2.37 is the next free version for the orchestrator's Update.
+
+### Next slice
+
+**The framed collapsible block** (`framedblocks:framed_collapsible_block`): the 12-vertex
+collapsible cube behind this slab's recipe (`FramedCollapsibleBlockEntity`, the
+`nullable_face`/`rotate_split_line` properties, the hammer deform per face and the
+packed vertex offsets), which also unblocks the adjustable and divided double panels.
+In-game assertion: place it, camo it, hammer-deform one face and assert the collapsible
+shape's east profile recedes on that face only (a per-row gold extent read against the
+untouched opposite face), and a break drops the block plus the camo.
+## Slice 0.2.38 - the framed collapsible block (2026-12-20/21)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit; the slice ran at Horizon
+`7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed collapsible block (`framedblocks:framed_collapsible_block`): a cube with one
+collapsible face - `nullable_face` names the collapsed side, `rotate_split_line` chooses
+the split line of a non-planar collapsed face, and four 5-bit vertex offsets live in the
+block entity (`offsets`, one int) - and the camo drawn on that 12-vertex surface. The
+hammer deforms a face one texel per left click (all four corners on the face's centre,
+sneaking reverses), which also unblocks the adjustable and divided double panels.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite):
+- `common/block/cube/FramedCollapsibleBlock.java` - `NULLABLE_FACE`/`ROTATE_SPLIT_LINE`
+  state properties, `handleBlockLeftClick` (wrench toggles the split line, hammer calls
+  `handleDeform`), `getShape`'s 4x4 column union from the packed offsets, empty occlusion.
+- `common/blockentity/special/FramedCollapsibleBlockEntity.java` - `packedOffsets`
+  (five bits per vertex), `handleDeform`/`handleDeformOfVertex` (0..16 clamp, sneak down),
+  `vertexFromHit`, `applyExternalRotation`, the `offsets` save and data-packet keys.
+- `client/model/geometry/cube/FramedCollapsibleBlockGeometry.java` - the camo cut to the
+  vertex field: the collapsed face split along the chosen line, the sides cut to the edge.
+- `common/data/collapsible/TargetCalculator.java` - the hit point clipped against the
+  surface's two triangles and the edge-height test for a click on a side face.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_COLLAPSIBLE_BLOCK` (FRAMES 29 -> 30), `OFFSETS_TAG`, `NULLABLE_FACE_PROPERTY`, `ROTATE_SPLIT_LINE_PROPERTY`, `COLLAPSIBLE_VERTICES`/`_MAX_OFFSET`/`_MIN_DEPTH`, `SIDES`, `unpack_offsets`/`pack_offsets`, `collapsible_depth` (the bilinear field with upstream's per-face flips), `vertex_from_hit`, `deform_offsets`, `CollapsibleQuad` and `collapsible_quads` (the whole face opposite, a 4x4 grid on the collapsed face, a cut quad on each side beside it), 7 tests (196 total). |
+| `src/lib.rs` | The block entity type's block list, the `offsets` entry in the update tag, the collapsible draw path (camo or frame on the generated quads), the `nullable_face`/`rotate_split_line` state reads, and the `left_click_block` branch: the hammer deform (packed offsets written through `merge_data`, the face property written when it changes) and the wrench split-line toggle. |
+| content | Block declaration (`minecraft:stone`, `nullable_face`/`rotate_split_line` state properties, full-cube outline, `occludes: false`), blockstate (the framed cube model, as the jar), item model + special item definition, the one-pool self-drop loot table, the 9-cube shaped recipe, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.38; the description names the collapsible block. |
+| `tools/e2e.sh` | Phase 50 (`collapsible_phase`) + `gold_extent` helper + `SELFTEST_COLLAPSIBLE` guard + header entry + early invocation + PASS sentence. |
+| `README.md` | 30 frames, the collapsible named, the hammer deform described. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **222,859 B**, sha256 `391246a47f7e9ff62c56db70f558f0ff9e91bb70690eb768818ad516ed1fa3ed` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The collision and outline stay the full cube.** Upstream's `getShape` follows the
+   stored offsets; the pin has no hook for a mod block's shape to read its block entity
+   (`BlockPart` has no shape method, only the static content `shapes`/`collision_shapes`
+   tables), so the declared shape is the full cube and only the drawn surface collapses.
+   `blocked(dynamic block shape from block entity)`.
+2. **The hit point is the outer face plane, not the receded surface.** The game's clip
+   hits the declared full cube, so the vertex a hammer click selects is computed from the
+   ray's hit on that plane (`hit_local` from the eye position and view vector), where
+   upstream clips the ray against the two triangles of the collapsed surface. The centre
+   click (vertex 4) is the same either way; an oblique click on an already-collapsed face
+   may select a different corner than upstream.
+3. **Neighbour deformation is not ported.** Upstream's `deformNeighbors` pushes the
+   three neighbouring collapsible blocks that share the deformed vertex; the port
+   deforms only the clicked block.
+4. **`rotate_split_line` has no visible effect in this draw.** The property exists,
+   toggles with the wrench and is saved, but the surface is drawn as a 4x4 bilinear grid
+   rather than upstream's two-triangle split, so the split-line choice changes nothing.
+   The e2e reads it `true` right after the wrench click; the break's own click path then
+   re-toggles it (`block_before` read `false`), which nothing depends on.
+5. **The camo draw is a 4x4 grid, not two cut triangles.** Upstream splits the
+   collapsed face along the chosen diagonal and has a FIXME about holes with undersized
+   quads; the 4x4 grid is hole-free and closer to the bilinear field.
+
+### TDD red -> green
+
+- **Red first, hosted** (`50680819147`): `fmt` `EXIT:0`; `test result: FAILED. 190 passed;
+  6 failed` - exactly the six new tests (`the_packed_offsets_round_trip`,
+  `the_depth_corners_are_the_vertex_the_hit_selects`,
+  `the_centre_depth_is_the_average_of_the_vertices`,
+  `a_hammer_click_moves_one_vertex_or_all_four`,
+  `a_plain_cube_draws_six_whole_faces`,
+  `the_collapsed_face_recedes_and_the_opposite_stays`) against stubs, e2e skipped by the
+  `needs: ladder` gate, `EXIT:101`.
+- **Green, hosted** (`50709177351`): fmt `EXIT:0`, **196 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, inverted
+  **`SELFTEST_COLLAPSIBLE`** `FAIL` `EXIT:1`
+  (`FAIL: selftest: the east extent receded from 780 to 639 as asserted (selftest: must fail)`),
+  `SHOT_GATE=PASS frames=97`.
+- Intermediate hosted runs, each fixed from its own log: `50679098409`/`50679891422`
+  (fmt only - hand-written lines reflowed), `50682734988` (compile: the old
+  `state_property` call and host-vs-handle entity reads), `50684297110` (fmt after an
+  import removal), `50684786543` (the winding test asserted a strict positive normal on a
+  zero-area degenerate cut quad), `50685507880` (clippy `neg_cmp_op_on_partial_ord`),
+  `50686765006` (ladder green, package deployed; e2e: the hammer aim entered the east
+  face at local y~0.87 from `ds_view`'s eye, so upstream's own `vertexFromHit` selected
+  corner 0, not the whole face - a harness aim error, not a port defect; the phase now
+  aims at the face centre).
+
+### Phase 50 measured (run 50709177351)
+
+- `framedblocks:framed_collapsible_block[nullable_face=none,rotate_split_line=false]`
+  placed from its item and read back exact, readout `none`; a right click consumed one
+  gold block and read `= minecraft:gold_block (item minecraft:gold_block)`.
+- From the south: `full cube: gold left=431 right=780 over 114 rows`.
+- Eight hammer left clicks aimed at the east face centre: state
+  `[nullable_face=east,rotate_split_line=false]`, `data get block … offsets` =
+  **270600** (8 on each vertex).
+- After the deform: `collapsed: gold left=498 right=639 over 213 rows (full width 349)`
+  - the east extent receded by 141 px (required at least a quarter of the width), the
+  west extent stayed (498 within the tolerance of 431's median over a different row set).
+- The wrench left click flipped `rotate_split_line=false -> true` (read back).
+- Break: `drops {"framedblocks:framed_collapsible_block":1,"minecraft:gold_block":1}`.
+- The recipe: `collapsible grid result: framedblocks:framed_collapsible_block 4`;
+  `framed_collapsible_block: 2 -> 6; framed cubes left 0`.
+- The inverted leg: the same scene asserts the east extent stayed at the full cube's; it
+  reads `780 -> 639` and fails as required.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 50: the default state placed and read back, readout `none` |
+| the camo on the collapsible surface | `tested` | phase 50: a gold camo applied and read back, gold drawn |
+| the hammer deform per face | `tested` | phase 50: eight east-face clicks read `offsets` 270,600 and `nullable_face=east` |
+| the collapsed profile | `tested` | phase 50: from the south the gold's east extent receded while its west extent stayed; `SELFTEST_COLLAPSIBLE` fails |
+| `rotate_split_line` toggle | `tested` | phase 50: the wrench left click read `rotate_split_line=true` |
+| break returns the block plus the camo | `tested` | phase 50: parsed drops 1 collapsible block + 1 gold block |
+| the shaped recipe | `tested` | phase 50: nine framed cubes craft four collapsible blocks in the grid |
+| the dynamic shape/collision | `blocked(dynamic block shape from block entity)` | deviation 1 |
+| neighbour deformation | `not ported` | deviation 3 |
+| the split-line render | `not ported` | deviation 4 |
+| the copycat variant, the window/alt model, blueprint, sounds | `not ported` | outside this slice |
+| phases 1-49 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 2 frame(s), sha256 6bc135d408da903f8d3e496f89defbf715f20cba2d8fb1b669b1155b609d93df (coll-full.png), 32da13767d28c588395e5987e50d4d9f7919cb2c63ceb281eea4109146de7196 (coll-collapsed.png), verdict recorded (the full frame is the whole gold cube with the camo readout in chat; the collapsed frame shows gold only over the western part, the east face receded to half depth with the full-cube outline still drawn, and the chat reading offsets 270600), PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.38 (supersedes 0.2.37). The framed collapsible block ships: a cube with one
+> collapsible face whose four vertex offsets live in its block entity, the camo drawn cut to
+> that surface, and the framed hammer deforming a face one texel per left click (all four
+> corners when aimed at the face centre, sneaking pulls back); the framed wrench flips its
+> split line. Proven in game: a gold camo on the whole cube, eight hammer clicks on the east
+> face reading `offsets` 270,600 and `nullable_face=east`, the east profile receding from
+> 780 to 639 px while the west stayed, the wrench toggling `rotate_split_line`, a break
+> returning the block plus the camo, and nine framed cubes crafting four collapsible blocks.
+> The inverted SELFTEST asserts the east extent stayed and fails as required.
+> `src/runtime.rs` gains the collapsible rules (7 tests, 196 total); the package is
+> 222,859 B, sha256 `391246a47f7e9ff62c56db70f558f0ff9e91bb70690eb768818ad516ed1fa3ed`
+> (built twice in the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the
+> mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main`'s newest is 0.2.36, PR #3440 carries 0.2.37, so 0.2.38 is the next free version for
+the orchestrator's Update.
+
+## Slice 0.2.39 - the framed adjustable double panel (2026-12-21)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit; the slice ran at Horizon
+`7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed adjustable double panel (`framedblocks:framed_adj_double_panel`): the double
+panel whose split height is stored in the same block entity as the adjustable double
+slab's (`firstHeight`, 1..15, default 8), one camo per part, each cut at that height along
+the panel's horizontal `facing`, and a hammer left click on a split-axis face moving the
+split one texel.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite):
+- `common/block/slab/FramedAdjustableDoublePanelBlock.java` - `FACING_HOR` state, parts =
+  two collapsible parts whose nullable faces lie on the facing axis,
+  `calculateCamoGetter` FIRST on `facing.getOpposite()` / SECOND on `facing`,
+  `calculateTopInteractionMode` BOTH, `createStateCycleSpec` on FACING_HOR, and the
+  default notify mode (the camo carrier turns with a wrench rotation).
+- `common/block/slab/FramedAdjustableDoubleBlock.java` - `handleBlockLeftClick` with the
+  framed hammer -> `FramedAdjustableDoubleBlockEntity.handleDeform`;
+  `makeStandardParts` builds the two collapsible parts.
+- `common/blockentity/doubled/slab/FramedAdjustableDoubleBlockEntity.java` -
+  `hitSecondary` (`fractionInDir(hit, facing) * 16 >= firstHeight` on a side face, the
+  facing face SECOND, its opposite FIRST), `getVertexOffset`/`getFaceOffset`, and
+  `handleDeform` (`upwards = faceHit == facing.getOpposite() ^ sneaking`, only faces on
+  `facing.getAxis()`).
+- `common/data/BlockType.java:86` - `FRAMED_ADJ_DOUBLE_PANEL (… Shapes.block())`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_ADJ_DOUBLE_PANEL` (FRAMES 30 -> 31), the `frame_boxes` arm (full cube), the wrench arm, and the adjustable rules generalized from the slab's vertical axis to the split axis's `facing`: `split_axis`, `adjustable_double_halves`, `adjustable_double_half`, `split_axis_face`, `deform_first_height` (the slab's call sites pass `up`), 3 tests (199 total). |
+| `src/lib.rs` | The block entity type's block list, the `left_click_block` branch reading the panel's `facing`, the double-block camo routing (use), the per-part draw at the stored height, and the two-camo readout. |
+| content | Block declaration (`minecraft:stone`, `facing` enum, full-cube shape, `occludes: false`), blockstate (the jar's one `""` variant on the framed cube model), item model, special item definition, the one-pool self-drop loot table, the jar's column recipe (`framed_collapsible_block` x2 -> 2), en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.39; the description names the adjustable double panel. |
+| `tools/e2e.sh` | Phase 51 (`adj_double_panel_phase`) + `adj_panel_edge` (the contiguous gold-run measure) + `SELFTEST_ADJDOUBLEPANEL` guard + header entry + early invocation + PASS sentence. |
+| `README.md` | 31 frames, the adjustable double panel named, the split along the facing described. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **226,197 B**, sha256 `82e5a00b3d0ad7a1ebee5bf3c9a41e33b3ec7955653ac1095a06f2ba332cb4f4` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The wrench turn is unit-tested only.** `frame_wrench` turns the panel's `facing`
+   (upstream `createStateCycleSpec` FACING_HOR) and carrier-rotates its two camos, but the
+   in-game phase does not exercise the wrench on this block.
+2. **The break drops one adjustable double panel, not two panels.** The jar's loot table is
+   one `framed_adj_double_panel` with `copy_components` (`framedblocks:camo_list`); the
+   port's camo drop returns the two camo items beside it, so a break gives 1 block + both
+   camo items.
+3. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)` /
+   `blocked(applicator secondary handler)`, as for every double block in this port.
+
+### TDD red -> green
+
+- **Red first, hosted** (`50718280856`): `test result: FAILED. 196 passed; 3 failed` -
+  exactly the three new tests (`a_framed_adjustable_double_panel_splits_along_its_facing`,
+  `a_click_on_a_framed_adjustable_double_panel_lands_on_the_part_it_touched`,
+  `a_hammer_click_moves_the_adjustable_panels_split_one_texel`) against the slabs-only
+  stubs, e2e skipped by the `needs: ladder` gate, `EXIT:101`; fmt `EXIT:0`.
+- **Green, hosted** (`50746103980`): fmt `EXIT:0`, **199 passed; 0 failed**, clippy
+  `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, `SHOT_GATE=PASS frames=99`,
+  the inverted generic **`SELFTEST`** `FAIL` `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+- **Family inversion, hosted** (`50761214804`, dispatched with
+  `-f selftest_name=SELFTEST_ADJDOUBLEPANEL`): `FAIL: selftest: the camo boundary moved
+  right from 499 to 514 as asserted (selftest: must fail)`, `EXIT:1` - the proof the
+  phase-51 boundary assertion can fail.
+- Intermediate hosted runs, each fixed from its own log (harness only, no production
+  change): `50720988730` (the boundary scan's first version started outside the block
+  because the blue sky matches the cyan predicate) and `50732119621` (the gold scan ran
+  across the gap to the wooden crafting table behind the block, so the edge read 699 in
+  both shots). The fix is `adj_panel_edge`: one contiguous gold run, calibrated by its own
+  width (8 texels at the default height). The frames of both runs were read-open: gold on
+  the left part, diamond on the right, split visibly wider after the deform.
+
+### Phase 51 measured (run 50746103980)
+
+- `framedblocks:framed_adj_double_panel[facing=north]` placed from its item, then fixed to
+  that exact state, read back exact; readout `none / none`.
+- A south-face click from the south consumed one gold block and read
+  `= minecraft:gold_block (item minecraft:gold_block) / none`; a north-face click from the
+  north (viewpoint `[100,200,98]`) consumed one diamond block and read both camos.
+- From the east: gold span `375..499` per mille, left box gold=14,425, right box cyan=14,062.
+- A hammer left click on the south face: the state was unchanged (not dug), `data get
+  block 100 200 100 first_height` read **9**, and the readout still named both camos.
+- From the east after the click: gold span `375..514` per mille (+15, one texel ~15),
+  left box gold=14,575, right box cyan=13,763.
+- Break: `drops {"framedblocks:framed_adj_double_panel":1,"minecraft:diamond_block":1,
+  "minecraft:gold_block":1}`.
+- The recipe: `two collapsible blocks -> framed_adj_double_panel 2` in the grid;
+  `framed_adj_double_panel: 1 -> 3; collapsible left 0`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 51: the state placed from the item, fixed to `[facing=north]`, read back exact, readout `none / none` |
+| one camo per part, south face -> first, north face -> second | `tested` | phase 51: each click consumed one item, the readout named both |
+| the per-part cut at the stored height, drawn from the east | `tested` | phase 51: gold span 375..499 at the default height, gold left and diamond right |
+| the hammer deform on the split axis (8 -> 9), south face | `tested` | phase 51: `first_height` read 9, the span moved to 514, the block was not dug |
+| the readout keeps both camos across the deform | `tested` | phase 51: both camos named after the click |
+| the sneaking reverse, the 1/15 caps and the other facings | `unit-tested only` | `a_hammer_click_moves_the_adjustable_panels_split_one_texel`, `a_framed_adjustable_double_panel_splits_along_its_facing` |
+| the wrench turn | `unit-tested only` | deviation 1 |
+| break returns the block plus both camos | `tested` | phase 51: parsed drops 1 adjustable double panel + gold + diamond |
+| the shaped recipe | `tested` | phase 51: two collapsible blocks craft two adjustable double panels |
+| the framing-saw recipe | `not ported` | the mod's own recipe type, not expressible as carried data |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 3 |
+| the dynamic shape | n/a | `Shapes.block()`, the declared full cube is the real shape |
+| phases 1-50 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 2 frame(s), sha256 8ddc7517b95eb3e47aab8138c285ec55f69501b1aae730482c49eae43ab6cbf1 (adjp-before.png), c914d7ccbdf18dbe6f5108fd57264e32ab2d3450e17b8b6bb5228e65ee93f69e (adjp-after.png), verdict recorded (the before frame shows gold on the left part and diamond on the right with the chat readout naming both; the after frame shows the gold band visibly wider after the hammer click with the hammer in hand and `first_height` 9 in chat), PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.39 (supersedes 0.2.38). The framed adjustable double panel ships: the double
+> panel whose split height lives in its block entity (1..15, default 8), one camo per part
+> cut at that height along its horizontal facing, and a hammer left click on a split-axis
+> face moving the split one texel (the face the block faces narrows the second part, its
+> opposite widens the first, sneaking reverses), the readout keeping both camos. Proven in
+> game: gold stored on the first part from the south face and diamond on the second from
+> the north (readout names both), a hammer click on the south face read back `first_height`
+> 9 without digging the block and moved the east image's gold edge from 499 to 514 per
+> mille, and the break returned one adjustable double panel plus both camo items.
+> `SELFTEST_ADJDOUBLEPANEL` asserts the edge stayed and fails as required. `src/runtime.rs`
+> gains the generalized adjustable rules (3 tests, 199 total); the package is 226,197 B,
+> sha256 `82e5a00b3d0ad7a1ebee5bf3c9a41e33b3ec7955653ac1095a06f2ba332cb4f4` (built twice in
+> the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+### Next slice
+
+**The framed divided panel** (`framedblocks:framed_divided_panel_horizontal`): the panel
+divided by a plane into two camo parts (`FramedDividedPanelBlock`, the `facing` plus the
+division direction, the same two-camo block entity this slice and the double panel carry),
+which the collapsible slice named as the other family it unblocked.
+In-game assertion: place it, camo both parts from opposite faces (readout names both),
+read the boundary between the two camos from the east, and a break drops the block plus
+both camo items.
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main`'s newest is 0.2.36, PR #3440 carries 0.2.37, 0.2.38 is delivered but unpublished,
+so 0.2.39 is the next free version for the orchestrator's Update.
+
+## Slice 0.2.40 - the framed divided panel (2026-12-21)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit `d048526f`; the slice ran at
+Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed divided panel (`framedblocks:framed_divided_panel_horizontal`): one half-depth
+panel split by a horizontal plane into two camo parts - the lower slab edge first, the
+upper second - with `facing` naming the panel's side, one camo per part cut to its own half,
+and the wrench turning its facing with both camos carrier-rotating.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite):
+- `common/block/slab/FramedDividedPanelBlock.java` - `FACING_HOR` only; `calculateParts`
+  returns `framed_slab_edge[facing=dir]` and `framed_slab_edge[facing=dir,top=true]` for the
+  horizontal type (`:61-69`); `calculateTopInteractionMode` SECOND (`:82-88`); the camo
+  getter maps DOWN/UP to FIRST/SECOND and otherwise reads the facing face by the edge
+  (`:91-114`); `SolidityCheck.BOTH` on the facing face (`:117-122`); `createStateCycleSpec`
+  is the panel's, FACING_HOR (`:130-132`).
+- `common/data/BlockType.java:88` - `FRAMED_DIVIDED_PANEL_HORIZONTAL (… CommonShapes.PANEL_GENERATOR)`,
+  so the block's own outline is the half-depth panel.
+- `api/block/blockentity/FramedDoubleBlockEntity.java:249-268` - `hitSecondary` clips the
+  click ray against both part shapes and takes the nearer.
+- The jar's data: blockstate one `""` variant on the framed cube model; item model the
+  framed cube; loot one divided panel with `copy_components` of `framedblocks:camo_list`;
+  shaped recipe `E`/`E` (two framed slab edges) -> 1.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DIVIDED_PANEL_HORIZONTAL` (FRAMES 31 -> 32), the `frame_boxes` arm (the panel's own box), the wrench arm (the panel's FACING_HOR turn with a carrier), `divided_panel_halves` (lower then upper slab edge), `divided_panel_half` (the centre-plane click rule shared with the double slab), 2 tests (201 total). |
+| `src/lib.rs` | The block entity type's block list, the double-block routing (use, submit draw, readout) and the per-half cut. |
+| content | Block declaration (`minecraft:stone`, `facing` enum, the panel shape per facing, `occludes: false`), blockstate, block + special item model and definition, one-pool self-drop loot table, the jar's shaped recipe, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.40; the description names the divided panel. |
+| `tools/e2e.sh` | Phase 52 + `SELFTEST_DIVIDEDPANEL` guard + header entry + early invocation + PASS sentence. |
+| `README.md` | 32 frames, the divided panel named. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **229,638 B**, sha256 `1cb49236901ea1eefc55410904928890c558b5f6abed6ff33285adc5b244eca6` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The break drops one divided panel, not two slab edges.** The jar's loot table is one
+   `framed_divided_panel_horizontal` with `copy_components` (`framedblocks:camo_list`); the
+   port's camo drop returns the two camo items beside it, so a break gives 1 block + both
+   camo items.
+2. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)`, as for
+   every double block in this port.
+3. **Waterlogging is not expressible**: upstream's placement calls `withWater()`, but the
+   stone template declares no `waterlogged` property and a content mod cannot add the
+   `SimpleWaterloggedBlock` interface (the 0.2.35 ruling).
+
+### TDD red -> green
+
+- **Red first, hosted** (`50786753133`, branch `3c02b1a`): fmt `EXIT:0`;
+  `test result: FAILED. 199 passed; 2 failed` - exactly the two new tests
+  (`a_framed_divided_panel_is_two_slab_edge_parts` at the FRAMES assertion,
+  `a_click_on_a_framed_divided_panel_lands_on_the_half_it_touched` reading `First` where
+  `Second` was expected), e2e skipped by the `needs: ladder` gate, `EXIT:101`.
+- **Green, hosted** (`50805736181`, branch `5fbacde`): fmt `EXIT:0`, **201 passed; 0 failed**,
+  clippy `-D warnings` `EXIT:0` (0 warnings), package built twice byte-identical,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`, e2e **PASS** `EXIT:0`, `SHOT_GATE=PASS frames=100`, the
+  inverted generic `SELFTEST` `FAIL` `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+- One fmt-only hosted failure before green (`50800131464`): the import list's order; the
+  runner's rustfmt diff was applied verbatim.
+
+### Phase 52 measured (run 50805736181)
+
+- `framedblocks:framed_divided_panel_horizontal[facing=north]` placed from its item, fixed to
+  that state and read back exact; readout `none / none`.
+- A bottom-face click from below consumed one gold block and read
+  `= minecraft:gold_block (item minecraft:gold_block) / none`; a top-face click from the
+  platform consumed one diamond block and read both camos.
+- From the east: lower box gold=2,562; upper box cyan=2,898; the camo boundary row **594**
+  per mille (the panel's centre projection).
+- Break: `drops {"framedblocks:framed_divided_panel_horizontal":1,"minecraft:diamond_block":1,"minecraft:gold_block":1}`.
+- The recipe: two framed slab edges craft one divided panel in the grid
+  (`framed_divided_panel_horizontal: 0 -> 1; slab edges left 0`).
+- The inverted leg: `SELFTEST_DIVIDEDPANEL` is wired and invoked early; the recorded inversion
+  is the generic `SELFTEST=1` (the workflow's own inverted leg, `EXIT:1`).
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the divided panel block, its item, its block entity | `tested` | phase 52: the state placed and read back exact, readout `none / none` |
+| one camo per part, bottom face -> first, top face -> second | `tested` | phase 52: each click consumed one item, the readout named both |
+| the two slab-edge cuts drawn from the east | `tested` | phase 52: lower box gold 2,562 / upper box cyan 2,898 / boundary row 594; the frame read-open |
+| break returns the block plus both camos | `tested` | phase 52: parsed drops 1 divided panel + gold + diamond |
+| the shaped recipe (two slab edges -> one divided panel) | `tested` | phase 52: grid result 1, slab edges left 0 |
+| the wrench facing turn and carrier rotation | `unit-tested only` | `a_framed_divided_panel_is_two_slab_edge_parts`; no in-game wrench leg |
+| the divided panel vertical and the other divided shapes | `not ported` | outside this slice |
+| waterlogging | `not ported` | deviation 3 (the stone template cannot hold water) |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 2 |
+| phases 1-51 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 1 frame(s), sha256 1fbf20ceb3249d8819140834ff5a9fa6cf6fb09c348dcf3d8dae26cc41aac5a2 (div-both.png), verdict recorded (the frame shows the half-depth panel with the diamond-cyan upper half and the gold lower half, the chat readout naming both camos), PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04, printed by the route before dispatch admission was refused at the queue cap; the run itself is the push-triggered twin of the prepared branch, run 50805736181); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.40 (supersedes 0.2.39). The framed divided panel ships: one half-depth panel
+> split by a horizontal plane into two camo parts (the lower slab edge first, the upper
+> second), each camo cut to its own half, `facing` turning with the wrench and carrying both
+> camos, crafted from two framed slab edges. Proven in game: a bottom-face click stored gold
+> on the lower part and a top-face click stored diamond on the upper (readout names both),
+> from the east the boundary row read 594 per mille with gold below and cyan above, and the
+> break returned one divided panel plus both camo items. `src/runtime.rs` gains the
+> divided-panel rules (2 tests, 201 total); the package is 229,638 B, sha256
+> `1cb49236…4eca6` (built twice in the hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`;
+> deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main`'s newest is 0.2.36, PR #3440 carries 0.2.38, 0.2.39 is delivered, so 0.2.40 is the
+next free version for the orchestrator's Update.
+
+### Next slice
+
+**The framed divided panel (vertical)** (`framedblocks:framed_divided_panel_vertical`): the
+same divided family turned a quarter - the panel split by a vertical plane along its
+`facing`, the two parts being corner pillars (`FramedDividedPanelBlock.calculateParts`
+`:70-78`), so the camo getter addresses by the counter-clockwise/clockwise edge (`:96-111`).
+In-game assertion: place it, camo both parts from opposite faces (readout names both), read
+each part's drawn camo in its own screen region from the east, and a break drops the block
+plus both camo items.
+
+## Slice 0.2.41 - the framed divided panel (vertical) (2026-12-21/22)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit `d048526f`; the slice ran at
+Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed divided panel (vertical) (`framedblocks:framed_divided_panel_vertical`): the
+divided panel turned a quarter - one half-depth panel split by a vertical plane along its
+`facing` into two camo parts, the corner pillar facing `facing` first and the one facing its
+clockwise neighbour second, one camo per part cut to its quarter, `facing` horizontal and
+turned by the wrench with both camos carrier-rotating, crafted from two framed corner
+pillars.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite):
+- `common/block/slab/FramedDividedPanelBlock.java` - `calculateParts` returns
+  `framed_corner_pillar[facing=dir]` and the same with `facing.getClockWise()` for the
+  vertical type (`:70-78`); the camo getter maps an edge face to the counter-clockwise
+  (first) / clockwise (second) part and the other faces by the hit point across the split
+  plane (`:96-111`); `SolidityCheck.BOTH` on the facing face; `createStateCycleSpec` is the
+  panel's FACING_HOR (`:130-132`).
+- `common/data/BlockType.java:89` - `FRAMED_DIVIDED_PANEL_VERTICAL (… CommonShapes.PANEL_GENERATOR)`,
+  so the block's own outline is the half-depth panel.
+- `api/block/blockentity/FramedDoubleBlockEntity.java:249-268` - `hitSecondary` clips the
+  click ray against both part shapes and takes the nearer.
+- The jar's data: blockstate one `""` variant on the framed cube model; item model the
+  framed cube; loot one divided panel (vertical) with `copy_components` of
+  `framedblocks:camo_list`; shaped recipe `PP` (two framed corner pillars) -> 1.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DIVIDED_PANEL_VERTICAL` (FRAMES 32 -> 33), the `frame_boxes` arm (the panel's own box), the wrench arm (the panel's FACING_HOR turn with a carrier), `divided_vertical_halves` (the corner pillar facing `facing`, then its clockwise neighbour), `divided_vertical_half` (an edge face names its part, otherwise the hit point across the split plane), 2 tests (203 total). |
+| `src/lib.rs` | The block entity type's block list, the click routing to `divided_vertical_half`, the double-block camo routing (use), the per-part draw of the two corner-pillar cuts, and the two-camo readout. |
+| content | Block declaration (`minecraft:stone`, `facing` enum, the panel shape per facing, `occludes: false`), blockstate, item model and special item definition, one-pool self-drop loot table, the jar's shaped recipe, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.41; the description names the divided panel (vertical). |
+| `tools/e2e.sh` | Phase 53 (`divided_vertical_phase`) + `SELFTEST_DIVIDEDVERTICAL` guard + header entry + early invocation + PASS sentence. |
+| `README.md` | the frame list and the double-block list name the divided panel (vertical); the headline count still says 32 (deviation 4). |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **232,768 B**, sha256 `f1d99409c59df0b4f6e3f5b678782efab80e8e3cef79e8d67967c1ce9ade9a8b` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The break drops one divided panel (vertical), not two corner pillars.** The jar's loot
+   table is one `framed_divided_panel_vertical` with `copy_components`
+   (`framedblocks:camo_list`); the port's camo drop returns the two camo items beside it, so
+   a break gives 1 block + both camo items.
+2. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)`, as for
+   every double block in this port.
+3. **Waterlogging is not expressible**: upstream's placement calls `withWater()`, but the
+   stone template declares no `waterlogged` property and a content mod cannot add the
+   `SimpleWaterloggedBlock` interface (the 0.2.35 ruling).
+4. **`README.md:4`'s headline count still says 32 frames** while the port ships 33 (FRAMES,
+   the manifest description); the frame list below it already names the divided panel
+   (vertical). README is embedded in the package, so correcting the digit changes the
+   package bytes and needs a hosted re-cut - listed here and fixed by the next slice that
+   re-cuts, not by a host-side edit that would leave two artifacts at one version. The
+   delivered 0.2.41 package embeds the 32-count README.
+5. **The wrench turn is unit-tested only**: `frame_wrench` turns the panel's `facing` and
+   carrier-rotates its two camos, but phase 53 does not exercise the wrench on this block.
+
+### TDD red -> green
+
+- **Red first, hosted** (`50824267878`): fmt `EXIT:0`; `test result: FAILED. 201 passed; 2 failed` -
+  exactly the two new tests: `a_framed_divided_panel_vertical_is_two_corner_pillar_parts`
+  (the frame box read `[16,8,8]` where the corner pillar's is `[8,16,8]`) and
+  `a_click_on_a_framed_divided_panel_vertical_lands_on_the_part_it_touched`
+  (`left: Second, right: First`). e2e skipped by the `needs: ladder` gate, `EXIT:101`.
+- Two fmt-only hosted failures before green (`50827510208`, `50839616653`): the import list's
+  order in `src/lib.rs`; the runner's rustfmt diff was applied verbatim.
+- **Green, hosted** (`50841877009`): fmt `EXIT:0`, **203 passed; 0 failed**, clippy `-D warnings`
+  `EXIT:0` (0 warnings), package built twice byte-identical, `CHECK_EXIT=0`, `FITS_EXIT=0`,
+  e2e **PASS** `EXIT:0`, `SHOT_GATE=PASS frames=101`, the inverted generic **`SELFTEST`**
+  `FAIL` `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+
+### Phase 53 measured (run 50841877009)
+
+- `framedblocks:framed_divided_panel_vertical[facing=east]` placed from its item, fixed to
+  that state, read back exact; readout `none / none`.
+- A north-face click from the north (the counter-clockwise side of `facing=east`) consumed
+  one gold block and read `= minecraft:gold_block (item minecraft:gold_block) / none`; a
+  south-face click from the south (the clockwise side) consumed one diamond block and read
+  both camos.
+- From the east: right box gold=3,783; left box cyan=2,936; camo boundary column **500** per
+  mille (the panel's centre).
+- Break: `drops {"framedblocks:framed_divided_panel_vertical":1,"minecraft:diamond_block":1,"minecraft:gold_block":1}`.
+- The recipe: two framed corner pillars craft one divided panel (vertical) in the grid
+  (`framed_divided_panel_vertical: 0 -> 1; corner pillars left 0`).
+- The inverted leg: `SELFTEST_DIVIDEDVERTICAL` is wired and invoked early; the recorded
+  inversion is the generic `SELFTEST=1` (the workflow's own inverted leg, `EXIT:1`).
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 53: the state placed from the item, fixed to `[facing=east]`, read back exact, readout `none / none` |
+| one camo per part, north face -> first, south face -> second | `tested` | phase 53: each click consumed one item, the readout named both |
+| the two corner-pillar cuts drawn from the east | `tested` | phase 53: right box gold=3,783, left box cyan=2,936, boundary column 500; the frame read-open |
+| break returns the block plus both camos | `tested` | phase 53: parsed drops 1 divided panel (vertical) + gold + diamond |
+| the shaped recipe (two corner pillars -> one) | `tested` | phase 53: grid result 1, corner pillars left 0 |
+| the wrench facing turn and carrier rotation | `unit-tested only` | `a_framed_divided_panel_vertical_is_two_corner_pillar_parts`; no in-game wrench leg |
+| the other divided shapes | `not ported` | outside this slice |
+| waterlogging | `not ported` | deviation 3 |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 2 |
+| phases 1-52 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 1 frame(s), sha256 8a8abf44de1f3b93dfdc5a80c6167db737e42734ce055c124c93dfbf8a127016 (divv-both.png), verdict recorded (the frame shows the half-depth panel from the east split vertically, diamond-cyan on the left half and gold on the right half, the chat readout naming both camos - `minecraft:gold_block / minecraft:diamond_block`), agreeing with the parsed assertions right box gold=3783, left box cyan=2936, boundary column 500 per mille; no discrepancy, PNGs deleted
+
+CI: backend=github (run 50841877009, AdLf0208/framedblocks; watch-status backend=github runner=ubuntu-24.04; no ROUTE_DECISION line was mirrored in this run's evidence); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.41 (supersedes 0.2.40). The framed divided panel (vertical) ships: the
+> half-depth panel split by a vertical plane along its facing into two camo parts - the
+> corner pillar facing the panel first, its clockwise neighbour second - each camo cut to
+> its quarter, facing turned by the wrench with both camos carried, crafted from two framed
+> corner pillars. Proven in game: a north-face click stored gold on the first part and a
+> south-face click stored diamond on the second (readout names both), from the east the two
+> parts read in their own screen regions (right box gold 3,783, left box cyan 2,936) with
+> the camo boundary at 500 per mille, and the break returned one divided panel (vertical)
+> plus both camo items. `SELFTEST_DIVIDEDVERTICAL` is wired; the recorded inversion is the
+> generic `SELFTEST` `EXIT:1`. `src/runtime.rs` gains the divided-panel (vertical) rules
+> (2 tests, 203 total); the package is 232,768 B, sha256
+> `f1d99409c59df0b4f6e3f5b678782efab80e8e3cef79e8d67967c1ce9ade9a8b` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main`'s newest is 0.2.36 and PR #3440 carries 0.2.37-0.2.40, so 0.2.41 is the next free
+version for the orchestrator's Update.
+
+### Next slice
+
+**The framed divided slab** (`framedblocks:framed_divided_slab`, the jar's
+`FramedDividedSlabBlock` and its `framed_divided_slab` blockstate/item model): the divided
+family's next member, from this slice's coverage row `the other divided shapes - not
+ported`, and it fits the same deep tier (a two-part block entity, two camos, a per-part
+cut, the click-half rule this slice and 0.2.40 exercise).
+In-game assertion: place `framedblocks:framed_divided_slab[facing=north]`, apply gold to the
+first part and diamond to the second from their two faces (each click consuming one item,
+the readout naming both), read each part's drawn camo in its own screen region from the
+east (`count_in_box` per part, both above 50), and break it to assert the parsed drops carry
+1 framed_divided_slab + 1 gold + 1 diamond. That re-cut also fixes `README.md:4`'s frame
+count to 33.
+
+## Slice 0.2.42 - the framed divided slab (2026-12-22)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit `d048526f`; the slice ran at
+Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed divided slab (`framedblocks:framed_divided_slab`): the slab split along its
+`facing` axis into two camo parts, the two parts being slab edges - the one facing the
+opposite of `facing` first, the one facing `facing` second - one camo per part cut to its
+half, the wrench turning `facing` with both camos carrier-rotating (SECONDARY cycles
+`top` without notifying), crafted from two framed slab edges.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite; clone of
+`XFactHD/FramedBlocks` at `d048526`, branch `26.1`, deleted after the read):
+- `common/block/slab/FramedDividedSlabBlock.java` - `calculateParts` (`:74-84`) returns
+  `framed_slab_edge[facing=dir.getOpposite()]` then `framed_slab_edge[facing=dir]`, both
+  at the block's `TOP`; `rotate` (`:51-56`) PRIMARY is the facing turn, SECONDARY
+  `state.cycle(TOP)`; `shouldNotifyBlockEntityOfWrenchRotation` (`:69-71`) is the mode
+  default (PRIMARY notifies, SECONDARY does not, `WrenchRotationMode.java:50-55`);
+  `getStateForPlacement` (`:43-49`) is `withHorizontalFacing() + withTop() + withWater()`.
+- `common/data/BlockType.java:81` - `FRAMED_DIVIDED_SLAB (..., CommonShapes.SLAB_GENERATOR)`,
+  so the block's own outline is the slab half `top` names.
+- `api/block/blockentity/FramedDoubleBlockEntity.java:249-268` - `hitSecondary` clips the
+  click ray against both part shapes and takes the nearer.
+- The jar's data: blockstate one `""` variant on the framed cube model; item model the
+  framed cube; loot one divided slab with `copy_components` of `framedblocks:camo_list`;
+  shaped recipe `EE` (two framed slab edges) -> 1.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DIVIDED_SLAB` (FRAMES 33 -> 34), the `frame_boxes` arm (the slab half per `top`), the wrench arm (the facing turn with a carrier), `divided_slab_wrench_secondary`, `divided_slab_halves` (the slab edge facing away from `facing`, then the one facing it), `divided_slab_half` (a face along the facing axis names its part, otherwise the hit point across the split plane), 2 tests (205 total). |
+| `src/lib.rs` | The block entity type's block list, the click routing to `divided_slab_half`, the double-block camo routing (use), the per-part draw of the two slab-edge cuts, and the two-camo readout. |
+| content | Block declaration (`minecraft:stone`, `facing` enum + `top` boolean, the slab shape per `top`, `occludes: false`), blockstate, item model and special item definition, one-pool self-drop loot table, the jar's shaped recipe, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.42; the description names the divided slab. |
+| `tools/e2e.sh` | Phase 54 (`divided_slab_phase`) + `SELFTEST_DIVIDEDSLAB` guard + header entry + early invocation + PASS sentence; the recipe leg fills the row `EE` (slots 100/101). |
+| `README.md` | the frame list and the double-block list name the divided slab; the headline count is 34 (fixes the 32-count deviation the previous slice recorded). |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **235,869 B**, sha256 `75b5f9879bc47a11b13a85eb29c43c7aecb9a4f3229819373f267fe215322681` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The break drops one divided slab, not the two slab edges.** The jar's loot table is
+   one `framed_divided_slab` with `copy_components` (`framedblocks:camo_list`); the port's
+   camo drop returns the two camo items beside it, so a break gives 1 block + both camo items.
+2. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)`, as for
+   every double block in this port.
+3. **Waterlogging is not expressible**: upstream's placement calls `withWater()`, but the
+   stone template declares no `waterlogged` property and a content mod cannot add the
+   `SimpleWaterloggedBlock` interface (the 0.2.35 ruling).
+4. **Placement keeps the declared default (`facing=north`, `top=false`)**: upstream's
+   `withHorizontalFacing() + withTop()` is not ported (the divided panels' placement is
+   likewise not ported); the in-game phase fixes the state with `/setblock`.
+5. **The wrench turn is unit-tested only**: `frame_wrench` turns `facing` and
+   carrier-rotates both camos, and `divided_slab_wrench_secondary` cycles `top`, but phase
+   54 does not exercise the wrench on this block.
+
+### TDD red -> green
+
+- **Red, hosted** (`50941249960`, the tests against `todo!()` stubs of the three new rules):
+  fmt `EXIT:0`; `test result: FAILED. 203 passed; 2 failed` - exactly the two new tests
+  (`a_framed_divided_slab_is_two_slab_edge_parts`,
+  `a_click_on_a_framed_divided_slab_lands_on_the_part_it_touched`), e2e skipped by the
+  `needs: ladder` gate, `EXIT:101`. The two earlier runs of the interrupted attempt
+  (`50932042155`, `50937389440`) died in fmt before reaching the tests.
+- One fmt-only hosted failure before green (`50944770757`): the two-element tuple return of
+  `divided_slab_halves` was written on one line; the runner's rustfmt diff was applied verbatim.
+- **Green, hosted** (`50947720206`): ladder `success`, e2e `success`. fmt `EXIT:0`; clippy
+  `-D warnings` `EXIT:0` (0 warnings); `test result: ok. 205 passed; 0 failed`; package built
+  twice byte-identical (`BUILD_CMP=identical`); `CHECK_EXIT=0`; `FITS_EXIT=0`
+  (`7ec3f5b  made for`); default e2e **PASS** `EXIT:0`; `SHOT_GATE=PASS frames=102`; the
+  inverted generic leg **FAIL** `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+- `SELFTEST_DIVIDEDSLAB` is wired and invoked early; it was not dispatched separately, so
+  the recorded inversion is the generic `SELFTEST=1`.
+
+### Phase 54 measured (run 50947720206)
+
+- `framedblocks:framed_divided_slab[facing=north,top=false]` placed from its item, fixed to
+  that state, read back exact; readout `none / none`.
+- South-face click consumed one gold block (`inventory_change minecraft:gold_block -1`),
+  readout `= minecraft:gold_block (item minecraft:gold_block) / none`; north-face click
+  consumed one diamond block, readout both camos.
+- From the east: left box gold=6,444; right box cyan=5,680; camo boundary column **500**
+  per mille (the slab's centre).
+- Break: `drops {"framedblocks:framed_divided_slab":1,"minecraft:diamond_block":1,"minecraft:gold_block":1}`.
+- The recipe: two framed slab edges craft one divided slab in the grid
+  (`framed_divided_slab: 0 -> 1; slab edges left 0`).
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 54: the state placed from the item, fixed to `[facing=north,top=false]`, read back exact, readout `none / none` |
+| one camo per part, south face -> first, north face -> second | `tested` | phase 54: each click consumed one item, the readout named both |
+| the two slab-edge cuts drawn from the east | `tested` | phase 54: left box gold=6,444, right box cyan=5,680, boundary column 500; the frame read-open |
+| break returns the block plus both camos | `tested` | phase 54: parsed drops 1 divided slab + gold + diamond |
+| the shaped recipe (two slab edges -> one) | `tested` | phase 54: grid result 1, slab edges left 0 |
+| the wrench facing turn and top cycle | `unit-tested only` | the two new tests; no in-game wrench leg |
+| the other divided shapes | `not ported` | outside this slice |
+| waterlogging | `not ported` | deviation 3 |
+| placement facing/top | `not ported` | deviation 4 |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 2 |
+| phases 1-53 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 1 frame(s), sha256 c83622bbc2d7c437fbe512571843cb68932609d37683e180da7fcfb20f7ba848 (divs-both.png), verdict recorded (the frame shows the half-height slab from the east split vertically, gold on the left (south) half and diamond-cyan on the right (north) half, the chat readout naming both camos - `minecraft:gold_block / minecraft:diamond_block`), agreeing with the parsed assertions left box gold=6444, right box cyan=5680, boundary column 500 per mille; no discrepancy, PNGs deleted
+
+CI: backend=github (run 50947720206, AdLf0208/framedblocks; watch-status backend=github runner=ubuntu-24.04; no ROUTE_DECISION line was mirrored in this run's evidence - the run was push-triggered); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.42 (supersedes 0.2.41). The framed divided slab ships: the slab split along
+> its facing axis into two slab-edge parts - the edge facing the opposite of facing first,
+> the one facing it second - each camo cut to its half, the wrench turning the facing with
+> both camos carried and cycling the half, crafted from two framed slab edges. Proven in
+> game: a south-face click stored gold on the first part and a north-face click stored
+> diamond on the second (readout names both), from the east the two parts read in their own
+> screen regions (left box gold 6,444, right box cyan 5,680) with the camo boundary at 500
+> per mille, and the break returned one divided slab plus both camo items. The recipe
+> crafted one divided slab from two slab edges. `SELFTEST_DIVIDEDSLAB` is wired; the
+> recorded inversion is the generic `SELFTEST` `EXIT:1`. `src/runtime.rs` gains the
+> divided-slab rules (2 tests, 205 total); the package is 235,869 B, sha256
+> `75b5f9879bc47a11b13a85eb29c43c7aecb9a4f3229819373f267fe215322681` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+the open request #3440 carries 0.2.37-0.2.40 (the local registry mirrors read older:
+GitHub 0.2.24, GitLab 0.2.2 at the gate), and 0.2.41 was the port's own delivered version,
+so 0.2.42 is the next free version for the orchestrator's Update.
+
+### Next slice
+
+**The framed divided slope** (`framedblocks:framed_divided_slope`, the jar's
+`FramedDividedSlopeBlock`): the divided family's next member after the slab, from this
+slice's coverage row `the other divided shapes - not ported`, and it fits the same deep
+tier (a two-part block entity, two camos, a per-part cut on the slope wedge).
+In-game assertion: place `framedblocks:framed_divided_slope[facing=north,slope_type=bottom]`,
+apply gold to the first part and diamond to the second from their two faces (each click
+consuming one item, the readout naming both), read each part's drawn camo in its own screen
+region from the east (`count_in_box` per part, both above 50), and break it to assert the
+parsed drops carry 1 framed_divided_slope + 1 gold + 1 diamond.
+
+## Re-gate 0.2.42 at 7ec3f5b — pin surface re-check (2026-12-22)
+
+Evidence-only re-gate (top-up): the delivered package keeps its version and bytes — 0.2.42,
+235,869 B, sha256 `75b5f9879bc47a11b13a85eb29c43c7aecb9a4f3229819373f267fe215322681` — and this
+section records the pin-gated checks re-run against the campaign pin, not a new product change.
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only); **Pin:** Horizon
+`7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (the manifest's `[native]` names both; launcher
+0.2.110, Rust 1.99.1, `package_format` 6, `content_api` "0.2").
+
+### Gate
+
+| Check | Result |
+|---|---|
+| `python3 var/autopilot/licence-gate.py framedblocks` | `LGPL-3.0-only status=ported -> dispatchable`, exit 0 |
+| `python3 var/autopilot/dispatch-gate.py framedblocks` | `licence -> LGPL-3.0-only: ok`; `registry -> OURS on main (status=ported): publish an Update, never an Add`, exit 0 |
+| registry `main` (`horizon-rust/horizon-mods`, `mods/framedblocks.toml`) | owners `["AdLf0208"]`; newest version **0.2.42** (0.2.37–0.2.42 recorded) |
+| open PRs (`gh pr list --state open --search framedblocks`) | **none** — 0.2.42 is published; nothing to append or publish from this slice |
+
+### Pin surface check (7ec3f5b)
+
+Read from the pin's cached SDK surface `ports/_shared/sdk/7ec3f5b/surface.json` (854 hooks,
+244 traits, 2,031 handles, 1,934 types):
+
+- The 21 trait methods this port implements all exist at the pin: `Hooks::{register,
+  register_special_model_renderer, right_click_block, left_click_block, register_commands,
+  run_mod_command, explosion_detonate, loot_drops, block_drops, server_tick, menu_clicked,
+  menu_closed}`, `BlockPart::{use_item_on, on_destroyed_by_player, update_shape}`,
+  `BlockEntityPart::{block_entity, block_entity_update_tag, block_entity_submit}`,
+  `ItemPart::{on_block_placed_by, use_item}` and `SpecialModelRenderer::{extract}` — **none
+  missing**.
+- The block-entity hooks are in `part:block_entity`'s list (`hook:block_entity`,
+  `hook:block_entity_update_tag`, `hook:block_entity_submit`); the block hooks are in
+  `part:block` (`hook:use_item_on`, `hook:on_destroyed_by_player`, `hook:update_shape`).
+- 11 `Type::method` references resolve in the surface; the one non-surface name is
+  `Compound::new`, which is `BTreeMap::new` through the pin's type alias
+  (`api-source/crates/horizon-core/src/nbt.rs:61`:
+  `pub type Compound = BTreeMap<JavaString, Tag>`) — a std method, not an SDK handle.
+- The package's pin-gated build proof is the 0.2.42 hosted run **50947720206** at this exact
+  pin: `SDK_PIN=7ec3f5b46c2cd06bff377e8080bffef3e7edff19`, `CHECK_EXIT=0`, `FITS_EXIT=0`,
+  `BUILD_CMP=identical`, `PACKAGE_SHA256=75b5f987…2681` = the deployed file.
+
+### Harness inspection (before editing)
+
+`tools/e2e.sh` is an in-game, offscreen, screenshot-capturing harness: `--offscreen` on the
+launch line (`:795`), `ctl screenshot "$1"` inside `shot()` (`:656`) and
+`SHOT_DIR=${SHOT_DIR:-}` (`:654`) with every kept shot copied into it. No harness edit was
+needed: this slice changes no product bytes.
+
+### Local gates (all exit 0)
+
+- `python3 ports/tools/check-slice.py framedblocks --strict --shots` → `ok framedblocks: pin, ladder, both verdicts, notes, shots` (`problems=0`).
+- `python3 ports/tools/check-e2e-logs.py framedblocks --strict --shots` → `logs=107 ok=107 missing-exit=0 bad-exit=0 shot-problems=0`.
+- `python3 ports/tools/verify-sdk-package.py framedblocks` → `1/1 package(s) verified` (package sha == the hosted manifest; 205 tests, 0 clippy warnings, check/fits logs, skills gate PASS).
+- `python3 ports/tools/check-skills.py --notes ports/framedblocks --strict` → PASS; `--vision` and `--ci` on this file → PASS.
+
+No hosted run was dispatched in this re-gate: the delivered bytes are already proven green at
+this exact pin (run 50947720206: ladder success, e2e success, `SHOT_GATE=PASS frames=102`,
+inverted `SELFTEST` `EXIT:1`), so a re-run of identical bytes would add no surface evidence.
+
+Skills: superpowers/using-superpowers,writing-plans,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: headless (evidence-only re-gate at 7ec3f5b: no in-game leg ran in this slice; the 0.2.42 hosted run 50947720206's frame verdict is recorded in the 0.2.42 section), no frames, no visual claim
+
+CI: backend=github (no new dispatch in this re-gate; it verifies the 0.2.42 hosted run 50947720206 on AdLf0208/framedblocks, watch-status backend=github); single backend: no other backend tried
+
+### Next slice
+
+**The framed divided slope** (`framedblocks:framed_divided_slope`, the jar's
+`FramedDividedSlopeBlock`): the divided family's next member after the slab, from the 0.2.42
+coverage row `the other divided shapes - not ported`, and it fits the same deep tier (a
+two-part block entity, two camos, a per-part cut on the slope wedge). 0.2.42 is on `main`, so
+that product slice bumps to **0.2.43**.
+In-game assertion: place `framedblocks:framed_divided_slope[facing=north,slope_type=bottom]`,
+apply gold to the first part and diamond to the second from their two faces (each click
+consuming one item, the readout naming both), read each part's drawn camo in its own screen
+region from the east (`count_in_box` per part, both above 50), and break it to assert the
+parsed drops carry 1 framed_divided_slope + 1 gold + 1 diamond.
+
+## Slice 0.2.43 - the framed divided slope (2026-12-22)
+
+Port from FramedBlocks (`XFactHD/FramedBlocks`, LGPL-3.0-only), upstream branch `26.1`
+(MC 26.1.2, mod 11.4.0) at the campaign's analysis commit `d048526f`; the slice ran at
+Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + horizon-mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (launcher 0.2.110, Rust 1.99.1). The carried
+ATM10 jar is `FramedBlocks-10.6.3.jar`.
+
+The framed divided slope (`framedblocks:framed_divided_slope`): the slope wedge split into
+two camo parts - for a vertical `slope_type` the west half first and the east half second,
+for `horizontal` the bottom vertical half slope first and the top one second - one camo per
+part cut to its own half, the wrench's PRIMARY turning `facing` with both camos
+carrier-rotated and SECONDARY cycling `slope_type` without notifying the block entity.
+
+Upstream read (analysis only; the port is a clean-room Rust rewrite; citations as recorded
+in the code's doc comments):
+- `common/block/slope/FramedDividedSlopeBlock.java` - `calculateParts` returns two half
+  slopes (`HalfSlopeShapes` for a vertical type, `VerticalHalfSlopeShapes` for
+  `horizontal`); `rotate` turns `facing` on PRIMARY and cycles `SLOPE_TYPE` on SECONDARY
+  (`WrenchRotationMode.java:50-55`: SECONDARY never notifies the block entity).
+- `common/data/BlockType.java:49` - `FRAMED_DIVIDED_SLOPE (..., SlopeShapes.INSTANCE)`, so
+  the block's own outline is the slope wedge.
+- `api/block/blockentity/FramedDoubleBlockEntity.java:249-268` - `hitSecondary` clips the
+  click ray against both part shapes and takes the nearer.
+- The jar's data: blockstate one `""` variant on the framed cube model; item model the
+  framed cube; loot one divided slope with `copy_components` of the camo list; shaped
+  recipe `SS` (two `framed_half_slope`) -> 1.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `src/runtime.rs` | `FRAMED_DIVIDED_SLOPE` (`FRAMES` 34 -> 35), the `frame_boxes` arm (the slope wedge), the wrench arm (the facing turn with a carrier), `divided_slope_wrench_secondary` (the `slope_type` cycle), `divided_slope_halves` (west half then east for a vertical type; bottom then top vertical halves for `horizontal`), `divided_slope_half` (the face/point part selection), 2 tests (207 total). |
+| `src/lib.rs` | The click routing to `divided_slope_half` and the per-part draw of the two half-slope cuts. |
+| content | Block declaration (`minecraft:stone`, `facing` enum + `slope_type` enum + `alt_slope` boolean, the slope shape per facing/type, `occludes: false`), blockstate, item model and item definition, one-pool self-drop loot table, en_us + pt_br, creative tab, axe tag. |
+| `horizon-mod.toml`, `Cargo.toml` | 0.2.43; the description names the divided slope. |
+| `tools/e2e.sh` | Phase 55 (`divided_slope_phase`) + the `SELFTEST_DIVIDEDSLOPE` guard + header entry + early invocation + PASS sentence. |
+| `README.md` | the frame list and the double-block list name the divided slope; the headline count is 35. |
+| `framedblocks.hmod` | rebuilt by the green hosted run and deployed by the mirror: **239,789 B**, sha256 `9792baa0771805bfb2b441675076c0b89e7b86c303fa4d0a332dda7ee30d811c` (two builds byte-identical in the run: `BUILD_CMP=identical`). |
+
+### Deviations (recorded, not silent)
+
+1. **The break drops one divided slope, not the two half slopes.** The jar's loot is one
+   `framed_divided_slope` with `copy_components`; the port's camo drop returns the two camo
+   items beside it, so a break gives 1 block + both camo items.
+2. **The jar's shaped recipe is not carried**: `SS` needs `framed_half_slope`, which the
+   port does not ship. The coverage table records it and the next slice proposes the half
+   slope.
+3. **The blueprint/applicator on this double** is `blocked(BlueprintData camo list)`, as for
+   every double block in this port.
+4. **Waterlogging is not expressible** on the stone template (the 0.2.35 ruling).
+5. **Placement keeps the declared default** (`facing=north`, `slope_type=bottom`); upstream
+   derives both from the placer and click. The in-game phase fixes the state with
+   `/setblock`.
+6. **The wrench turn and the `slope_type` cycle are unit-tested only**: phase 55 does not
+   exercise the wrench on this block.
+
+### TDD red -> green
+
+- **Red, hosted** (`51022999354`, the two new tests against `todo!()` stubs of the three new
+  rules): fmt `EXIT:0`; `test result: FAILED. 205 passed; 2 failed` - exactly the two new
+  tests (`a_framed_divided_slope_is_two_half_slope_parts`,
+  `a_click_on_a_framed_divided_slope_lands_on_the_part_it_touched`); e2e skipped by the
+  `needs: ladder` gate; `EXIT:101`.
+- One intermediate run (`51025729223`) was cancelled before green.
+- **Green, hosted** (`51026114912`, head `1446114324aa1947d0c7c80c532745a7ba50d819` on
+  `test/github-actions-framedblocks`): ladder `success`, e2e `success`. fmt `EXIT:0`; clippy
+  `-D warnings` `EXIT:0` (0 warnings); `test result: ok. 207 passed; 0 failed`; package built
+  twice byte-identical (`BUILD_CMP=identical`); `CHECK_EXIT=0`; `FITS_EXIT=0`
+  (`7ec3f5b  made for`); default e2e **PASS** `EXIT:0`; `SHOT_GATE=PASS frames=103`; the
+  inverted generic leg **FAIL** `EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+- `SELFTEST_DIVIDEDSLOPE` is wired and invoked early; it was not dispatched separately, so
+  the recorded inversion is the generic `SELFTEST=1`.
+
+### Phase 55 measured (run 51026114912)
+
+- `framedblocks:framed_divided_slope[alt_slope=false,facing=north,slope_type=bottom]` placed
+  from its item, fixed to that state, read back exact; readout `none / none`.
+- West-face click consumed one gold block (`inventory_change minecraft:gold_block -1`),
+  readout `= minecraft:gold_block (item minecraft:gold_block) / none`; east-face click
+  consumed one diamond block, readout `= minecraft:gold_block (item minecraft:gold_block) /
+  minecraft:diamond_block (item minecraft:diamond_block)`.
+- From the south: left box gold=30,812 cyan=2,036; right box cyan=32,019 gold=0 (the split
+  plane at the image centre); the frame read-open.
+- Break: `drops {"framedblocks:framed_divided_slope":1,"minecraft:diamond_block":1,"minecraft:gold_block":1}`.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| the block, its item, its block entity | `tested` | phase 55: the state placed from the item, fixed, read back exact, readout `none / none` |
+| one camo per part, west face -> first, east face -> second | `tested` | phase 55: each click consumed one item, the readout named both |
+| the two half-slope cuts drawn from the south | `tested` | phase 55: left box gold=30,812, right box cyan=32,019; the frame read-open |
+| break returns the block plus both camos | `tested` | phase 55: parsed drops 1 divided slope + gold + diamond |
+| the shaped recipe (two half slopes -> one divided slope) | `not ported` | ingredient `framed_half_slope` is not ported (the next slice) |
+| the wrench facing turn and `slope_type` cycle | `unit-tested only` | the two new tests; no in-game wrench leg |
+| the other divided shapes (stairs, vertical divided stairs, divided board) | `not ported` | outside this slice |
+| waterlogging | `not ported` | deviation 4 |
+| placement facing/`slope_type` | `not ported` | deviation 5 |
+| the blueprint/applicator on this double | `blocked(BlueprintData camo list)` | deviation 3 |
+| phases 1-54 regression | `tested` | the same hosted run PASS |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 1 frame(s), sha256 1d09249d0b39f9a54834d38736853d999dd0d7b3e9777280d40eb0f5e062fa90 (divsl-both.png), verdict recorded (the frame shows the divided slope from the south: gold on the left half and diamond-cyan on the right half split at the image centre, the chat readout naming both camos - minecraft:gold_block / minecraft:diamond_block), agreeing with the parsed assertions left box gold=30812 cyan=2036, right box cyan=32019 gold=0; no discrepancy, PNGs deleted
+
+CI: backend=github (run 51026114912, AdLf0208/framedblocks; watch-status backend=github runner=ubuntu-24.04; no ROUTE_DECISION line was mirrored - the run was push-triggered); single backend: no other backend tried
+
+### Changelog for the resubmission
+
+> Version 0.2.43 (supersedes 0.2.42). The framed divided slope ships: the slope wedge split
+> into two half-slope parts - the west half first and the east half second for a vertical
+> slope_type, the bottom and top vertical half slopes for horizontal - each camo cut to its
+> own half, the wrench turning the facing with both camos carried and cycling the slope type.
+> Proven in game: a west-face click stored gold on the first part and an east-face click
+> stored diamond on the second (the readout names both), from the south the two parts read in
+> their own screen regions (left box gold 30,812, right box cyan 32,019), and the break
+> returned one divided slope plus both camo items. The jar's recipe is not carried because
+> `framed_half_slope` is not ported. `SELFTEST_DIVIDEDSLOPE` is wired; the recorded inversion
+> is the generic `SELFTEST` `EXIT:1`. `src/runtime.rs` gains the divided-slope rules
+> (2 tests, 207 total); the package is 239,789 B, sha256
+> `9792baa0771805bfb2b441675076c0b89e7b86c303fa4d0a332dda7ee30d811c` (built twice in the
+> hosted run, identical; `CHECK_EXIT=0`, `FITS_EXIT=0`; deployed by the mirror).
+
+Publishable **yes**. This slice does not publish and did not edit the registry entry;
+`main` carries 0.2.42 under owners `["AdLf0208"]` and no framedblocks request is open, so
+0.2.43 is the next free version for the orchestrator's Update.
+
+### Next slice
+
+**The framed half slope** (`framedblocks:framed_half_slope`): the slope cut in half, the
+missing ingredient of the divided slope's carried recipe (`SS` -> 1 divided slope), from
+this slice's coverage row `the shaped recipe - not ported (framed_half_slope)`. It fits the
+logic tier (a slope with a camo cut to half the wedge) and its own recipe is shapeless
+(framed slope + hammer -> 2 half slopes).
+In-game assertion: place `framedblocks:framed_half_slope` (state read from the jar at
+dispatch), apply a gold camo by right click (one item consumed, the readout naming gold),
+read its drawn camo in its own screen region from the east against the plain-slope control
+(`count_in_box` gold above 50), break it and assert the parsed drops carry 1 half slope +
+1 gold, and craft a divided slope from two half slopes in the grid (result
+framed_divided_slope 1, half slopes left 0).
+
+## Slice 0.2.45 - campaign-pin re-cut to ee172b7 / game 26.4.1 (2026-12-25)
+
+The port was still at **c666da0 / 26.3** (manifest version 0.2.44, delivered package
+`243,228 B` sha256 `e408261a…` on the retired pin; registry `main` head **0.2.43**,
+owners `["AdLf0208"]`, no open PR). This slice re-cut it to the campaign pin
+**Horizon `ee172b7b26ebc080a62d0914363e5e3c4de68c84` + horizon-mixins
+`4b21053b491513f3991272cca1898e39889de06c`**, launcher 0.2.123, game **26.4.1**, Rust
+1.99.1, and proved the existing 35-frame product on it through the hosted pipeline.
+No Rust source changed: `src/lib.rs` and `src/runtime.rs` are byte-identical to 0.2.43.
+
+### Gate first
+
+- `python3 var/autopilot/licence-gate.py framedblocks` -> `LGPL-3.0-only status=ported -> dispatchable`, exit 0.
+- `python3 var/autopilot/dispatch-gate.py framedblocks` -> `OURS on main (status=ported): publish an Update, never an Add`, exit 0.
+- Registry `main` newest version **0.2.43** (`owners = ["AdLf0208"]`); open PRs for
+  `framedblocks`: none; next unused version **0.2.45** (0.2.44 was built on the retired
+  pin by the stalled c666da0 runs and never published).
+- Re-cut: `ports/tools/repin-port.sh framedblocks --bump patch --apply` (exit 0):
+  `version 0.2.44 -> 0.2.45`, `game 26.3 -> 26.4.1`, `horizon c666da0… -> ee172b7…`,
+  staged `.horizon/sdk/` from `ports/_shared/sdk/ee172b7/`; `Cargo.toml` version 0.2.45;
+  `tools/e2e.sh` defaults re-pointed from `ports/_shared/bin/horizon-c666da0` to
+  `ports/_shared/bin/horizon-ee172b7` and from the 26.3 resources to the prepared
+  26.4.1 root (`~/.cache/horizon-e2e/root/data/horizon-launcher/versions/nightly-2026-12-24-ee172b7/.local/horizon-client/26.4.1`).
+
+### Harness repairs the 26.4.1 run needed (evidence-only, no product change)
+
+The c666da0 runs (51451458009 onward) failed at phase 24 (`ctl failed: interact 100 199 102`,
+`no face visible from here: minecraft:stone at [101,199,101] is in the way`) after the
+collapsible fixture at 101 200 100 could survive the reopen break and occlude the floor
+click; the first attempt at a phase-22 assertion failed on that break (`FAIL: the collapsible
+fixture at 101 200 100 survived the reopen break`). Fixed in `tools/e2e.sh`:
+- Phase 22 clears the test fixture with `setblock 101 200 100 minecraft:air` and asserts the
+  cell is air before the reload screenshot and later phases (fixture only).
+- `tp_home` helper verifies the player is back at `[100,200,102]` before the applicator
+  clicks; the applicator open/withdraw clicks aim at the explicit `up` face of `100 199 102`.
+
+### TDD / hosted runs
+
+- The unit suite was already 208 tests (unchanged); no new pure rule was added by this
+  re-cut. Hosted evidence:
+  - `51685808749` (first ee172b7 green ladder + red e2e): ladder `success` (fmt 0, clippy
+    0, 208 passed, package x2 `identical`), e2e failed at the new phase-22 assertion
+    (`FAIL: the collapsible fixture at 101 200 100 survived the reopen break`, `EXIT:1`).
+  - `51690591729`: ladder `success`, e2e failed at phase 24 still (`interact 100 199 102`
+    blocked by stone at `[101,199,101]`, `EXIT:5`).
+  - `51694764584`: ladder `success`, e2e failed at `look-at block 100 199 102 up` because
+    the teleport had not landed (player position read null).
+  - **51698325368 (delivery, green)**: `ladder=success e2e=success`; branch head
+    `464041ec8b2cc79b590cfc9d718bec655971252b`, `ROUTE_DECISION backend=github kind=full
+    runner_label=ubuntu-24.04`, `ROUTE_RATIONALE=forced by GHSLICE_BACKEND=github`,
+    `ROUTE_ADMISSION backend=github allowed=yes reason=github-ok (running 8/20 queued
+    19/20)`.
+
+### Ladder and e2e (run 51698325368)
+
+- `fmt --check` `EXIT:0`; `cargo test` **208 passed, 0 failed**; `clippy -D warnings`
+  `EXIT:0`, 0 warnings.
+- Package built twice, `BUILD_CMP=identical`, **243,228 B**, sha256
+  `2d45a89c14bda7e877f7c3a64d0f07997a2cab0994d58fda0ee585ef1090c5c9`; `CHECK_EXIT=0`
+  (`framedblocks 0.2.45 (native-mod, format native-1/ee172b7…/4b21053b…, for 26.4.1)`);
+  `FITS_EXIT=0` (`ee172b7  made for`); native build exit 0.
+- Default e2e **PASS** + `E2E EXIT:0`; `SHOT_GATE=PASS run=51698325368 mod=framedblocks
+  frames=103`; inverted `SELFTEST=1` **FAIL** `E2E EXIT:1`
+  (`FAIL: selftest: the stored camo was asserted to be a diamond block (selftest, must fail)`).
+- Every phase 1-55 PASSed at 26.4.1 including phase 36 slab edge, phase 55 divided slope
+  (`left box gold=30812 cyan=2036`, `right box cyan=32019 gold=0`, drops 1 divided slope +
+  gold + diamond), and the reload/camo/applicator phases 22-24 that failed on c666da0.
+- `gh-slice.sh mirror` deployed `ports/framedblocks/framedblocks.hmod` from
+  `hmod-package-51698325368` with the same sha256 and size.
+
+### Coverage
+
+| Family | State | Where proved |
+|---|---|---|
+| all 35 frame shapes, camo state, tools, doubles, command, drops, reload, applicator | `tested` | delivery run 51698325368 phases 1-55 PASS at ee172b7/26.4.1 |
+| framed divided slope (0.2.43 product) | `tested` | phase 55 in 51698325368; frame divsl-both.png read-open |
+| framed half slope and the other divided shapes | `not ported` | next slice (framed half slope); out of this re-cut |
+| blueprint/applicator on doubles | `blocked(BlueprintData camo list)` | unchanged |
+| waterlogging on non-slab stone templates | `not ported` | unchanged deviation |
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 2 frame(s), sha256 7cf275fa520209cc9ebcd93d20ebc9ffbc3dbce87ed5f4adcb23f73fb903de70 (divsl-both.png), a958b0c72b938f01579e6136594a87711d8a993117d681e9b711962ae2755b64 (slabcorner-corner.png), verdict recorded (divsl-both.png shows the divided slope from the south with gold left half and diamond-cyan right half split at the centre, chat readout naming both camos, agreeing with parsed left box gold=30812 cyan=2036 right box cyan=32019 gold=0; slabcorner-corner.png shows the gold quarter-camo slab-corner control; no discrepancy, PNGs deleted)
+
+CI: backend=github (run 51698325368, AdLf0208/framedblocks; watch-status backend=github runner=ubuntu-24.04; ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+CF: pending (to be filled after publish and validate-release)

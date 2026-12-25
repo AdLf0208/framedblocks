@@ -7,8 +7,8 @@
 //
 // A framed block stores a camo: another block's state, whose model the client
 // draws in the frame's place (`FramedBlockEntity.camoContainer`,
-// `AbstractFramedBlock.getAppearance`). This port ships eighteen frames
-// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar,post,slab_edge,slab_corner,half_pillar}`),
+// `AbstractFramedBlock.getAppearance`). This port ships twenty-one frames
+// (`framedblocks:framed_{cube,slab,stairs,fence,fence_gate,bouncy_cube,redstone_block,slope,slope_panel,extended_slope_panel,panel,double_panel,corner_pillar,pillar,post,slab_edge,slab_corner,half_pillar,threeway_corner_pillar,pillar_socket,split_pillar_socket}`),
 // each of which wears the camo cut to its own shape (see [`frame_boxes`]), and block camos:
 //
 // - a right click with a block item on an empty frame takes the item's block
@@ -81,8 +81,80 @@ pub const FRAMED_SLAB_CORNER: &str = "framedblocks:framed_slab_corner";
 /// pillar's cross-section over the half toward its facing, whose state
 /// carries the six-direction `facing` only.
 pub const FRAMED_HALF_PILLAR: &str = "framedblocks:framed_half_pillar";
+/// The threeway corner pillar frame
+/// (`FBContent.BLOCK_FRAMED_THREEWAY_CORNER_PILLAR`): three quadrants —
+/// one full-height, the two diagonal neighbours at its half — whose
+/// state carries `facing` and `top`.
+pub const FRAMED_THREEWAY_CORNER_PILLAR: &str = "framedblocks:framed_threeway_corner_pillar";
+/// The pillar socket frame (`FBContent.BLOCK_FRAMED_PILLAR_SOCKET`):
+/// a slab plate with the pillar column seated in it, whose state
+/// carries the six-direction `facing` only.
+pub const FRAMED_PILLAR_SOCKET: &str = "framedblocks:framed_pillar_socket";
+/// The split pillar socket frame (`FBContent.BLOCK_FRAMED_SPLIT_PILLAR_SOCKET`):
+/// a double block of a slab (on a Y facing) or a panel (horizontal) beside a
+/// half pillar seated in it, whose state carries the six-direction `facing`
+/// only and whose two parts carry one camo each.
+pub const FRAMED_SPLIT_PILLAR_SOCKET: &str = "framedblocks:framed_split_pillar_socket";
+/// The double slope frame (`FBContent.BLOCK_FRAMED_DOUBLE_SLOPE`): two slopes
+/// back to back, a full cube carrying two camos, whose state carries
+/// `facing` and `slope_type` (bottom/top/horizontal).
+pub const FRAMED_DOUBLE_SLOPE: &str = "framedblocks:framed_double_slope";
+/// The double stairs frame (`FBContent.BLOCK_FRAMED_DOUBLE_STAIRS`).
+pub const FRAMED_DOUBLE_STAIRS: &str = "framedblocks:framed_double_stairs";
+/// The vertical double stairs frame
+/// (`FBContent.BLOCK_FRAMED_VERTICAL_DOUBLE_STAIRS`): two vertical stairs parts,
+/// a full cube carrying two camos.
+pub const FRAMED_VERTICAL_DOUBLE_STAIRS: &str = "framedblocks:framed_vertical_double_stairs";
+/// The vertical stairs frame (`FBContent.BLOCK_FRAMED_VERTICAL_STAIRS`): one
+/// vertical stairs wedge whose state carries `facing` and `stairs_type`, the
+/// type read from the neighbouring stairs on placement and on neighbour
+/// change (`getStateFromContext`).
+pub const FRAMED_VERTICAL_STAIRS: &str = "framedblocks:framed_vertical_stairs";
+/// The centered panel frame (`FBContent.BLOCK_FRAMED_CENTERED_PANEL`): an
+/// 8-texel panel centred in the block, whose state carries `facing` with
+/// only the two values `FramedProperties.FACING_NE` allows (north, east).
+pub const FRAMED_CENTERED_PANEL: &str = "framedblocks:framed_centered_panel";
+/// The centered slab frame (`FBContent.BLOCK_FRAMED_CENTERED_SLAB`): the
+/// horizontal slab centred vertically (`BlockType.java:274`:
+/// `Block.box(0, 4, 0, 16, 12, 16)`), with no state properties at all.
+pub const FRAMED_CENTERED_SLAB: &str = "framedblocks:framed_centered_slab";
+/// The double slab frame (`FBContent.BLOCK_FRAMED_DOUBLE_SLAB`): the two
+/// framed slabs back to back, a full cube carrying one camo per half, whose
+/// state has no properties.
+pub const FRAMED_DOUBLE_SLAB: &str = "framedblocks:framed_double_slab";
+/// The adjustable double slab frame (`FBContent.BLOCK_FRAMED_ADJ_DOUBLE_SLAB`):
+/// the double slab whose split height is adjustable, stored in its block
+/// entity (`FramedAdjustableDoubleBlockEntity.firstHeight`), no properties.
+pub const FRAMED_ADJ_DOUBLE_SLAB: &str = "framedblocks:framed_adj_double_slab";
+/// The adjustable double panel frame
+/// (`FBContent.BLOCK_FRAMED_ADJ_DOUBLE_PANEL`): the double panel whose split
+/// height is adjustable, stored in the same block entity as the adjustable
+/// double slab's, with `facing` naming the horizontal split axis.
+pub const FRAMED_ADJ_DOUBLE_PANEL: &str = "framedblocks:framed_adj_double_panel";
+/// The collapsible frame (`FBContent.BLOCK_FRAMED_COLLAPSIBLE_BLOCK`): a cube
+/// whose one face is pushed in by four vertex offsets stored in its block
+/// entity, with the collapsed side and the split-line toggle in its state.
+pub const FRAMED_COLLAPSIBLE_BLOCK: &str = "framedblocks:framed_collapsible_block";
+/// The divided panel frame (`FBContent.BLOCK_FRAMED_DIVIDED_PANEL_HORIZONTAL`):
+/// the half-depth panel split into two camo parts by a horizontal plane, whose
+/// state carries `facing` only.
+pub const FRAMED_DIVIDED_PANEL_HORIZONTAL: &str = "framedblocks:framed_divided_panel_horizontal";
+/// The divided panel frame (`FBContent.BLOCK_FRAMED_DIVIDED_PANEL_VERTICAL`):
+/// the half-depth panel split into two camo parts by a vertical plane along
+/// its `facing`, the two parts being corner pillars, whose state carries
+/// `facing` only.
+pub const FRAMED_DIVIDED_PANEL_VERTICAL: &str = "framedblocks:framed_divided_panel_vertical";
+/// The divided slab frame (`FBContent.BLOCK_FRAMED_DIVIDED_SLAB`): the slab
+/// split along its `facing` axis into two camo parts, the two parts being
+/// slab edges, whose state carries `facing` and `top`.
+pub const FRAMED_DIVIDED_SLAB: &str = "framedblocks:framed_divided_slab";
+/// The divided slope frame (`FBContent.BLOCK_FRAMED_DIVIDED_SLOPE`): the
+/// slope split into two camo parts, the two parts being half slopes, whose
+/// state carries `facing`, `slope_type` (bottom/top/horizontal) and
+/// `alt_slope`.
+pub const FRAMED_DIVIDED_SLOPE: &str = "framedblocks:framed_divided_slope";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 18] = [
+pub const FRAMES: [&str; 35] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -101,6 +173,23 @@ pub const FRAMES: [&str; 18] = [
     FRAMED_SLAB_CORNER,
     FRAMED_HALF_PILLAR,
     FRAMED_SLAB_EDGE,
+    FRAMED_THREEWAY_CORNER_PILLAR,
+    FRAMED_PILLAR_SOCKET,
+    FRAMED_SPLIT_PILLAR_SOCKET,
+    FRAMED_DOUBLE_SLOPE,
+    FRAMED_DOUBLE_STAIRS,
+    FRAMED_VERTICAL_DOUBLE_STAIRS,
+    FRAMED_VERTICAL_STAIRS,
+    FRAMED_CENTERED_PANEL,
+    FRAMED_CENTERED_SLAB,
+    FRAMED_DOUBLE_SLAB,
+    FRAMED_ADJ_DOUBLE_SLAB,
+    FRAMED_ADJ_DOUBLE_PANEL,
+    FRAMED_COLLAPSIBLE_BLOCK,
+    FRAMED_DIVIDED_PANEL_HORIZONTAL,
+    FRAMED_DIVIDED_PANEL_VERTICAL,
+    FRAMED_DIVIDED_SLAB,
+    FRAMED_DIVIDED_SLOPE,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -172,6 +261,15 @@ pub const CAMO_ITEM_TAG: &str = "CamoItem";
 pub const CAMO_TWO_TAG: &str = "CamoTwo";
 /// The double panel's second camo item entry.
 pub const CAMO_ITEM_TWO_TAG: &str = "CamoItemTwo";
+/// The adjustable double slab's split height entry in its block entity
+/// (`FramedAdjustableDoubleBlockEntity.firstHeight`, 1..=15, default 8).
+pub const FIRST_HEIGHT_TAG: &str = "first_height";
+/// The adjustable double slab's split height range and default
+/// (`FramedAdjustableDoubleBlockEntity.MIN_PART_HEIGHT`, `MAX_PART_HEIGHT`,
+/// `CENTER_PART_HEIGHT`).
+pub const ADJUSTABLE_SLAB_MIN_HEIGHT: i32 = 1;
+pub const ADJUSTABLE_SLAB_MAX_HEIGHT: i32 = 15;
+pub const ADJUSTABLE_SLAB_CENTRE_HEIGHT: i32 = 8;
 
 /// What a player holds when right-clicking a framed block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +302,38 @@ pub fn is_frame_block(block: &str) -> bool {
 /// shapes whose camo carries the aux frame overlay.
 pub fn is_marked_cube(block: &str) -> bool {
     MARKED_CUBES.contains(&block)
+}
+
+/// The frames whose content template declares `waterlogged`, so their state
+/// can hold water: the slab, stairs, fence, fence gate and double stairs
+/// (`minecraft:oak_slab`, `oak_stairs`, `oak_fence`, `oak_fence_gate` and
+/// `oak_stairs`). Every other frame's template has no such property, and
+/// declaring one would not make it hold water: that is the block class's
+/// `SimpleWaterloggedBlock` interface (a bucket refuses a state without it,
+/// `horizon-world/src/level/buckets.rs`), which a content mod cannot add.
+pub const WATERLOGGABLE_FRAMES: [&str; 5] = [
+    FRAMED_SLAB,
+    FRAMED_STAIRS,
+    FRAMED_FENCE,
+    FRAMED_FENCE_GATE,
+    FRAMED_DOUBLE_STAIRS,
+];
+
+/// The `waterlogged` value a placed frame's state must carry, from the value
+/// the template's own placement wrote (`None` where its state has no such
+/// property): the template's answer stands everywhere except the double
+/// stairs, whose upstream block removes `WATERLOGGED` entirely
+/// (`FramedDoubleStairsBlock.java:41-44`) although the kept template state
+/// still carries it - so it must always read false there.
+pub fn placed_waterlogged(block: &str, template: Option<bool>) -> Option<bool> {
+    let template = template?;
+    if !WATERLOGGABLE_FRAMES.contains(&block) {
+        return None;
+    }
+    if block == FRAMED_DOUBLE_STAIRS {
+        return Some(false);
+    }
+    Some(template)
 }
 
 /// The aux frame sprite a block wears over its camo, if any: a marked cube
@@ -277,8 +407,11 @@ pub struct FrameSpin {
     pub carrier: Option<Spin>,
 }
 
-/// The value a horizontal facing takes after a quarter turn (`Direction.rotateY`).
-fn turn_horizontal(value: &str, spin: Spin) -> &'static str {
+/// The value a horizontal facing takes after a quarter turn
+/// (`Direction.rotateY`): the wrench turn, the vertical stairs' left
+/// neighbour and the vertical stairs placement all read it.
+#[must_use]
+pub fn turn_horizontal(value: &str, spin: Spin) -> &'static str {
     match (value, spin) {
         ("north", Spin::Clockwise) | ("south", Spin::Counterclockwise) => "east",
         ("east", Spin::Clockwise) | ("west", Spin::Counterclockwise) => "south",
@@ -321,8 +454,11 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// the wrench-mode toggle this port has deferred globally is ported. The
 /// slab edge's PRIMARY/SECONDARY pair is identical
 /// (`FramedSlabEdgeBlock.rotate:53-58`, notify `:71-73` the mode
-/// default), its SECONDARY cycle being [`slab_edge_wrench_secondary`].
-/// The
+/// default), its SECONDARY cycle being [`slab_edge_wrench_secondary`],
+/// and so is the threeway corner pillar's
+/// (`FramedThreewayCornerPillarBlock.rotate:45-50`, notify `:63-65` the
+/// mode default), its SECONDARY cycle being
+/// [`threeway_wrench_secondary`]. The
 /// half pillar (`FramedHalfPillarBlock.rotate:51-53`) cycles its
 /// six-direction `facing` in both modes (`RotationDirection.cycle`, the
 /// DOWN, UP, NORTH, SOUTH, WEST, EAST order) and never notifies (no
@@ -330,6 +466,20 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// too — unlike the corner pillar's horizontal turn with a carrier.
 pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Option<FrameSpin> {
     match block {
+        FRAMED_CENTERED_PANEL => {
+            // `FramedCenteredPanelBlock.rotate`: `state.cycle(FACING_NE)` over
+            // its two values (north <-> east), and the notify is the mode
+            // default, so the camo carrier turns with the frame.
+            let next = match prop_value(props, "facing") {
+                Some("north") => "east",
+                Some("east") => "north",
+                _ => return None,
+            };
+            Some(FrameSpin {
+                writes: vec![("facing".to_owned(), next.to_owned())],
+                carrier: Some(spin),
+            })
+        }
         FRAMED_STAIRS
         | FRAMED_FENCE_GATE
         | FRAMED_SLOPE
@@ -337,9 +487,19 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_EXTENDED_SLOPE_PANEL
         | FRAMED_PANEL
         | FRAMED_DOUBLE_PANEL
+        | FRAMED_ADJ_DOUBLE_PANEL
+        | FRAMED_DIVIDED_PANEL_HORIZONTAL
+        | FRAMED_DIVIDED_PANEL_VERTICAL
+        | FRAMED_DIVIDED_SLAB
+        | FRAMED_DIVIDED_SLOPE
+        | FRAMED_DOUBLE_SLOPE
+        | FRAMED_DOUBLE_STAIRS
+        | FRAMED_VERTICAL_DOUBLE_STAIRS
+        | FRAMED_VERTICAL_STAIRS
         | FRAMED_CORNER_PILLAR
         | FRAMED_SLAB_EDGE
-        | FRAMED_SLAB_CORNER => {
+        | FRAMED_SLAB_CORNER
+        | FRAMED_THREEWAY_CORNER_PILLAR => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -361,7 +521,7 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
                 carrier: None,
             })
         }
-        FRAMED_HALF_PILLAR => {
+        FRAMED_HALF_PILLAR | FRAMED_PILLAR_SOCKET | FRAMED_SPLIT_PILLAR_SOCKET => {
             const ORDER: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
             let at = ORDER
                 .iter()
@@ -415,6 +575,41 @@ pub fn slab_corner_wrench_secondary(top: bool) -> FrameSpin {
 /// the air) is the standing global deviation: this port's wrench has
 /// no mode component, so PRIMARY is the only reachable mode in game.
 pub fn slab_edge_wrench_secondary(top: bool) -> FrameSpin {
+    FrameSpin {
+        writes: vec![(
+            "top".to_owned(),
+            if top { "false" } else { "true" }.to_owned(),
+        )],
+        carrier: None,
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a framed divided slab
+/// (`FramedDividedSlabBlock.java:51-56`: PRIMARY turns the facing, SECONDARY
+/// cycles `TOP`), never notifying the block entity (the mode default is
+/// TriState.FALSE for SECONDARY, `WrenchRotationMode.java:50-55`), so the camo
+/// carriers stay put. The mode toggle itself (sneak-use the wrench in the
+/// air) is the standing global deviation: this port's wrench has no mode
+/// component, so PRIMARY is the only reachable mode in game.
+pub fn divided_slab_wrench_secondary(top: bool) -> FrameSpin {
+    FrameSpin {
+        writes: vec![(
+            "top".to_owned(),
+            if top { "false" } else { "true" }.to_owned(),
+        )],
+        carrier: None,
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a framed threeway corner
+/// pillar (`FramedThreewayCornerPillarBlock.java:45-50`): cycle `TOP`,
+/// and never notify the block entity (the mode default is
+/// TriState.FALSE for SECONDARY, `WrenchRotationMode.java:50-55`,
+/// returned at `:63-65`), so the camo carrier stays put. The mode
+/// toggle itself (sneak-use the wrench in the air) is the standing
+/// global deviation: this port's wrench has no mode component, so
+/// PRIMARY is the only reachable mode in game.
+pub fn threeway_wrench_secondary(top: bool) -> FrameSpin {
     FrameSpin {
         writes: vec![(
             "top".to_owned(),
@@ -519,6 +714,58 @@ pub fn slab_edge_placement(
         _ => return None,
     };
     Some((facing, top))
+}
+
+/// The facing and half a placed framed threeway corner pillar takes
+/// from the placer's horizontal direction, the clicked face and the
+/// absolute click point (`FramedThreewayCornerPillarBlock
+/// .getStateForPlacement:36-42`: `withHalfFacing()` then `withTop()`,
+/// `PlacementStateBuilder.java:228-245,262-287`). On a Y face the
+/// placer's direction picks the facing, turned clockwise when the
+/// click falls past the half along that clockwise direction
+/// (`fractionInDir(click, dir.getClockWise()) > .5`); UP is the bottom
+/// half, DOWN the top. On a vertical face the rule is
+/// `withHalfOrHorizontalFacing` (`:181-195`) — byte-for-byte the slab
+/// corner's shipped vertical arm ([`slab_corner_placement`]) — and the
+/// clicked vertical half picks TOP. `None` for a placer direction or
+/// face that is neither; the glue then writes nothing and the
+/// north/false default stands.
+pub fn threeway_placement(
+    player_facing: &str,
+    face: &str,
+    click: [f64; 3],
+) -> Option<(&'static str, bool)> {
+    match face {
+        "up" | "down" => {
+            let dir = match player_facing {
+                "north" => "north",
+                "south" => "south",
+                "east" => "east",
+                "west" => "west",
+                _ => return None,
+            };
+            let clockwise = match dir {
+                "north" => "east",
+                "east" => "south",
+                "south" => "west",
+                _ => "north",
+            };
+            let (coord, positive) = match clockwise {
+                "north" => (click[2], false),
+                "south" => (click[2], true),
+                "west" => (click[0], false),
+                _ => (click[0], true),
+            };
+            let facing = if fraction_in_dir(coord, positive) > 0.5 {
+                clockwise
+            } else {
+                dir
+            };
+            Some((facing, face == "down"))
+        }
+        "north" | "south" | "east" | "west" => slab_corner_placement(face, click),
+        _ => None,
+    }
 }
 
 /// Whether a property's legal values are exactly an axis's (`x`, `y`, `z`):
@@ -981,14 +1228,75 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         FRAMED_PANEL => panel(&get("facing")),
         FRAMED_CORNER_PILLAR => corner_pillar(&get("facing")),
         FRAMED_SLAB_EDGE => slab_edge(&get("facing"), flag("top")),
+        FRAMED_THREEWAY_CORNER_PILLAR => threeway_corner_pillar(&get("facing"), flag("top")),
         FRAMED_SLAB_CORNER => slab_corner(&get("facing"), flag("top")),
         FRAMED_PILLAR => pillar(&get("axis")),
         FRAMED_POST => post(&get("axis")),
         FRAMED_HALF_PILLAR => half_pillar(&get("facing")),
+        FRAMED_PILLAR_SOCKET | FRAMED_SPLIT_PILLAR_SOCKET => pillar_socket(&get("facing")),
         // The double panel's own shape is the full cube (`Shapes.block()`,
         // `BlockType.java:85`); its two camos are cut to the two half panels
         // by [`double_panel_halves`].
         FRAMED_DOUBLE_PANEL => vec![FULL],
+        // The double slope's two parts union to the full cube
+        // (`BlockType.java:46` `Shapes.block()`); each camo is cut to its own
+        // slope by [`double_slope_halves`].
+        FRAMED_DOUBLE_SLOPE => vec![FULL],
+        // The double stairs' two parts union to the full cube
+        // (`BlockType.java:92`, `getShape:62-64`); each camo is cut to its
+        // own part by [`double_stairs_halves`].
+        FRAMED_DOUBLE_STAIRS => vec![FULL],
+        // The vertical double stairs' two parts are vertical-stairs camo
+        // sources (they overlap and leave a quarter uncovered); the block's
+        // own shape is the full cube (`getShape` of the vertical stairs
+        // family), and each camo is cut to its own part by
+        // [`vertical_double_stairs_halves`].
+        FRAMED_VERTICAL_DOUBLE_STAIRS => vec![FULL],
+        // The vertical stairs' own shape is its `stairs_type` wedge turned
+        // to `facing` (`VerticalStairsShapes.java:20-75`); the camo is cut
+        // to exactly these boxes.
+        FRAMED_VERTICAL_STAIRS => vertical_stairs(&get("facing"), &get("stairs_type")),
+        FRAMED_CENTERED_PANEL => centered_panel(&get("facing")),
+        // The centered slab's static shape (`BlockType.java:274`:
+        // `Block.box(0, 4, 0, 16, 12, 16)`): a horizontal slab centred
+        // vertically, no state to read.
+        FRAMED_CENTERED_SLAB => vec![([0.0, 4.0, 0.0], [16.0, 12.0, 16.0])],
+        // The double slab's own shape is the full cube, the union of its two
+        // slab parts (`BlockType.java:78` `Shapes.block()`); each camo is cut
+        // to its own half by [`double_slab_halves`].
+        FRAMED_DOUBLE_SLAB => vec![FULL],
+        // The adjustable double slab's own shape is the full cube too
+        // (`BlockType.java:79` `Shapes.block()`); each camo is cut to its own
+        // part by [`adjustable_double_halves`], at the stored height.
+        FRAMED_ADJ_DOUBLE_SLAB => vec![FULL],
+        // The adjustable double panel's own shape is the full cube as well
+        // (`BlockType.FRAMED_ADJ_DOUBLE_PANEL`: `Shapes.block()`); its two
+        // parts split along its horizontal `facing`.
+        FRAMED_ADJ_DOUBLE_PANEL => vec![FULL],
+        // The collapsible's own shape follows its stored vertex offsets
+        // (`FramedCollapsibleBlock.getShape`), which a static content shape
+        // cannot read: the declaration keeps the full cube and the drawn
+        // surface is [`collapsible_quads`].
+        FRAMED_COLLAPSIBLE_BLOCK => vec![FULL],
+        // The divided panel's own shape is the half-depth panel
+        // (`BlockType.java:88-89`, `CommonShapes.PANEL_GENERATOR`); each camo
+        // is cut to its own part by [`divided_panel_halves`] (horizontal) or
+        // [`divided_vertical_halves`] (vertical).
+        FRAMED_DIVIDED_PANEL_HORIZONTAL | FRAMED_DIVIDED_PANEL_VERTICAL => panel(&get("facing")),
+        // The divided slab's own shape is the slab half `top` names
+        // (`BlockType.java:81`: `CommonShapes.SLAB_GENERATOR`); each camo is
+        // cut to its own part by [`divided_slab_halves`].
+        FRAMED_DIVIDED_SLAB => {
+            if flag("top") {
+                vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])]
+            } else {
+                vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])]
+            }
+        }
+        // The divided slope's own shape is the slope wedge
+        // (`BlockType.java:49`: `SlopeShapes.INSTANCE`); each camo is cut to
+        // its own half by [`divided_slope_halves`].
+        FRAMED_DIVIDED_SLOPE => slope(&get("facing"), &get("slope_type")),
         _ => vec![FULL],
     }
 }
@@ -1149,6 +1457,60 @@ fn slope(facing: &str, slope_type: &str) -> Vec<Cuboid> {
         .collect()
 }
 
+/// The intersection of two boxes, or `None` when they do not overlap in
+/// volume (a shared face plane is not an overlap).
+fn intersect(a: Cuboid, b: Cuboid) -> Option<Cuboid> {
+    let from = [a.0[0].max(b.0[0]), a.0[1].max(b.0[1]), a.0[2].max(b.0[2])];
+    let to = [a.1[0].min(b.1[0]), a.1[1].min(b.1[1]), a.1[2].min(b.1[2])];
+    (from[0] < to[0] && from[1] < to[1] && from[2] < to[2]).then_some((from, to))
+}
+
+/// One half of a slope: the slope wedge cut by the panel on its west
+/// (`right=false`) or east (`right=true`) side and turned to `facing`
+/// (`HalfSlopeShapes`: `SlopeShapes` intersected with `CommonShapes.PANEL`
+/// WEST/EAST, rotated from north).
+fn half_slope(facing: &str, slope_type: &str, right: bool) -> Vec<Cuboid> {
+    let panel = if right {
+        ([8.0, 0.0, 0.0], [16.0, 16.0, 16.0])
+    } else {
+        ([0.0, 0.0, 0.0], [8.0, 16.0, 16.0])
+    };
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    slope("north", slope_type)
+        .into_iter()
+        .filter_map(|band| intersect(band, panel))
+        .map(|cuboid| turn(cuboid, turns))
+        .collect()
+}
+
+/// One half of a horizontal slope: the horizontal wedge cut by the bottom
+/// (`top=false`) or top (`top=true`) slab and turned to `facing`
+/// (`VerticalHalfSlopeShapes`: `SlopeShapes` HORIZONTAL intersected with
+/// `CommonShapes.SLAB`, rotated from north).
+fn vertical_half_slope(facing: &str, top: bool) -> Vec<Cuboid> {
+    let slab = if top {
+        ([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])
+    } else {
+        ([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])
+    };
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    slope("north", "horizontal")
+        .into_iter()
+        .filter_map(|band| intersect(band, slab))
+        .map(|cuboid| turn(cuboid, turns))
+        .collect()
+}
+
 /// A slope panel's wedge (`SlopePanelShapes`: upstream's voxel shape is two
 /// overlapping boxes — a full-height band a quarter deep, and a bottom-half
 /// band a half deep — returned here disjoint, as the bottom band plus the
@@ -1256,6 +1618,18 @@ fn panel(facing: &str) -> Vec<Cuboid> {
     vec![turn(([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]), turns)]
 }
 
+/// A framed centered panel (`CenteredPanelShapes.generate`: `Block.box(0, 0,
+/// 4, 16, 16, 12)` for NORTH and `Block.box(4, 0, 0, 12, 16, 16)` for EAST, the
+/// only two values the state's `FACING_NE` carries). The camo is cut to this
+/// same centred band upstream. An unrecognised facing reads as north, the
+/// placed default.
+fn centered_panel(facing: &str) -> Vec<Cuboid> {
+    match facing {
+        "east" => vec![([4.0, 0.0, 0.0], [12.0, 16.0, 16.0])],
+        _ => vec![([0.0, 0.0, 4.0], [16.0, 16.0, 12.0])],
+    }
+}
+
 /// A framed corner pillar (`CommonShapes.CORNER_PILLAR`,
 /// `api/shapes/CommonShapes.java:36-39`: `Block.box(0,0,0,8,16,8)` for
 /// NORTH — the northwest quarter, its first outer face north and the
@@ -1315,6 +1689,35 @@ fn slab_edge(facing: &str, top: bool) -> Vec<Cuboid> {
     vec![turn(([0.0, y0, 0.0], [16.0, y1, 8.0]), turns)]
 }
 
+/// A framed threeway corner pillar (`ThreewayCornerPillarShapes.java:17-30`
+/// over the vertical-stairs TOP_BOTH/BOTTOM_BOTH shapes,
+/// `VerticalStairsShapes.java:31-35,47-51` registered from SOUTH at
+/// `:59,62`, so the NORTH shapes are their 180-degree turns): a
+/// full-height NW quadrant plus the NE and SW diagonal quadrants at
+/// the half `TOP` selects, turned by `facing` with the corner
+/// pillar's horizontal rotations (`ShapeUtils.java:324-340`); the
+/// remaining SE quadrant is missing. The camo is cut to these boxes
+/// upstream (`TemplateSpecs.java:43`, the top/bottom horizontal
+/// facing spec). An unrecognised facing reads as north and an absent
+/// `top` as the bottom-half diagonals, the placed defaults
+/// (`FramedThreewayCornerPillarBlock.java:26`).
+fn threeway_corner_pillar(facing: &str, top: bool) -> Vec<Cuboid> {
+    let turns = match facing {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    // TOP_BOTH (top=true) carries the diagonal halves at the bottom,
+    // BOTTOM_BOTH (top=false) at the top.
+    let (y0, y1) = if top { (0.0, 8.0) } else { (8.0, 16.0) };
+    vec![
+        turn(([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]), turns),
+        turn(([8.0, y0, 0.0], [16.0, y1, 8.0]), turns),
+        turn(([0.0, y0, 8.0], [8.0, y1, 16.0]), turns),
+    ]
+}
+
 /// A framed pillar (`PillarShapes.PILLAR`, `common/data/shapes/pillar/
 /// PillarShapes.java:15,21-39`: thickness 8 gives min 4, max 12, so the
 /// central 8x8 column `Block.box(0,4,4,16,12,12)` for X,
@@ -1368,6 +1771,42 @@ fn half_pillar(facing: &str) -> Vec<Cuboid> {
     }]
 }
 
+/// A framed pillar socket (`PillarSocketShapes.java:23-31`): the DOWN
+/// shape is the bottom slab OR-ed with the pillar column in the upper
+/// half; UP is its 180-degree turn about X (top slab, column below);
+/// NORTH is its X-axis quarter turn (plate on the north side, column
+/// pointing south); SOUTH the opposite X turn; EAST/WEST the Y turns
+/// of NORTH (`makeHorizontalRotations`, the port's `turn` convention).
+/// An unrecognised facing reads as north, the placed default.
+fn pillar_socket(facing: &str) -> Vec<Cuboid> {
+    match facing {
+        "down" => vec![
+            ([0.0, 0.0, 0.0], [16.0, 8.0, 16.0]),
+            ([4.0, 8.0, 4.0], [12.0, 16.0, 12.0]),
+        ],
+        "up" => vec![
+            ([0.0, 8.0, 0.0], [16.0, 16.0, 16.0]),
+            ([4.0, 0.0, 4.0], [12.0, 8.0, 12.0]),
+        ],
+        "south" => vec![
+            ([0.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+            ([4.0, 4.0, 0.0], [12.0, 12.0, 8.0]),
+        ],
+        "east" => {
+            let north = pillar_socket("north");
+            north.iter().map(|b| turn(*b, 1)).collect()
+        }
+        "west" => {
+            let north = pillar_socket("north");
+            north.iter().map(|b| turn(*b, 3)).collect()
+        }
+        _ => vec![
+            ([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+            ([4.0, 4.0, 8.0], [12.0, 12.0, 16.0]),
+        ],
+    }
+}
+
 /// The facing a placed framed half pillar takes from the face it was
 /// clicked on (`FramedHalfPillarBlock.getStateForPlacement`, `:43-48`:
 /// `withTargetFacing()` — the opposite of the clicked face,
@@ -1401,6 +1840,21 @@ pub fn pillar_axis_for_face(face: &str) -> &'static str {
     }
 }
 
+/// The facing a placed framed centered panel takes from the placer's
+/// horizontal direction (`FramedCenteredPanelBlock.getStateForPlacement`:
+/// `getHorizontalDirection()`, with SOUTH and WEST replaced by their
+/// opposite), so the `FACING_NE` state only ever holds north or east.
+/// `None` for a direction that is neither horizontal, when the placement
+/// writes nothing.
+#[must_use]
+pub fn centered_panel_facing(player_facing: &str) -> Option<&'static str> {
+    match player_facing {
+        "north" | "south" => Some("north"),
+        "east" | "west" => Some("east"),
+        _ => None,
+    }
+}
+
 /// Which half of a double panel a click landed on: the first half is the
 /// panel turned by the block's `facing`, the second the panel turned by its
 /// opposite (`DoubleBlockParts.stateOne/stateTwo`,
@@ -1413,8 +1867,10 @@ pub enum DoubleHalf {
     Second,
 }
 
-/// The horizontal direction opposite `facing`, or `""` for none of the four.
-fn opposite_horizontal(facing: &str) -> &'static str {
+/// The horizontal direction opposite `facing`, or `""` for none of the four
+/// (`Direction.getOpposite`).
+#[must_use]
+pub fn opposite_horizontal(facing: &str) -> &'static str {
     match facing {
         "north" => "south",
         "south" => "north",
@@ -1433,6 +1889,717 @@ pub fn double_panel_halves(facing: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
     (panel(facing), panel(opposite_horizontal(facing)))
 }
 
+/// The two camo cuts of a double slab: the bottom slab first, the top slab
+/// second (`calculateParts`, `FramedDoubleSlabBlock.java:35-43`).
+#[must_use]
+pub fn double_slab_halves() -> (Vec<Cuboid>, Vec<Cuboid>) {
+    (
+        vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])],
+        vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])],
+    )
+}
+
+/// Which half of a double slab the click on `face` at the local point `local`
+/// (fractions of the block) touched. Upstream clips the click ray against both
+/// part shapes and takes the nearer (`hitSecondary`,
+/// `FramedDoubleBlockEntity.java:249-275`); the pin's click carries the face
+/// and the hit point but no ray, so the point stands in for the clip - they
+/// differ only exactly on the plane between the two parts, where the first is
+/// answered.
+#[must_use]
+pub fn double_slab_half(face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    match face {
+        [0, 1, 0] => DoubleHalf::Second,
+        [0, -1, 0] => DoubleHalf::First,
+        _ if local[1] >= 0.5 => DoubleHalf::Second,
+        _ => DoubleHalf::First,
+    }
+}
+
+/// The two camo cuts of a divided panel (horizontal): the lower slab edge
+/// first, the upper second (`calculateParts`, `FramedDividedPanelBlock.java:61-69`:
+/// two `framed_slab_edge` states, the second with `top=true`).
+#[must_use]
+pub fn divided_panel_halves(facing: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    (slab_edge(facing, false), slab_edge(facing, true))
+}
+
+/// Which half of a framed divided panel a click touched: the same centre
+/// plane as the double slab's (`hitSecondary` clips the ray against the two
+/// slab-edge shapes, `FramedDoubleBlockEntity.java:249-268`).
+#[must_use]
+pub fn divided_panel_half(face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    double_slab_half(face, local)
+}
+
+/// The two camo cuts of a divided panel (vertical): the corner pillar facing
+/// `facing` first, the one facing its clockwise neighbour second
+/// (`calculateParts`, `FramedDividedPanelBlock.java:70-78`: two
+/// `framed_corner_pillar` states, the second with `facing.getClockWise()`).
+#[must_use]
+pub fn divided_vertical_halves(facing: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    // An unrecognised facing reads as north (the placed default), the same
+    // rule `corner_pillar` uses.
+    let facing = if horizontal_vector(facing) == [0, 0, 0] {
+        "north"
+    } else {
+        facing
+    };
+    (
+        corner_pillar(facing),
+        corner_pillar(turn_horizontal(facing, Spin::Clockwise)),
+    )
+}
+
+/// Which part of a framed divided panel (vertical) facing `facing` the click
+/// on `face` at the local point `local` (fractions of the block) touched. The
+/// camo getter (`FramedDividedPanelBlock.java:96-111`) addresses the part on
+/// the counter-clockwise side of `facing` first and the clockwise side second;
+/// the pin's click carries the face and the hit point but no ray/edge, so an
+/// edge face names its part and the hit point's position across the split
+/// plane decides otherwise (the same point-for-ray stand-in the other double
+/// rules use).
+#[must_use]
+pub fn divided_vertical_half(facing: &str, face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    let facing = if horizontal_vector(facing) == [0, 0, 0] {
+        "north"
+    } else {
+        facing
+    };
+    let counter_clockwise = horizontal_vector(turn_horizontal(facing, Spin::Counterclockwise));
+    let clockwise = horizontal_vector(turn_horizontal(facing, Spin::Clockwise));
+    if face == counter_clockwise {
+        return DoubleHalf::First;
+    }
+    if face == clockwise {
+        return DoubleHalf::Second;
+    }
+    if fraction_towards(local, clockwise) >= 0.5 {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// The two camo cuts of a divided slab at half `top`: the slab edge facing the
+/// opposite of `facing` first, the one facing `facing` second
+/// (`calculateParts`, `FramedDividedSlabBlock.java:74-84`: two
+/// `framed_slab_edge` states, the second facing `facing`).
+#[must_use]
+pub fn divided_slab_halves(facing: &str, top: bool) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    (
+        slab_edge(opposite_horizontal(facing), top),
+        slab_edge(facing, top),
+    )
+}
+
+/// Which part of a framed divided slab facing `facing` the click on `face` at
+/// the local point `local` (fractions of the block) touched. The camo getter
+/// addresses the part whose slab edge faces the opposite of `facing` first and
+/// the part facing `facing` second; the pin's click carries the face and the
+/// hit point but no ray, so a face along the facing axis names its part and
+/// the hit point's position along that axis decides otherwise (the same
+/// point-for-ray stand-in the other double rules use).
+#[must_use]
+pub fn divided_slab_half(facing: &str, face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    let towards = horizontal_vector(facing);
+    if towards == [0, 0, 0] {
+        return DoubleHalf::First;
+    }
+    if face == [-towards[0], 0, -towards[2]] {
+        return DoubleHalf::First;
+    }
+    if face == towards {
+        return DoubleHalf::Second;
+    }
+    if fraction_towards(local, towards) >= 0.5 {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// The two camo cuts of a divided slope: for a vertical `slope_type` the two
+/// half slopes, the west half (`right=false`) first and the east half
+/// (`right=true`) second; for `horizontal` the two vertical half slopes, the
+/// bottom slab first and the top slab second (`calculateParts`,
+/// `FramedDividedSlopeBlock.java`).
+#[must_use]
+pub fn divided_slope_halves(facing: &str, slope_type: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    if slope_type == "horizontal" {
+        (
+            vertical_half_slope(facing, false),
+            vertical_half_slope(facing, true),
+        )
+    } else {
+        (
+            half_slope(facing, slope_type, false),
+            half_slope(facing, slope_type, true),
+        )
+    }
+}
+
+/// Which part of a divided slope a click touched: the ray-clip rule
+/// (`hitSecondary`, `FramedDoubleBlockEntity.java:249-268`) read from the
+/// pin's face + hit point. The horizontal type's parts are the bottom and top
+/// slabs; a vertical type's are the halves either side of the plane
+/// perpendicular to `facing`, so a face on that axis names its part and the
+/// hit point decides otherwise.
+#[must_use]
+pub fn divided_slope_half(
+    facing: &str,
+    slope_type: &str,
+    face: [i32; 3],
+    local: [f64; 3],
+) -> DoubleHalf {
+    if slope_type == "horizontal" {
+        if face == [0, 1, 0] {
+            return DoubleHalf::Second;
+        }
+        if face == [0, -1, 0] {
+            return DoubleHalf::First;
+        }
+        return if local[1] >= 0.5 {
+            DoubleHalf::Second
+        } else {
+            DoubleHalf::First
+        };
+    }
+    let towards = horizontal_vector(facing);
+    if towards == [0, 0, 0] {
+        return DoubleHalf::First;
+    }
+    let clockwise = horizontal_vector(turn_horizontal(facing, Spin::Clockwise));
+    if face == clockwise {
+        return DoubleHalf::Second;
+    }
+    if face == [-clockwise[0], 0, -clockwise[2]] {
+        return DoubleHalf::First;
+    }
+    if fraction_towards(local, clockwise) >= 0.5 {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a divided slope
+/// (`FramedDividedSlopeBlock.rotate`: PRIMARY turns the facing, SECONDARY
+/// cycles `SLOPE_TYPE`), never notifying the block entity (the mode default
+/// for SECONDARY is TriState.FALSE, `WrenchRotationMode.java:50-55`), so the
+/// camo carriers stay put. `SlopeType`'s declaration order is
+/// `BOTTOM, HORIZONTAL, TOP`; an unrecognised type reads as `bottom`.
+#[must_use]
+pub fn divided_slope_wrench_secondary(slope_type: &str, spin: Spin) -> FrameSpin {
+    const ORDER: [&str; 3] = ["bottom", "horizontal", "top"];
+    let at = ORDER
+        .iter()
+        .position(|kind| *kind == slope_type)
+        .unwrap_or(0);
+    let next = match spin {
+        Spin::Clockwise => ORDER[(at + 1) % ORDER.len()],
+        Spin::Counterclockwise => ORDER[(at + ORDER.len() - 1) % ORDER.len()],
+    };
+    FrameSpin {
+        writes: vec![("slope_type".to_owned(), next.to_owned())],
+        carrier: None,
+    }
+}
+
+/// The adjustable double slab's split height clamped to the block entity's
+/// range (`Mth.clamp` over `MIN_PART_HEIGHT..=MAX_PART_HEIGHT`).
+#[must_use]
+pub fn clamp_first_height(first_height: i32) -> i32 {
+    first_height.clamp(ADJUSTABLE_SLAB_MIN_HEIGHT, ADJUSTABLE_SLAB_MAX_HEIGHT)
+}
+
+/// The split axis's direction vector of an adjustable double block, or the
+/// vertical axis for an unknown facing (the slab's, the only caller that has
+/// no facing property at all reads as `up`).
+fn split_axis(facing: &str) -> [i32; 3] {
+    match facing_vector(facing) {
+        [0, 0, 0] => [0, 1, 0],
+        towards => towards,
+    }
+}
+
+/// The two camo cuts of a framed adjustable double block whose split axis is
+/// `facing`, split at `first_height` texels: the part on the side away from
+/// `facing` first, the part towards it second
+/// (`FramedAdjustableDoubleBlockEntity.getVertexOffset`: the first part's face
+/// towards `facing` and the second's opposite face both sit at `firstHeight`).
+#[must_use]
+pub fn adjustable_double_halves(facing: &str, first_height: i32) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    let height = clamp_first_height(first_height) as f32;
+    let towards = split_axis(facing);
+    let axis = towards.iter().position(|step| *step != 0).unwrap_or(1);
+    let (mut first, mut second) = (([0.0; 3], [16.0; 3]), ([0.0; 3], [16.0; 3]));
+    // The split plane is `first_height` from the face `facing` points at:
+    // the first part is the one away from it, the second the one towards it.
+    if towards[axis] > 0 {
+        first.1[axis] = height;
+        second.0[axis] = height;
+    } else {
+        first.0[axis] = 16.0 - height;
+        second.1[axis] = 16.0 - height;
+    }
+    (vec![first], vec![second])
+}
+
+/// Which part of a framed adjustable double block whose split axis is
+/// `facing` the click on `face` at the local point `local` (fractions of the
+/// block) touched (`hitSecondary`, `FramedAdjustableDoubleBlockEntity.java`):
+/// the `facing` face is the second part, its opposite the first, and a side
+/// face the part the hit point lies in, measured against the split height.
+#[must_use]
+pub fn adjustable_double_half(
+    facing: &str,
+    first_height: i32,
+    face: [i32; 3],
+    local: [f64; 3],
+) -> DoubleHalf {
+    let towards = split_axis(facing);
+    let opposite = [-towards[0], -towards[1], -towards[2]];
+    if face == towards {
+        return DoubleHalf::Second;
+    }
+    if face == opposite {
+        return DoubleHalf::First;
+    }
+    // `(int)(fractionInDir(hit, facing) * 16F) >= firstHeight`: the
+    // truncating texel index against the stored height.
+    if (fraction_towards(local, towards) * 16.0) as i32 >= clamp_first_height(first_height) {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// Whether a hammer click on `face` is on the split axis of a framed
+/// adjustable double block facing `facing`
+/// (`FramedAdjustableDoubleBlockEntity.handleDeform`:
+/// `faceHit.getAxis() == facing.getAxis()`).
+#[must_use]
+pub fn split_axis_face(facing: &str, face: [i32; 3]) -> bool {
+    let towards = split_axis(facing);
+    let axis = towards.iter().position(|step| *step != 0).unwrap_or(1);
+    face[axis] != 0
+}
+
+/// The split height after a hammer click on `face`, or `None` when the click
+/// is off the split axis or the height is already at its cap: the face opposite
+/// `facing` widens the first part unless sneaking, the `facing` face narrows it
+/// unless sneaking (`FramedAdjustableDoubleBlockEntity.handleDeform`:
+/// `upwards = faceHit == facing.getOpposite() ^ sneaking`).
+#[must_use]
+pub fn deform_first_height(
+    first_height: i32,
+    facing: &str,
+    face: [i32; 3],
+    sneaking: bool,
+) -> Option<i32> {
+    let height = clamp_first_height(first_height);
+    if !split_axis_face(facing, face) {
+        return None;
+    }
+    let towards = split_axis(facing);
+    let opposite = [-towards[0], -towards[1], -towards[2]];
+    let upwards = (face == opposite) != sneaking;
+    if upwards {
+        (height < ADJUSTABLE_SLAB_MAX_HEIGHT).then_some(height + 1)
+    } else {
+        (height > ADJUSTABLE_SLAB_MIN_HEIGHT).then_some(height - 1)
+    }
+}
+
+/// The saved-compound key of the collapsible's packed vertex offsets
+/// (`FramedCollapsibleBlockEntity`'s `offsets` int, five bits per vertex).
+pub const OFFSETS_TAG: &str = "offsets";
+/// The state property naming the collapsible's collapsed side
+/// (`PropertyHolder.NULLABLE_FACE`, a `NullableDirection`).
+pub const NULLABLE_FACE_PROPERTY: &str = "nullable_face";
+/// The state property choosing the split line of a non-planar collapsed face
+/// (`PropertyHolder.ROTATE_SPLIT_LINE`).
+pub const ROTATE_SPLIT_LINE_PROPERTY: &str = "rotate_split_line";
+/// The collapsible's four vertices (`FramedCollapsibleBlockEntity.VERTEX_COUNT`).
+pub const COLLAPSIBLE_VERTICES: usize = 4;
+/// The largest vertex offset in texels: the packed field is five bits and the
+/// deform clamps to 0..=16.
+pub const COLLAPSIBLE_MAX_OFFSET: u8 = 16;
+/// The thinnest drawn collapsed face (`FramedCollapsibleBlockGeometry.MIN_DEPTH`).
+pub const COLLAPSIBLE_MIN_DEPTH: f32 = 0.001;
+/// The six cube sides in `Direction::ALL` order (down, up, north, south, west,
+/// east), the order a [`CollapsibleQuad`]'s `side` indexes.
+pub const SIDES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+/// The four vertex offsets packed into one int, five bits each
+/// (`FramedCollapsibleBlockEntity`: vertex `i` at bits `i * 5`).
+#[must_use]
+pub fn unpack_offsets(packed: i32) -> [u8; COLLAPSIBLE_VERTICES] {
+    let mut offsets = [0; COLLAPSIBLE_VERTICES];
+    for (vertex, offset) in offsets.iter_mut().enumerate() {
+        *offset = ((packed >> (vertex * 5)) & 0x1F) as u8;
+    }
+    offsets
+}
+
+/// The four vertex offsets as the packed int [`unpack_offsets`] reads.
+#[must_use]
+pub fn pack_offsets(offsets: [u8; COLLAPSIBLE_VERTICES]) -> i32 {
+    let mut packed = 0;
+    for (vertex, offset) in offsets.iter().enumerate() {
+        packed |= (i32::from(*offset) & 0x1F) << (vertex * 5);
+    }
+    packed
+}
+
+/// The recede depth (0 to 1 of a block) of the collapsed face `face` at the
+/// point (a, b) of that face, from its four vertex offsets: the bilinear
+/// vertex field `FramedCollapsibleBlock.buildShape` interpolates.
+#[must_use]
+pub fn collapsible_depth(face: &str, offsets: [u8; COLLAPSIBLE_VERTICES], a: f32, b: f32) -> f32 {
+    // `buildShape` puts o0 at (x0, z0) = (0, 0), o3 at (1, 0), o1 at (0, 1)
+    // and o2 at (1, 1), flipping x0 for the north and east faces and z0 for
+    // every face but up.
+    let x0 = if matches!(face, "north" | "east") {
+        1.0 - a
+    } else {
+        a
+    };
+    let z0 = if face == "up" { b } else { 1.0 - b };
+    let o = [
+        f32::from(offsets[0]),
+        f32::from(offsets[3]),
+        f32::from(offsets[1]),
+        f32::from(offsets[2]),
+    ];
+    // `Mth.lerp2(deltaA, deltaB, a0b0, a1b0, a0b1, a1b1)`.
+    let at_b0 = o[0] + (o[1] - o[0]) * x0;
+    let at_b1 = o[2] + (o[3] - o[2]) * x0;
+    (at_b0 + (at_b1 - at_b0) * z0) / 16.0
+}
+
+/// The collapsible cube's outline and collision boxes, `[min_x, min_y, min_z,
+/// max_x, max_y, max_z]` in block units, from its collapsed `face` and vertex
+/// `offsets` (`FramedCollapsibleBlock.getShape`: a 4x4 column union on the
+/// collapsed face). Each column reaches from the plane opposite the collapse to
+/// the shallowest point of its cell's bilinear field, so an entity can never
+/// stand inside the drawn surface; the full cube stands when no face is
+/// collapsed.
+#[must_use]
+pub fn collapsible_shape_boxes(
+    face: Option<&str>,
+    offsets: [u8; COLLAPSIBLE_VERTICES],
+) -> Vec<[f64; 6]> {
+    const FULL: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    let Some(face) = face.filter(|side| SIDES.contains(side)) else {
+        return vec![FULL];
+    };
+    if offsets.iter().all(|offset| *offset == 0) {
+        return vec![FULL];
+    }
+    let axis = side_axis(face);
+    let positive = side_normal(face)[axis] > 0.0;
+    let (a_axis, b_axis) = side_ab_axes(face);
+    let mut boxes = Vec::with_capacity(16);
+    for step_a in 0..4 {
+        for step_b in 0..4 {
+            let (a, b) = (step_a as f32 / 4.0, step_b as f32 / 4.0);
+            // The bilinear field is linear in each variable, so its maximum on
+            // a cell is at one of the cell's four corners.
+            let depth = [(a, b), (a + 0.25, b), (a, b + 0.25), (a + 0.25, b + 0.25)]
+                .into_iter()
+                .map(|(a, b)| collapsible_depth(face, offsets, a, b))
+                .fold(0.0_f32, f32::max);
+            let (low, high) = if positive {
+                (0.0, 1.0 - depth)
+            } else {
+                (depth, 1.0)
+            };
+            let mut min = [0.0; 3];
+            let mut max = [1.0; 3];
+            min[a_axis] = f64::from(a);
+            max[a_axis] = f64::from(a + 0.25);
+            min[b_axis] = f64::from(b);
+            max[b_axis] = f64::from(b + 0.25);
+            min[axis] = f64::from(low);
+            max[axis] = f64::from(high);
+            boxes.push([min[0], min[1], min[2], max[0], max[1], max[2]]);
+        }
+    }
+    boxes
+}
+
+/// The vertex (0 to 3) or the whole face (4) a hammer hit on `face` at the
+/// local point `local` (fractions of the block) targets
+/// (`FramedCollapsibleBlockEntity.vertexFromHit`).
+#[must_use]
+pub fn vertex_from_hit(face: &str, local: [f64; 3]) -> usize {
+    let [x, y, z] = local;
+    if face == "up" || face == "down" {
+        let ax = ((x - 0.5) * 4.0).abs();
+        let az = ((z - 0.5) * 4.0).abs();
+        if ax <= 1.0 && az <= 1.0 && az <= 1.0 - ax {
+            return 4;
+        }
+        if (z < 0.5) == (face == "up") {
+            return if x < 0.5 { 0 } else { 3 };
+        }
+        return if x < 0.5 { 1 } else { 2 };
+    }
+    let xz = if face == "east" || face == "west" {
+        z
+    } else {
+        x
+    };
+    let axz = ((xz - 0.5) * 4.0).abs();
+    let ay = ((y - 0.5) * 4.0).abs();
+    if axz <= 1.0 && ay <= 1.0 && ay <= 1.0 - axz {
+        return 4;
+    }
+    let positive = face == "south" || face == "west";
+    if y < 0.5 {
+        if (xz < 0.5) == positive { 1 } else { 2 }
+    } else if (xz < 0.5) == positive {
+        0
+    } else {
+        3
+    }
+}
+
+/// The vertex offsets after one hammer deform of `vertex` (0 to 3, 4 for the
+/// whole face), or `None` when nothing moves: without sneaking a vertex grows
+/// by one texel up to 16, sneaking shrinks it by one down to 0 but only once a
+/// face is set (`FramedCollapsibleBlockEntity.handleDeformOfVertex`).
+#[must_use]
+pub fn deform_offsets(
+    offsets: [u8; COLLAPSIBLE_VERTICES],
+    vertex: usize,
+    sneaking: bool,
+    has_face: bool,
+) -> Option<[u8; COLLAPSIBLE_VERTICES]> {
+    if vertex > COLLAPSIBLE_VERTICES {
+        return None;
+    }
+    let mut next = offsets;
+    let mut changed = false;
+    for (i, offset) in next.iter_mut().enumerate() {
+        if vertex != COLLAPSIBLE_VERTICES && i != vertex {
+            continue;
+        }
+        let moved = if sneaking {
+            if has_face && *offset > 0 {
+                Some(*offset - 1)
+            } else {
+                None
+            }
+        } else if *offset < COLLAPSIBLE_MAX_OFFSET {
+            Some(*offset + 1)
+        } else {
+            None
+        };
+        if let Some(moved) = moved {
+            *offset = moved;
+            changed = true;
+        }
+    }
+    changed.then_some(next)
+}
+
+/// One quad of a collapsible frame's drawn surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollapsibleQuad {
+    /// The cube side it lies on: an index into [`SIDES`].
+    pub side: usize,
+    /// Its four corners in blocks, wound so the side's outward normal is the
+    /// front.
+    pub corners: [[f32; 3]; 4],
+    /// The (a, b) point of `side` each corner sits at, in the same order, for
+    /// texture coordinates.
+    pub ab: [[f32; 2]; 4],
+    /// The (a, b) rectangle the quad spans on its side: `[a0, b0, a1, b1]`.
+    pub rect: [f32; 4],
+}
+
+/// The collapsible cube's drawn surface: the side opposite the collapsed one
+/// whole, the collapsed one as a 4x4 bilinear grid, and each side beside it
+/// cut to the vertex field's edge (`FramedCollapsibleBlockGeometry`).
+#[must_use]
+pub fn collapsible_quads(
+    face: Option<&str>,
+    offsets: [u8; COLLAPSIBLE_VERTICES],
+) -> Vec<CollapsibleQuad> {
+    let face = face.filter(|side| SIDES.contains(side));
+    let mut quads = Vec::new();
+    for side in SIDES {
+        match face {
+            None => quads.push(collapsible_quad(side, [0.0, 0.0, 1.0, 1.0], &|ab| {
+                side_point(side, ab[0], ab[1], side_plane(side))
+            })),
+            Some(face) if side == opposite_facing(face) => {
+                quads.push(collapsible_quad(side, [0.0, 0.0, 1.0, 1.0], &|ab| {
+                    side_point(side, ab[0], ab[1], side_plane(side))
+                }));
+            }
+            Some(face) if side == face => {
+                for x in 0..4 {
+                    for z in 0..4 {
+                        let a = x as f32 / 4.0;
+                        let b = z as f32 / 4.0;
+                        let rect = [a, b, a + 0.25, b + 0.25];
+                        let positive = side_normal(face)[side_axis(face)] > 0.0;
+                        quads.push(collapsible_quad(side, rect, &|ab| {
+                            let depth = collapsible_depth(face, offsets, ab[0], ab[1])
+                                .min(1.0 - COLLAPSIBLE_MIN_DEPTH);
+                            let plane = if positive { 1.0 - depth } else { depth };
+                            side_point(face, ab[0], ab[1], plane)
+                        }));
+                    }
+                }
+            }
+            Some(face) => quads.push(cut_side(side, face, offsets)),
+        }
+    }
+    quads
+}
+
+/// One quad on `side` spanning `rect`, each (a, b) corner placed by
+/// `surface`.
+fn collapsible_quad(
+    side: &str,
+    rect: [f32; 4],
+    surface: &dyn Fn([f32; 2]) -> [f32; 3],
+) -> CollapsibleQuad {
+    let corners = ordered_ab(side, rect).map(surface);
+    let (a_axis, b_axis) = side_ab_axes(side);
+    let ab = corners.map(|corner| [corner[a_axis], corner[b_axis]]);
+    CollapsibleQuad {
+        side: SIDES.iter().position(|s| *s == side).unwrap_or(0),
+        corners,
+        ab,
+        rect,
+    }
+}
+
+/// A side beside the collapsed `face`, cut to the vertex field along the
+/// shared edge: from the opposite face's plane to the deepest point of the
+/// field, with the cut edge following the field.
+fn cut_side(side: &str, face: &str, offsets: [u8; COLLAPSIBLE_VERTICES]) -> CollapsibleQuad {
+    let positive = side_normal(face)[side_axis(face)] > 0.0;
+    let (a_axis, b_axis) = side_ab_axes(side);
+    let collapse_axis = side_axis(face);
+    let k = if a_axis == collapse_axis { 0 } else { 1 };
+    let edge_index = 1 - k;
+    let edge_axis = if k == 0 { b_axis } else { a_axis };
+    // The field's position along the collapse axis at an edge coordinate.
+    let cut = |edge: f32| -> f32 {
+        let mut world = side_point(side, 0.5, 0.5, side_plane(side));
+        world[edge_axis] = edge;
+        world[collapse_axis] = side_plane(face);
+        let (face_a, face_b) = side_ab_axes(face);
+        let depth = collapsible_depth(face, offsets, world[face_a], world[face_b]);
+        if positive { 1.0 - depth } else { depth }
+    };
+    let (cut0, cut1) = (cut(0.0), cut(1.0));
+    let (cut_min, cut_max) = if cut0 <= cut1 {
+        (cut0, cut1)
+    } else {
+        (cut1, cut0)
+    };
+    let (low, high, cut_end) = if positive {
+        (0.0, cut_max, cut_max)
+    } else {
+        (cut_min, 1.0, cut_min)
+    };
+    let rect = if k == 0 {
+        [low, 0.0, high, 1.0]
+    } else {
+        [0.0, low, 1.0, high]
+    };
+    collapsible_quad(side, rect, &|ab| {
+        let mut world = side_point(side, ab[0], ab[1], side_plane(side));
+        if (ab[k] - cut_end).abs() < 1e-6 {
+            world[collapse_axis] = cut(ab[edge_index]);
+        }
+        world
+    })
+}
+
+/// The (a, b) world axes of a side, as `FaceSprite::quad_on` uses them.
+fn side_ab_axes(side: &str) -> (usize, usize) {
+    match side {
+        "down" | "up" => (0, 2),
+        "north" | "south" => (0, 1),
+        _ => (2, 1),
+    }
+}
+
+/// The four corners of `rect` on `side` in (a0, b0), (a0, b1), (a1, b1),
+/// (a1, b0) order, reversed when that order faces into the block.
+fn ordered_ab(side: &str, rect: [f32; 4]) -> [[f32; 2]; 4] {
+    let [a0, b0, a1, b1] = rect;
+    let mut ab = [[a0, b0], [a0, b1], [a1, b1], [a1, b0]];
+    let point = |corner: [f32; 2]| {
+        let [a, b] = corner;
+        side_point(side, a, b, side_plane(side))
+    };
+    let [p0, p1, p2] = [point(ab[0]), point(ab[1]), point(ab[2])];
+    let e = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    let f = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+    let cross = [
+        e[1] * f[2] - e[2] * f[1],
+        e[2] * f[0] - e[0] * f[2],
+        e[0] * f[1] - e[1] * f[0],
+    ];
+    let n = side_normal(side);
+    if cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2] < 0.0 {
+        ab.reverse();
+    }
+    ab
+}
+
+/// The world axis a side's plane lies on (its normal's axis).
+fn side_axis(side: &str) -> usize {
+    match side {
+        "down" | "up" => 1,
+        "north" | "south" => 2,
+        _ => 0,
+    }
+}
+
+/// The side's plane coordinate: 1 on a positive side (east, up, south), 0 on
+/// a negative one.
+fn side_plane(side: &str) -> f32 {
+    if side_normal(side)[side_axis(side)] > 0.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// The side's outward normal.
+fn side_normal(side: &str) -> [f32; 3] {
+    match side {
+        "down" => [0.0, -1.0, 0.0],
+        "up" => [0.0, 1.0, 0.0],
+        "north" => [0.0, 0.0, -1.0],
+        "south" => [0.0, 0.0, 1.0],
+        "west" => [-1.0, 0.0, 0.0],
+        _ => [1.0, 0.0, 0.0],
+    }
+}
+
+/// The point (a, b) of `side` at `plane` along the side's normal, in blocks:
+/// the (a, b) axes are the ones `FaceSprite::quad_on` uses (x, z for the up and
+/// down faces, x, y for north and south, z, y for west and east).
+fn side_point(side: &str, a: f32, b: f32, plane: f32) -> [f32; 3] {
+    match side {
+        "down" | "up" => [a, plane, b],
+        "north" | "south" => [a, b, plane],
+        _ => [plane, b, a],
+    }
+}
+
 /// How far into the block the local fraction `local` (0 to 1 along each axis)
 /// points along `dir` (`MathUtils.fractionInDir`, `MathUtils.java:25-33` for
 /// a point already inside the block).
@@ -1448,13 +2615,23 @@ fn fraction_towards(local: [f64; 3], dir: [i32; 3]) -> f64 {
     }
 }
 
-/// The direction vector of a horizontal facing, or `[0, 0, 0]` for none.
-fn horizontal_vector(facing: &str) -> [i32; 3] {
+/// The direction vector of a six-direction facing, or `[0, 0, 0]` for none.
+fn facing_vector(facing: &str) -> [i32; 3] {
     match facing {
+        "down" => [0, -1, 0],
+        "up" => [0, 1, 0],
         "north" => [0, 0, -1],
         "south" => [0, 0, 1],
         "east" => [1, 0, 0],
         "west" => [-1, 0, 0],
+        _ => [0, 0, 0],
+    }
+}
+
+/// The direction vector of a horizontal facing, or `[0, 0, 0]` for none.
+fn horizontal_vector(facing: &str) -> [i32; 3] {
+    match facing_vector(facing) {
+        vector @ [_, 0, _] => vector,
         _ => [0, 0, 0],
     }
 }
@@ -1505,7 +2682,655 @@ pub fn double_panel_replacement(facing: &str, face: [i32; 3], local: [f64; 3]) -
     face == inner || fraction_towards(local, inner) > 0.5
 }
 
-/// What the client draws in the frame's place.
+/// The six-direction facing opposite `facing`; an absent or unknown facing is
+/// the placed north default, so its opposite is south.
+fn opposite_facing(facing: &str) -> &'static str {
+    match facing {
+        "down" => "up",
+        "up" => "down",
+        "north" => "south",
+        "south" => "north",
+        "east" => "west",
+        "west" => "east",
+        _ => "south",
+    }
+}
+
+/// The two camo cuts of a split pillar socket facing `facing`: the first is
+/// the slab (its top toward `facing == up`) or the panel turned by `facing`,
+/// the second the half pillar turned by the opposite facing
+/// (`FramedSplitPillarSocketBlock.calculateParts:32-49`); their union is the
+/// socket's own `PillarSocketShapes::generate` shape.
+#[must_use]
+pub fn split_pillar_socket_halves(facing: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    let first = match facing {
+        "up" => vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])],
+        "down" => vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])],
+        _ => panel(facing),
+    };
+    (first, half_pillar(opposite_facing(facing)))
+}
+
+/// Which part of a split pillar socket facing `facing` a click on `face` at
+/// the local point `local` touched: the first part is the slab/panel towards
+/// `facing`, the second the half pillar away from it. Upstream clips the
+/// click ray against both part shapes (`hitSecondary`,
+/// `FramedDoubleBlockEntity.java:249-275`); the pin's click carries the face
+/// and the hit point but no ray, so the point along the facing axis stands in.
+#[must_use]
+pub fn split_pillar_socket_half(facing: &str, face: [i32; 3], local: [f64; 3]) -> DoubleHalf {
+    let towards = facing_vector(facing);
+    if towards == [0, 0, 0] {
+        return DoubleHalf::First;
+    }
+    if face == towards {
+        return DoubleHalf::First;
+    }
+    if face == [-towards[0], -towards[1], -towards[2]] {
+        return DoubleHalf::Second;
+    }
+    let along = fraction_towards(local, towards);
+    if along >= 0.5 {
+        DoubleHalf::First
+    } else {
+        DoubleHalf::Second
+    }
+}
+
+/// The two camo cuts of a double slope carrying `facing` and `slope_type`:
+/// the first is the slope in the frame's own state, the second the slope with
+/// the opposite facing and, for top/bottom, the opposite type
+/// (`calculateParts`, `FramedDoubleSlopeBlock.java:77-91`). Their union is
+/// the full cube the double block's own shape is.
+#[must_use]
+pub fn double_slope_halves(facing: &str, slope_type: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    let second_type = match slope_type {
+        "top" => "bottom",
+        "bottom" => "top",
+        // A horizontal slope has no opposite type (`getOpposite` throws for it).
+        _ => slope_type,
+    };
+    (
+        slope(facing, slope_type),
+        slope(opposite_horizontal(facing), second_type),
+    )
+}
+
+/// Which half of a double slope carrying `facing` and `slope_type` the click
+/// on `face` at the local point `local` (fractions of the block) touched,
+/// after `hitSecondary` (`FramedDoubleSlopeBlockEntity.java:22-67`):
+/// - HORIZONTAL: the facing and its counter-clockwise neighbour are the first
+///   part, the opposite face and its counter-clockwise neighbour the second;
+///   on a Y face the xz diagonal decides (`xAxis ? x >= z : z >= 1 - x`),
+///   flipped for a positive facing.
+/// - TOP/BOTTOM: the facing face and the Y face on that side are the first
+///   part, the opposite ones the second; on a side face the hit height against
+///   the fraction towards the facing decides.
+///
+/// Upstream also consults the hit `edge` on a Y face; the pin's click carries
+/// the face and the hit point but no edge, so the diagonal stands in for it.
+#[must_use]
+pub fn double_slope_half(
+    facing: &str,
+    slope_type: &str,
+    face: [i32; 3],
+    local: [f64; 3],
+) -> DoubleHalf {
+    let towards = horizontal_vector(facing);
+    if towards == [0, 0, 0] {
+        return DoubleHalf::First;
+    }
+    let opposite = [-towards[0], -towards[1], -towards[2]];
+    let first_side = |face: [i32; 3], up: i32, down: i32| {
+        if face == towards || face == [0, up, 0] {
+            Some(DoubleHalf::First)
+        } else if face == opposite || face == [0, down, 0] {
+            Some(DoubleHalf::Second)
+        } else {
+            None
+        }
+    };
+    match slope_type {
+        "horizontal" => {
+            // `matchesHor`: the facing and its counter-clockwise neighbour.
+            let ccw = horizontal_vector(turn_horizontal(facing, Spin::Counterclockwise));
+            let cw = horizontal_vector(turn_horizontal(facing, Spin::Clockwise));
+            if face == towards || face == ccw {
+                return DoubleHalf::First;
+            }
+            if face == opposite || face == cw {
+                return DoubleHalf::Second;
+            }
+            // `xAxis ? x >= z : z >= 1 - x`, negated for a positive facing.
+            let mut secondary = if towards[0] != 0 {
+                local[0] >= local[2]
+            } else {
+                local[2] >= 1.0 - local[0]
+            };
+            if towards[0] > 0 || towards[2] > 0 {
+                secondary = !secondary;
+            }
+            if secondary {
+                DoubleHalf::Second
+            } else {
+                DoubleHalf::First
+            }
+        }
+        "top" => {
+            if let Some(half) = first_side(face, 1, -1) {
+                return half;
+            }
+            let hor = fraction_towards(local, towards);
+            if local[1] <= 1.0 - hor {
+                DoubleHalf::Second
+            } else {
+                DoubleHalf::First
+            }
+        }
+        _ => {
+            // BOTTOM is the property's first value, the placed default; an
+            // unrecognised type reads as it, as `slope` does.
+            if let Some(half) = first_side(face, -1, 1) {
+                return half;
+            }
+            let hor = fraction_towards(local, towards);
+            if local[1] >= hor {
+                DoubleHalf::Second
+            } else {
+                DoubleHalf::First
+            }
+        }
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a double slope
+/// (`FramedDoubleSlopeBlock.rotate:49-55`): cycle `slope_type`, in the
+/// declared BOTTOM, HORIZONTAL, TOP order (`SlopeType.java:13-17`), and never
+/// notify the block entity (the mode default is `TriState.FALSE` for
+/// SECONDARY, `WrenchRotationMode.java:50-55`), so the camo carriers stay
+/// put. The mode toggle itself (sneak-use the wrench in the air) is the
+/// standing global deviation: this port's wrench has no mode component, so
+/// PRIMARY is the only reachable mode in game.
+#[must_use]
+pub fn double_slope_wrench_secondary(slope_type: &str, spin: Spin) -> &'static str {
+    const ORDER: [&str; 3] = ["bottom", "horizontal", "top"];
+    let at = ORDER
+        .iter()
+        .position(|value| *value == slope_type)
+        .unwrap_or(0);
+    match spin {
+        Spin::Clockwise => ORDER[(at + 1) % ORDER.len()],
+        Spin::Counterclockwise => ORDER[(at + ORDER.len() - 1) % ORDER.len()],
+    }
+}
+
+/// The facing and slope type a placed double slope takes from the placer's
+/// horizontal direction, the clicked face and the absolute click point
+/// (`withHorizontalFacingAndSlopeType`,
+/// `ExtPlacementStateBuilder.java:41-69`): a Y face picks the type directly
+/// (UP is bottom, DOWN top); on a side face the click height below 3/16 is
+/// bottom, above 13/16 top, and the middle is horizontal with the facing from
+/// the clicked quarter (`withHalfOrHorizontalFacing`,
+/// `PlacementStateBuilder.java:181-195`). `None` for a placer direction or
+/// face that is neither; the glue then writes nothing and the declared
+/// default stands.
+#[must_use]
+pub fn double_slope_placement(
+    player_facing: &str,
+    face: &str,
+    click: [f64; 3],
+) -> Option<(&'static str, &'static str)> {
+    let facing = match player_facing {
+        "north" => "north",
+        "south" => "south",
+        "east" => "east",
+        "west" => "west",
+        _ => return None,
+    };
+    let side = if matches!(face, "up" | "down") {
+        face
+    } else if !matches!(face, "north" | "south" | "east" | "west") {
+        return None;
+    } else {
+        let y = fraction_in_dir(click[1], true);
+        if y < (3.0 / 16.0) {
+            "up"
+        } else if y > (13.0 / 16.0) {
+            "down"
+        } else {
+            face
+        }
+    };
+    match side {
+        "down" => Some((facing, "top")),
+        "up" => Some((facing, "bottom")),
+        _ => {
+            // The clicked quarter against the face's counter-clockwise
+            // neighbour picks the facing.
+            let ccw = match side {
+                "north" => "west",
+                "south" => "east",
+                "east" => "north",
+                _ => "south",
+            };
+            let (axis, positive) = match ccw {
+                "north" => (2, false),
+                "south" => (2, true),
+                "west" => (0, false),
+                _ => (0, true),
+            };
+            let opposite = match side {
+                "north" => "south",
+                "south" => "north",
+                "east" => "west",
+                _ => "east",
+            };
+            let turned = if fraction_in_dir(click[axis], positive) > 0.5 {
+                turn_horizontal(opposite, Spin::Clockwise)
+            } else {
+                opposite
+            };
+            Some((turned, "horizontal"))
+        }
+    }
+}
+
+/// A framed vertical half stairs (`VerticalHalfStairsShapes.java:19-27`):
+/// for a NORTH-facing block, the L of the back-half layer plus its east
+/// strip, turned by `facing`, `top` selecting the layer. The double stairs'
+/// outer shapes use it as their second part; the standalone block is not
+/// ported.
+fn vertical_half_stairs(facing: &str, top: bool) -> Vec<Cuboid> {
+    // The shape generator keys its table by the *opposite* of `FACING_HOR`
+    // (`VerticalHalfStairsShapes.java:31`), so the NORTH base shape below is
+    // the block's SOUTH-facing shape.
+    let turns = match opposite_horizontal(facing) {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    };
+    let (y0, y1) = if top { (8.0, 16.0) } else { (0.0, 8.0) };
+    vec![
+        turn(([0.0, y0, 8.0], [16.0, y1, 16.0]), turns),
+        turn(([8.0, y0, 0.0], [16.0, y1, 8.0]), turns),
+    ]
+}
+
+/// The position of a horizontal direction in the clockwise order
+/// NORTH, EAST, SOUTH, WEST (the order [`turn`] moves in).
+fn horizontal_index(dir: &str) -> u32 {
+    match dir {
+        "east" => 1,
+        "south" => 2,
+        "west" => 3,
+        _ => 0,
+    }
+}
+
+/// A framed vertical stairs (`VerticalStairsShapes.java:26-51`): the
+/// `stairs_type` shape, defined at SOUTH (the straight one, `:26-33`) or
+/// NORTH (`:36-51`), turned to `facing`. The first part of a vertical double
+/// stairs (`FramedVerticalDoubleStairsBlock.calculateParts:40-88`); the
+/// standalone block is not ported.
+fn vertical_stairs(facing: &str, stairs_type: &str) -> Vec<Cuboid> {
+    let (boxes, origin): (Vec<Cuboid>, &str) = match stairs_type {
+        "top_fwd" => (
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 16.0]),
+                ([8.0, 0.0, 0.0], [16.0, 8.0, 8.0]),
+            ],
+            "north",
+        ),
+        "top_ccw" => (
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 0.0, 8.0], [8.0, 8.0, 16.0]),
+            ],
+            "north",
+        ),
+        "top_both" => (
+            vec![
+                ([8.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([8.0, 0.0, 0.0], [16.0, 8.0, 8.0]),
+                ([0.0, 0.0, 8.0], [8.0, 8.0, 16.0]),
+            ],
+            "south",
+        ),
+        "bottom_fwd" => (
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 16.0]),
+                ([8.0, 8.0, 0.0], [16.0, 16.0, 8.0]),
+            ],
+            "north",
+        ),
+        "bottom_ccw" => (
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 8.0, 8.0], [8.0, 16.0, 16.0]),
+            ],
+            "north",
+        ),
+        "bottom_both" => (
+            vec![
+                ([8.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([8.0, 8.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 8.0, 8.0], [8.0, 16.0, 16.0]),
+            ],
+            "south",
+        ),
+        _ => (
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+            ],
+            "south",
+        ),
+    };
+    let turns = (horizontal_index(facing) + 4 - horizontal_index(origin)) % 4;
+    boxes.into_iter().map(|box_| turn(box_, turns)).collect()
+}
+
+/// The two camo cuts of a double stairs carrying `facing`, `top` and
+/// `shape`: the first is the framed stairs in the frame's own state; the
+/// second is the complement part `calculateParts` picks by shape - a slab
+/// edge (straight), a slab corner (inner left/right) or a vertical half
+/// stairs (outer left/right) - with the opposite (or counter-clockwise)
+/// facing and the opposite half (`FramedDoubleStairsBlock.java:87-121`).
+/// Their union is the full cube the double block's own shape is
+/// (`BlockType.java:92`, `getShape:62-64`).
+#[must_use]
+pub fn double_stairs_halves(facing: &str, top: bool, shape: &str) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    let first = stairs(facing, top, shape);
+    let second = match shape {
+        "inner_left" => slab_corner(opposite_horizontal(facing), !top),
+        "inner_right" => slab_corner(turn_horizontal(facing, Spin::Counterclockwise), !top),
+        "outer_left" => vertical_half_stairs(opposite_horizontal(facing), !top),
+        "outer_right" => {
+            vertical_half_stairs(turn_horizontal(facing, Spin::Counterclockwise), !top)
+        }
+        _ => slab_edge(opposite_horizontal(facing), !top),
+    };
+    (first, second)
+}
+
+/// Whether one of `boxes` contains `point` (block fractions).
+fn boxes_contain(boxes: &[Cuboid], point: [f64; 3]) -> bool {
+    boxes.iter().any(|(from, to)| {
+        (0..3).all(|axis| {
+            point[axis] >= f64::from(from[axis]) - 1e-6 && point[axis] <= f64::from(to[axis]) + 1e-6
+        })
+    })
+}
+
+/// Which part of a double stairs carrying `facing`, `top` and `shape` a
+/// click on `face` at the local point `local` (fractions of the block)
+/// touched: the part whose boxes contain the point just inside the clicked
+/// face. Upstream clips the click ray against both part shapes and takes
+/// the nearer (`hitSecondary`, `FramedDoubleBlockEntity.java:249-275`); the
+/// pin's click carries the face and the hit point but no ray, so the point
+/// stands in for the clip - they differ only exactly on the plane between
+/// the two parts, where the first is answered.
+#[must_use]
+pub fn double_stairs_half(
+    facing: &str,
+    top: bool,
+    shape: &str,
+    face: [i32; 3],
+    local: [f64; 3],
+) -> DoubleHalf {
+    // The part boxes are in block units (0..16); the hit point is a fraction
+    // of the block (0..1).
+    let inside = [
+        local[0] * 16.0 - 1e-4 * f64::from(face[0]),
+        local[1] * 16.0 - 1e-4 * f64::from(face[1]),
+        local[2] * 16.0 - 1e-4 * f64::from(face[2]),
+    ];
+    let (first, second) = double_stairs_halves(facing, top, shape);
+    if boxes_contain(&second, inside) && !boxes_contain(&first, inside) {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a double stairs: cycle `half`
+/// (`FramedStairsBlock.rotate:138-142`), the standing unreachable-in-game
+/// mode rule (the port's wrench has no mode component).
+#[must_use]
+pub fn double_stairs_wrench_secondary(half: &str) -> &'static str {
+    match half {
+        "top" => "bottom",
+        _ => "top",
+    }
+}
+
+/// The two camo cuts of a vertical double stairs carrying `facing` and
+/// `stairs_type`: the first is the vertical stairs in the frame's own state,
+/// the second the complement `calculateParts` picks by type - the corner
+/// pillar (VERTICAL), a half stairs (the four FWD/CCW types) or the
+/// opposite vertical stairs (BOTH) - with the opposite (or clockwise)
+/// facing and the complementary half
+/// (`FramedVerticalDoubleStairsBlock.java:40-88`).
+#[must_use]
+pub fn vertical_double_stairs_halves(
+    facing: &str,
+    stairs_type: &str,
+) -> (Vec<Cuboid>, Vec<Cuboid>) {
+    let first = vertical_stairs(facing, stairs_type);
+    let second = match stairs_type {
+        "vertical" => corner_pillar(opposite_horizontal(facing)),
+        "top_fwd" => vertical_half_stairs(opposite_horizontal(facing), true),
+        "top_ccw" => vertical_half_stairs(turn_horizontal(facing, Spin::Clockwise), true),
+        "top_both" => vertical_stairs(opposite_horizontal(facing), "bottom_both"),
+        "bottom_fwd" => vertical_half_stairs(opposite_horizontal(facing), false),
+        "bottom_ccw" => vertical_half_stairs(turn_horizontal(facing, Spin::Clockwise), false),
+        _ => vertical_stairs(opposite_horizontal(facing), "top_both"),
+    };
+    (first, second)
+}
+
+/// Which part of a vertical double stairs carrying `facing` and
+/// `stairs_type` a click on `face` at the local point `local` (fractions of
+/// the block) touched: the part whose boxes contain the point just inside
+/// the clicked face. Upstream clips the click ray against both part shapes
+/// and takes the nearer (`hitSecondary`, `FramedDoubleBlockEntity.java:249-275`);
+/// the pin's click carries the face and the hit point but no ray, so the
+/// point stands in for the clip - they differ only exactly on the plane
+/// between the two parts, where the first is answered.
+#[must_use]
+pub fn vertical_double_stairs_half(
+    facing: &str,
+    stairs_type: &str,
+    face: [i32; 3],
+    local: [f64; 3],
+) -> DoubleHalf {
+    let inside = [
+        local[0] * 16.0 - 1e-4 * f64::from(face[0]),
+        local[1] * 16.0 - 1e-4 * f64::from(face[1]),
+        local[2] * 16.0 - 1e-4 * f64::from(face[2]),
+    ];
+    let (first, second) = vertical_double_stairs_halves(facing, stairs_type);
+    if boxes_contain(&second, inside) && !boxes_contain(&first, inside) {
+        DoubleHalf::Second
+    } else {
+        DoubleHalf::First
+    }
+}
+
+/// The facing a placed vertical double stairs takes from the placer's
+/// horizontal direction, the clicked face and the absolute click point
+/// (`withHalfFacing`, `PlacementStateBuilder.java:228-246`, called from
+/// `FramedVerticalStairsBlock.getStateForPlacement`): on a Y face the
+/// placer's direction, turned clockwise when the click is past the half
+/// toward that direction's clockwise side; on a side face the opposite of
+/// the clicked face, turned clockwise when the click is past the half toward
+/// its counter-clockwise neighbour. `None` for a placer direction or face
+/// that is neither. The neighbour-derived `stairs_type`
+/// (`getStateFromContext`) is not ported: the declared default stands.
+#[must_use]
+pub fn vertical_double_stairs_placement(
+    player_facing: &str,
+    face: &str,
+    click: [f64; 3],
+) -> Option<&'static str> {
+    let facing = match player_facing {
+        "north" => "north",
+        "south" => "south",
+        "east" => "east",
+        "west" => "west",
+        _ => return None,
+    };
+    if face == "up" || face == "down" {
+        let clockwise = turn_horizontal(facing, Spin::Clockwise);
+        return Some(if click_fraction_in_dir(click, clockwise) > 0.5 {
+            clockwise
+        } else {
+            facing
+        });
+    }
+    if !matches!(face, "north" | "south" | "east" | "west") {
+        return None;
+    }
+    let counterclockwise = turn_horizontal(face, Spin::Counterclockwise);
+    let opposite = opposite_horizontal(face);
+    if click_fraction_in_dir(click, counterclockwise) > 0.5 {
+        Some(turn_horizontal(opposite, Spin::Clockwise))
+    } else {
+        Some(opposite)
+    }
+}
+
+/// One neighbour state of a vertical stairs, classified as
+/// `getStateFromContext` tests it (`FramedVerticalStairsBlock.java:73-144`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContextStair {
+    /// Not a stair at all (`isNoStair`): neither a vanilla stairs nor a
+    /// framed half stairs.
+    NotAStair,
+    /// A vanilla stairs (`StairBlock`): its horizontal facing and half.
+    VanillaStairs { facing: String, half: String },
+    /// A framed half stairs (`FramedHalfStairsBlock`): its horizontal
+    /// facing, whether it is the top half, and whether it is the right one.
+    FramedHalfStairs {
+        facing: String,
+        top: bool,
+        right: bool,
+    },
+}
+
+/// Classifies a neighbour block state for [`vertical_stairs_type`]: a
+/// vanilla stairs is any block carrying `facing`, `half` and `shape` together
+/// (upstream's `instanceof StairBlock`), and a framed half stairs is
+/// `framedblocks:framed_half_stairs` (upstream's `FramedHalfStairsBlock`, not
+/// shipped by this port yet, so the variant is only reachable in tests).
+#[must_use]
+pub fn context_stair(block: &str, props: &[(&str, &str)]) -> ContextStair {
+    let prop = |name: &str| {
+        props
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| *value)
+    };
+    if block == "framedblocks:framed_half_stairs" {
+        return ContextStair::FramedHalfStairs {
+            facing: prop("facing").unwrap_or("").to_owned(),
+            top: prop("top") == Some("true"),
+            right: prop("right") == Some("true"),
+        };
+    }
+    match (prop("facing"), prop("half"), prop("shape")) {
+        (Some(facing), Some(half), Some(_)) => ContextStair::VanillaStairs {
+            facing: facing.to_owned(),
+            half: half.to_owned(),
+        },
+        _ => ContextStair::NotAStair,
+    }
+}
+
+/// The `stairs_type` a vertical stairs takes from its neighbours
+/// (`getStateFromContext`, `FramedVerticalStairsBlock.java:73-144`):
+/// `front` is the state at `pos.relative(facing)` and `left` the one at
+/// `pos.relative(facing.counterClockwise())`; `above`/`below` say whether a
+/// framed vertical stairs sits there, which suppresses that side's corner
+/// type. Upstream's `STATE_LOCKED` early return is not modelled: this port's
+/// frames have no such property.
+#[must_use]
+pub fn vertical_stairs_type(
+    facing: &str,
+    front: ContextStair,
+    left: ContextStair,
+    above: bool,
+    below: bool,
+) -> &'static str {
+    if front == ContextStair::NotAStair && left == ContextStair::NotAStair {
+        return "vertical";
+    }
+    let counterclockwise = turn_horizontal(facing, Spin::Counterclockwise);
+    let (mut top_front, mut bottom_front) = (false, false);
+    match front {
+        ContextStair::VanillaStairs { facing: f, half } if f == counterclockwise => {
+            top_front = half == "bottom";
+            bottom_front = half == "top";
+        }
+        ContextStair::FramedHalfStairs {
+            facing: f,
+            top,
+            right,
+        } if f == counterclockwise && !right => {
+            top_front = !top;
+            bottom_front = top;
+        }
+        _ => {}
+    }
+    let (mut top_left, mut bottom_left) = (false, false);
+    match left {
+        ContextStair::VanillaStairs { facing: f, half } if f == facing => {
+            top_left = half == "bottom";
+            bottom_left = half == "top";
+        }
+        ContextStair::FramedHalfStairs {
+            facing: f,
+            top,
+            right,
+        } if f == facing && right => {
+            top_left = !top;
+            bottom_left = top;
+        }
+        _ => {}
+    }
+    if (top_front || top_left) && !above {
+        if !top_left {
+            "top_fwd"
+        } else if !top_front {
+            "top_ccw"
+        } else {
+            "top_both"
+        }
+    } else if (bottom_front || bottom_left) && !below {
+        if !bottom_left {
+            "bottom_fwd"
+        } else if !bottom_front {
+            "bottom_ccw"
+        } else {
+            "bottom_both"
+        }
+    } else {
+        "vertical"
+    }
+}
+
+/// The fraction of the absolute `click` point along the horizontal `dir`
+/// inside its block (`MathUtils.fractionInDir`, `MathUtils.java:25-33`).
+fn click_fraction_in_dir(click: [f64; 3], dir: &str) -> f64 {
+    match dir {
+        "east" => fraction_in_dir(click[0], true),
+        "west" => fraction_in_dir(click[0], false),
+        "south" => fraction_in_dir(click[2], true),
+        "north" => fraction_in_dir(click[2], false),
+        _ => 0.0,
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Render<'a> {
     /// The camo block's default-state model (`native_draw_block`).
@@ -1672,6 +3497,10 @@ pub const CAMO_WRITE_USAGE: &str =
 /// masters and above. Without it any survival player could write a camo for
 /// free and break or hammer it back into an item — item duplication.
 pub const CAMO_WRITE_LEVEL: u8 = 2;
+
+/// The readout usage of `/framedblocks shape`: the block's outline and
+/// collision boxes and its six face probes. It mutates nothing (level 0).
+pub const SHAPE_READ_USAGE: &str = "framedblocks shape <x:integer> <y:integer> <z:integer>";
 
 /// Whether a command source at `permission_level` may write a camo through
 /// `/framedblocks camo <x> <y> <z> <state>`. The readout needs no level;
@@ -1921,6 +3750,10 @@ mod tests {
         assert_eq!(
             CAMO_WRITE_USAGE,
             "framedblocks camo <x:integer> <y:integer> <z:integer> <state:text>"
+        );
+        assert_eq!(
+            SHAPE_READ_USAGE,
+            "framedblocks shape <x:integer> <y:integer> <z:integer>"
         );
     }
 
@@ -2742,6 +4575,147 @@ mod tests {
     }
 
     #[test]
+    fn a_framed_threeway_corner_pillar_is_the_three_quadrant_box_of_its_half() {
+        // `ThreewayCornerPillarShapes.java:17-30` over the vertical-stairs
+        // TOP_BOTH/BOTTOM_BOTH shapes (`VerticalStairsShapes.java:31-35,47-51`,
+        // registered from SOUTH at `:59,62`, so the NORTH shapes are the
+        // 180-degree turns): a full-height NW quadrant plus the two diagonal
+        // quadrants at the half TOP selects (bottom when top=true, top when
+        // top=false).
+        let bottom = frame_boxes(
+            FRAMED_THREEWAY_CORNER_PILLAR,
+            &props(&[("facing", "north"), ("top", "false")]),
+        );
+        assert_eq!(
+            bottom,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]),
+                ([8.0, 8.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 8.0, 8.0], [8.0, 16.0, 16.0]),
+            ]
+        );
+        let top = frame_boxes(
+            FRAMED_THREEWAY_CORNER_PILLAR,
+            &props(&[("facing", "north"), ("top", "true")]),
+        );
+        assert_eq!(
+            top,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 8.0]),
+                ([8.0, 0.0, 0.0], [16.0, 8.0, 8.0]),
+                ([0.0, 0.0, 8.0], [8.0, 8.0, 16.0]),
+            ]
+        );
+        assert_eq!(volume(&bottom), 2048.0);
+        assert_eq!(volume(&top), 2048.0);
+    }
+
+    #[test]
+    fn a_framed_threeway_corner_pillar_turns_with_its_facing_in_both_halves() {
+        // The same horizontal rotations as the corner pillar (source
+        // NORTH, `makeHorizontalRotationsWithFlag` at
+        // `ShapeUtils.java:324-340`): the full quadrant turns with
+        // facing (north NW, east NE, south SE, west SW) and TOP moves
+        // the diagonal halves between the block's halves.
+        let south = frame_boxes(
+            FRAMED_THREEWAY_CORNER_PILLAR,
+            &props(&[("facing", "south"), ("top", "false")]),
+        );
+        assert_eq!(
+            south,
+            vec![
+                ([8.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([0.0, 8.0, 8.0], [8.0, 16.0, 16.0]),
+                ([8.0, 8.0, 0.0], [16.0, 16.0, 8.0]),
+            ]
+        );
+        let east_top = frame_boxes(
+            FRAMED_THREEWAY_CORNER_PILLAR,
+            &props(&[("facing", "east"), ("top", "true")]),
+        );
+        assert_eq!(
+            east_top,
+            vec![
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([8.0, 0.0, 8.0], [16.0, 8.0, 16.0]),
+                ([0.0, 0.0, 0.0], [8.0, 8.0, 8.0]),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_wrench_turns_the_framed_threeway_corner_pillar_facing_and_cycles_its_top() {
+        // `FramedThreewayCornerPillarBlock.java:45-50,63-65`: PRIMARY is
+        // the default Y rotation and notifies the block entity (the mode
+        // default is TriState.DEFAULT for PRIMARY), so the camo
+        // carrier-rotates; SECONDARY cycles TOP and never notifies
+        // (TriState.FALSE).
+        let pillar_props = pair_props(&[("facing", "south"), ("top", "false")]);
+        let spin = frame_wrench(
+            FRAMED_THREEWAY_CORNER_PILLAR,
+            &pillar_props,
+            Spin::Clockwise,
+        )
+        .expect("threeway corner pillar turns");
+        assert_eq!(spin.writes, pair_props(&[("facing", "west")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let second = threeway_wrench_secondary(false);
+        assert_eq!(second.writes, pair_props(&[("top", "true")]));
+        assert_eq!(second.carrier, None);
+        assert_eq!(
+            threeway_wrench_secondary(true).writes,
+            pair_props(&[("top", "false")])
+        );
+    }
+
+    #[test]
+    fn a_placed_framed_threeway_corner_pillar_takes_half_facing_from_click_on_y_faces() {
+        // `FramedThreewayCornerPillarBlock.java:36-42` (`withHalfFacing`
+        // + `withTop`, `PlacementStateBuilder.java:228-245,262-287`): on
+        // a Y face the placer's horizontal direction picks the facing,
+        // turned clockwise when the click falls past the half along
+        // that clockwise direction; UP is the bottom half, DOWN the top.
+        assert_eq!(
+            threeway_placement("north", "up", [100.25, 200.0, 100.25]),
+            Some(("north", false))
+        );
+        assert_eq!(
+            threeway_placement("north", "up", [100.75, 200.0, 100.25]),
+            Some(("east", false))
+        );
+        assert_eq!(
+            threeway_placement("south", "down", [100.25, 200.0, 100.25]),
+            Some(("west", true))
+        );
+        assert_eq!(
+            threeway_placement("east", "up", [100.25, 200.0, 100.75]),
+            Some(("south", false))
+        );
+        // A vertical face is `withHalfOrHorizontalFacing` (`:181-195`):
+        // byte-for-byte the slab corner's shipped vertical rule.
+        assert_eq!(
+            threeway_placement("north", "east", [100.0, 200.75, 100.25]),
+            Some(("north", true))
+        );
+        assert_eq!(
+            threeway_placement("south", "east", [100.0, 200.25, 100.75]),
+            Some(("west", false))
+        );
+        assert_eq!(threeway_placement("sideways", "up", [0.0, 0.0, 0.0]), None);
+        assert_eq!(
+            threeway_placement("north", "sideways", [0.0, 0.0, 0.0]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_framed_threeway_corner_pillar_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_THREEWAY_CORNER_PILLAR));
+        assert!(is_frame_block(FRAMED_THREEWAY_CORNER_PILLAR));
+        assert!(!is_camo_block(FRAMED_THREEWAY_CORNER_PILLAR));
+    }
+
+    #[test]
     fn a_framed_pillar_is_the_central_column_box_per_axis() {
         // `PillarShapes.PILLAR` (`PillarShapes.java:15,21-32`): thickness 8,
         // so min 4 and max 12 — a central 8x8 column spanning the block
@@ -2948,6 +4922,240 @@ mod tests {
     }
 
     #[test]
+    fn a_framed_pillar_socket_is_slab_and_column_per_facing() {
+        // `PillarSocketShapes.java:23-31`: DOWN is the bottom slab
+        // OR-ed with the pillar column in the upper half; UP is its
+        // 180-degree turn about X; NORTH its 90-degree X turn (plate
+        // on the north, column pointing south); EAST/WEST the Y turns
+        // of NORTH (`makeHorizontalRotations`).
+        let down = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "down")]));
+        assert_eq!(
+            down,
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 8.0, 16.0]),
+                ([4.0, 8.0, 4.0], [12.0, 16.0, 12.0]),
+            ]
+        );
+        let up = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "up")]));
+        assert_eq!(
+            up,
+            vec![
+                ([0.0, 8.0, 0.0], [16.0, 16.0, 16.0]),
+                ([4.0, 0.0, 4.0], [12.0, 8.0, 12.0]),
+            ]
+        );
+        let north = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "north")]));
+        assert_eq!(
+            north,
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([4.0, 4.0, 8.0], [12.0, 12.0, 16.0]),
+            ]
+        );
+        let south = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "south")]));
+        assert_eq!(
+            south,
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([4.0, 4.0, 0.0], [12.0, 12.0, 8.0]),
+            ]
+        );
+        let east = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "east")]));
+        assert_eq!(
+            east,
+            vec![
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
+                ([0.0, 4.0, 4.0], [8.0, 12.0, 12.0]),
+            ]
+        );
+        let west = frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[("facing", "west")]));
+        assert_eq!(
+            west,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 16.0]),
+                ([8.0, 4.0, 4.0], [16.0, 12.0, 12.0]),
+            ]
+        );
+        for boxes in [&down, &up, &north, &south, &east, &west] {
+            assert_eq!(volume(boxes), 2560.0);
+        }
+        // An absent facing reads as the north default (vanilla FACING).
+        assert_eq!(frame_boxes(FRAMED_PILLAR_SOCKET, &props(&[])), north);
+    }
+
+    #[test]
+    fn the_wrench_cycles_the_framed_pillar_socket_facing_and_never_notifies() {
+        // `FramedPillarSocketBlock.rotate` (`:44-47`) cycles FACING in
+        // both modes (mode ignored); no notify override, so the camo
+        // carrier never rotates — the half pillar's shipped arm.
+        let down = frame_wrench(
+            FRAMED_PILLAR_SOCKET,
+            &pair_props(&[("facing", "down")]),
+            Spin::Clockwise,
+        )
+        .expect("pillar socket cycles");
+        assert_eq!(down.writes, pair_props(&[("facing", "up")]));
+        assert_eq!(down.carrier, None);
+        let up = frame_wrench(
+            FRAMED_PILLAR_SOCKET,
+            &pair_props(&[("facing", "up")]),
+            Spin::Clockwise,
+        )
+        .expect("pillar socket cycles");
+        assert_eq!(up.writes, pair_props(&[("facing", "north")]));
+        assert_eq!(up.carrier, None);
+        let back = frame_wrench(
+            FRAMED_PILLAR_SOCKET,
+            &pair_props(&[("facing", "north")]),
+            Spin::Counterclockwise,
+        )
+        .expect("pillar socket cycles back");
+        assert_eq!(back.writes, pair_props(&[("facing", "up")]));
+        assert_eq!(back.carrier, None);
+        assert_eq!(
+            frame_wrench(
+                FRAMED_PILLAR_SOCKET,
+                &pair_props(&[("facing", "sideways")]),
+                Spin::Clockwise,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_framed_pillar_socket_is_a_frame_and_never_a_camo() {
+        assert!(FRAMES.contains(&FRAMED_PILLAR_SOCKET));
+        assert!(is_frame_block(FRAMED_PILLAR_SOCKET));
+        assert!(!is_camo_block(FRAMED_PILLAR_SOCKET));
+    }
+
+    #[test]
+    fn a_framed_split_pillar_socket_is_slab_or_panel_plus_half_pillar_per_facing() {
+        // `FramedSplitPillarSocketBlock.calculateParts:32-49`: the first
+        // part is the slab (on a Y facing, its top toward UP) or the panel
+        // turned by `facing`; the second is the half pillar turned by the
+        // opposite facing.
+        assert_eq!(
+            split_pillar_socket_halves("down"),
+            (
+                vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])],
+                half_pillar("up")
+            )
+        );
+        assert_eq!(
+            split_pillar_socket_halves("up"),
+            (
+                vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])],
+                half_pillar("down")
+            )
+        );
+        assert_eq!(
+            split_pillar_socket_halves("north"),
+            (panel("north"), half_pillar("south"))
+        );
+        assert_eq!(
+            split_pillar_socket_halves("east"),
+            (panel("east"), half_pillar("west"))
+        );
+    }
+
+    #[test]
+    fn a_framed_split_pillar_socket_is_the_socket_shape_with_two_parts() {
+        // `BlockType.java:180-181`: both sockets use
+        // `PillarSocketShapes::generate`, so the split socket's overall
+        // shape is the pillar socket's for every facing.
+        for facing in ["down", "up", "north", "south", "east", "west"] {
+            let get = |key: &str| (key == "facing").then(|| facing.to_owned());
+            assert_eq!(
+                frame_boxes(FRAMED_SPLIT_PILLAR_SOCKET, &get),
+                frame_boxes(FRAMED_PILLAR_SOCKET, &get),
+                "{facing}"
+            );
+        }
+        assert!(FRAMES.contains(&FRAMED_SPLIT_PILLAR_SOCKET));
+        assert!(is_frame_block(FRAMED_SPLIT_PILLAR_SOCKET));
+        assert!(!is_camo_block(FRAMED_SPLIT_PILLAR_SOCKET));
+    }
+
+    #[test]
+    fn a_click_on_a_framed_split_pillar_socket_lands_on_the_part_it_touched() {
+        // `FramedDoubleBlockEntity.hitSecondary:249-275` clips the click ray
+        // against both part shapes; the pin's click carries the face and
+        // hit point, so the point along the facing axis decides the sides.
+        assert_eq!(
+            split_pillar_socket_half("down", [0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            split_pillar_socket_half("down", [0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("down", [0, 0, -1], [0.5, 0.25, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            split_pillar_socket_half("down", [0, 0, -1], [0.5, 0.75, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("north", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            split_pillar_socket_half("north", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("north", [1, 0, 0], [1.0, 0.5, 0.25]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            split_pillar_socket_half("north", [1, 0, 0], [1.0, 0.5, 0.75]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("east", [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            split_pillar_socket_half("east", [-1, 0, 0], [0.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("east", [0, 0, 1], [0.25, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            split_pillar_socket_half("east", [0, 0, 1], [0.75, 0.5, 1.0]),
+            DoubleHalf::First
+        );
+    }
+
+    #[test]
+    fn the_wrench_cycles_the_framed_split_pillar_socket_facing_and_never_notifies() {
+        // The split socket inherits `FramedPillarSocketBlock.rotate`
+        // (`:44-47`): FACING cycles in both modes, no notify override, so
+        // no camo carrier rotates.
+        let down = frame_wrench(
+            FRAMED_SPLIT_PILLAR_SOCKET,
+            &pair_props(&[("facing", "down")]),
+            Spin::Clockwise,
+        )
+        .expect("split pillar socket cycles");
+        assert_eq!(down.writes, pair_props(&[("facing", "up")]));
+        assert_eq!(down.carrier, None);
+        let back = frame_wrench(
+            FRAMED_SPLIT_PILLAR_SOCKET,
+            &pair_props(&[("facing", "north")]),
+            Spin::Counterclockwise,
+        )
+        .expect("split pillar socket cycles back");
+        assert_eq!(back.writes, pair_props(&[("facing", "up")]));
+        assert_eq!(back.carrier, None);
+    }
+
+    #[test]
     fn a_placed_framed_half_pillar_takes_the_opposite_of_the_clicked_face() {
         // `FramedHalfPillarBlock.getStateForPlacement` (`:43-48`):
         // `withTargetFacing()` sets FACING to the opposite of the
@@ -3031,6 +5239,224 @@ mod tests {
             double_panel_half("west", [0, 0, -1], [0.75, 0.5, 0.0]),
             DoubleHalf::Second
         );
+    }
+
+    #[test]
+    fn a_framed_double_slab_is_two_slab_parts() {
+        assert!(FRAMES.contains(&FRAMED_DOUBLE_SLAB));
+        assert!(is_frame_block(FRAMED_DOUBLE_SLAB));
+        assert!(!is_camo_block(FRAMED_DOUBLE_SLAB));
+        // `BlockType.FRAMED_DOUBLE_SLAB` (`BlockType.java:78`): `Shapes.block()`.
+        assert_eq!(frame_boxes(FRAMED_DOUBLE_SLAB, &props(&[])), vec![FULL]);
+        // `calculateParts` (`FramedDoubleSlabBlock.java:35-43`): the bottom
+        // slab first, the top slab second; together they partition the cube.
+        let (first, second) = double_slab_halves();
+        assert_eq!(first, vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])]);
+        assert_eq!(second, vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(volume(&first) + volume(&second), 4096.0);
+    }
+
+    #[test]
+    fn a_click_on_a_framed_double_slab_lands_on_the_half_it_touched() {
+        // The interaction half (`hitSecondary`,
+        // `FramedDoubleBlockEntity.java:249-275`; the top-face mode is
+        // `calculateTopInteractionMode` = SECOND): the top face addresses the
+        // second part, the bottom face the first, and a side face the half the
+        // hit point lies in.
+        assert_eq!(
+            double_slab_half([0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slab_half([0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slab_half([1, 0, 0], [1.0, 0.25, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slab_half([1, 0, 0], [1.0, 0.75, 0.5]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_framed_adjustable_double_slab_splits_at_its_first_height() {
+        assert!(FRAMES.contains(&FRAMED_ADJ_DOUBLE_SLAB));
+        assert!(is_frame_block(FRAMED_ADJ_DOUBLE_SLAB));
+        assert!(!is_camo_block(FRAMED_ADJ_DOUBLE_SLAB));
+        // `BlockType.FRAMED_ADJ_DOUBLE_SLAB` (`BlockType.java:79`): `Shapes.block()`.
+        let boxes = frame_boxes(FRAMED_ADJ_DOUBLE_SLAB, &props(&[]));
+        assert_eq!(boxes, vec![FULL]);
+        // The default height is the centre: the same split as the plain double slab.
+        assert_eq!(adjustable_double_halves("up", 8), double_slab_halves());
+        // `getVertexOffset` (`FramedAdjustableDoubleBlockEntity`): the first
+        // part's top face sits at `firstHeight`, the second's bottom face there too.
+        let (first, second) = adjustable_double_halves("up", 5);
+        assert_eq!(first, vec![([0.0, 0.0, 0.0], [16.0, 5.0, 16.0])]);
+        assert_eq!(second, vec![([0.0, 5.0, 0.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(volume(&first) + volume(&second), 4096.0);
+        // The stored height is clamped to the entity's 1..=15.
+        assert_eq!(
+            adjustable_double_halves("up", 0),
+            adjustable_double_halves("up", 1)
+        );
+        assert_eq!(
+            adjustable_double_halves("up", 99),
+            adjustable_double_halves("up", 15)
+        );
+        assert_eq!(clamp_first_height(0), 1);
+        assert_eq!(clamp_first_height(99), 15);
+        assert_eq!(clamp_first_height(8), 8);
+    }
+
+    #[test]
+    fn a_click_on_a_framed_adjustable_double_slab_lands_on_the_half_it_touched() {
+        // `hitSecondary` (`FramedAdjustableDoubleBlockEntity`): the top face
+        // is the second part, the bottom face the first, and a side face the
+        // half the hit point lies in, measured against the split height.
+        assert_eq!(
+            adjustable_double_half("up", 8, [0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("up", 8, [0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            adjustable_double_half("up", 8, [1, 0, 0], [1.0, 0.4, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("up", 8, [1, 0, 0], [1.0, 0.6, 0.5]),
+            DoubleHalf::Second
+        );
+        // The split height decides, not the image middle: 12 puts 0.7 in the
+        // first part, 3 puts 0.2 in the second.
+        assert_eq!(
+            adjustable_double_half("up", 12, [1, 0, 0], [1.0, 0.7, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("up", 3, [1, 0, 0], [1.0, 0.2, 0.5]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_hammer_click_moves_the_adjustable_split_one_texel() {
+        // `handleDeform` (`FramedAdjustableDoubleBlockEntity`): only a click
+        // on the split axis; the bottom face is upwards unless sneaking (the
+        // top face is upwards only when sneaking), and the height moves one
+        // texel, capped at 1..=15.
+        assert!(split_axis_face("up", [0, 1, 0]));
+        assert!(split_axis_face("up", [0, -1, 0]));
+        assert!(!split_axis_face("up", [1, 0, 0]));
+        assert!(!split_axis_face("up", [0, 0, -1]));
+        assert_eq!(deform_first_height(8, "up", [0, 1, 0], false), Some(7));
+        assert_eq!(deform_first_height(8, "up", [0, 1, 0], true), Some(9));
+        assert_eq!(deform_first_height(8, "up", [0, -1, 0], false), Some(9));
+        assert_eq!(deform_first_height(8, "up", [0, -1, 0], true), Some(7));
+        // A side face is not on the axis: the click is not the deform's.
+        assert_eq!(deform_first_height(8, "up", [1, 0, 0], false), None);
+        // At the cap nothing changes (upstream still cancels the click; the caller decides).
+        assert_eq!(deform_first_height(1, "up", [0, 1, 0], false), None);
+        assert_eq!(deform_first_height(15, "up", [0, -1, 0], false), None);
+    }
+
+    #[test]
+    fn a_framed_adjustable_double_panel_splits_along_its_facing() {
+        assert!(FRAMES.contains(&FRAMED_ADJ_DOUBLE_PANEL));
+        assert!(is_frame_block(FRAMED_ADJ_DOUBLE_PANEL));
+        assert!(!is_camo_block(FRAMED_ADJ_DOUBLE_PANEL));
+        // `BlockType.FRAMED_ADJ_DOUBLE_PANEL`: `Shapes.block()`.
+        let boxes = frame_boxes(FRAMED_ADJ_DOUBLE_PANEL, &props(&[("facing", "north")]));
+        assert_eq!(boxes, vec![FULL]);
+        // At the centre height the two parts are the double panel's two half
+        // panels, first part on the side away from `facing`: a north-facing
+        // panel's first part is the south half (`getVertexOffset`: the first
+        // part recedes from the `facing` face, the second from its opposite).
+        let (plain_first, plain_second) = double_panel_halves("north");
+        let (first, second) = adjustable_double_halves("north", 8);
+        assert_eq!(first, plain_second);
+        assert_eq!(second, plain_first);
+        // 5 texels: the first part is the 5-texel slab against the south face,
+        // the second the 11-texel one against the north face.
+        let (first, second) = adjustable_double_halves("north", 5);
+        assert_eq!(first, vec![([0.0, 0.0, 11.0], [16.0, 16.0, 16.0])]);
+        assert_eq!(second, vec![([0.0, 0.0, 0.0], [16.0, 16.0, 11.0])]);
+        assert_eq!(volume(&first) + volume(&second), 4096.0);
+        // An east-facing panel splits along x, the same rule turned.
+        let (first, second) = adjustable_double_halves("east", 5);
+        assert_eq!(first, vec![([0.0, 0.0, 0.0], [5.0, 16.0, 16.0])]);
+        assert_eq!(second, vec![([5.0, 0.0, 0.0], [16.0, 16.0, 16.0])]);
+        // The wrench turns its facing (`createStateCycleSpec` FACING_HOR, the
+        // default notify mode, so the camo carrier turns with it).
+        let spin = frame_wrench(
+            FRAMED_ADJ_DOUBLE_PANEL,
+            &[("facing".to_owned(), "north".to_owned())],
+            Spin::Clockwise,
+        )
+        .expect("the wrench turns the adjustable double panel");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_click_on_a_framed_adjustable_double_panel_lands_on_the_part_it_touched() {
+        // `hitSecondary` (`FramedAdjustableDoubleBlockEntity`): the face the
+        // block is facing is the second part, its opposite the first, and a
+        // side face the part the hit point lies in, measured along the axis.
+        assert_eq!(
+            adjustable_double_half("north", 8, [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("north", 8, [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+        // From the east side face: `fractionInDir` towards north is 1 - z.
+        assert_eq!(
+            adjustable_double_half("north", 8, [1, 0, 0], [1.0, 0.5, 0.75]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("north", 8, [1, 0, 0], [1.0, 0.5, 0.25]),
+            DoubleHalf::Second
+        );
+        // The stored height decides: 12 puts z=0.5 (fraction 0.5 -> texel 8)
+        // in the first part, 3 puts it in the second.
+        assert_eq!(
+            adjustable_double_half("north", 12, [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            adjustable_double_half("north", 3, [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_hammer_click_moves_the_adjustable_panels_split_one_texel() {
+        // The split axis is the panel's horizontal facing: the north and south
+        // faces for a north-facing panel, never a side or the top.
+        assert!(split_axis_face("north", [0, 0, 1]));
+        assert!(split_axis_face("north", [0, 0, -1]));
+        assert!(!split_axis_face("north", [1, 0, 0]));
+        assert!(!split_axis_face("north", [0, 1, 0]));
+        assert!(split_axis_face("east", [1, 0, 0]));
+        assert!(!split_axis_face("east", [0, 0, 1]));
+        // `upwards = faceHit == facing.getOpposite() ^ sneaking`: on a
+        // north-facing panel the south face widens the first part.
+        assert_eq!(deform_first_height(8, "north", [0, 0, 1], false), Some(9));
+        assert_eq!(deform_first_height(8, "north", [0, 0, 1], true), Some(7));
+        assert_eq!(deform_first_height(8, "north", [0, 0, -1], false), Some(7));
+        assert_eq!(deform_first_height(8, "north", [0, 0, -1], true), Some(9));
+        // A side face is not on the axis, and the caps hold.
+        assert_eq!(deform_first_height(8, "north", [1, 0, 0], false), None);
+        assert_eq!(deform_first_height(1, "north", [0, 0, -1], false), None);
+        assert_eq!(deform_first_height(15, "north", [0, 0, 1], false), None);
     }
 
     #[test]
@@ -3785,5 +6211,1552 @@ mod tests {
             assert!((at(0.5) - 0.5).abs() < 1e-6, "axis {axis} centre");
             assert!(at(0.0) < 0.0 && at(1.0) > 1.0, "axis {axis} outside");
         }
+    }
+
+    /// Whether any box of `boxes` holds `point` (block fractions).
+    fn holds(boxes: &[Cuboid], point: [f64; 3]) -> bool {
+        boxes.iter().any(|(min, max)| {
+            (0..3).all(|axis| {
+                let (min, max) = (f64::from(min[axis]), f64::from(max[axis]));
+                point[axis] >= min - 1e-6 && point[axis] <= max + 1e-6
+            })
+        })
+    }
+
+    #[test]
+    fn a_double_slope_is_two_slopes_back_to_back() {
+        // `calculateParts` (`FramedDoubleSlopeBlock.java:77-91`): the first
+        // part is the slope in the frame's own state, the second the slope
+        // with the opposite facing (and, for top/bottom, the opposite type).
+        // Together they cover the full cube `BlockType.java:46` declares.
+        let (first, second) = double_slope_halves("north", "bottom");
+        assert_eq!(first, slope("north", "bottom"));
+        assert_eq!(second, slope("south", "top"));
+        for point in [
+            [0.05, 0.05, 0.05],
+            [0.95, 0.95, 0.95],
+            [0.1, 0.9, 0.2],
+            [0.9, 0.1, 0.8],
+        ] {
+            assert!(
+                holds(&first, point) || holds(&second, point),
+                "the two parts do not cover {point:?}"
+            );
+        }
+        let (first, second) = double_slope_halves("east", "top");
+        assert_eq!(first, slope("east", "top"));
+        assert_eq!(second, slope("west", "bottom"));
+    }
+
+    #[test]
+    fn a_horizontal_double_slope_keeps_both_halves_horizontal() {
+        // `calculateParts`: the second part takes the opposite type only for
+        // top/bottom (`type == HORIZONTAL ? type : type.getOpposite()`).
+        let (first, second) = double_slope_halves("north", "horizontal");
+        assert_eq!(first, slope("north", "horizontal"));
+        assert_eq!(second, slope("south", "horizontal"));
+    }
+
+    #[test]
+    fn a_click_on_a_double_slope_face_lands_on_the_part_the_face_names() {
+        // `hitSecondary` (`FramedDoubleSlopeBlockEntity.java:41-63`) for a
+        // bottom slope facing north: the facing face and DOWN are the first
+        // camo, the opposite face and UP the second.
+        assert_eq!(
+            double_slope_half("north", "bottom", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slope_half("north", "bottom", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slope_half("north", "bottom", [0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slope_half("north", "bottom", [0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_side_face_of_a_double_slope_routes_by_the_hit_height() {
+        // `hitSecondary` else-arm for top/bottom: `hor` is the fraction
+        // towards the facing (here 1 - z for north); `vec.y >= hor` is the
+        // second part for a bottom slope (and `vec.y <= 1 - hor` for a top).
+        assert_eq!(
+            double_slope_half("north", "bottom", [1, 0, 0], [1.0, 0.9, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slope_half("north", "bottom", [1, 0, 0], [1.0, 0.1, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slope_half("north", "top", [1, 0, 0], [1.0, 0.1, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slope_half("north", "top", [1, 0, 0], [1.0, 0.9, 0.5]),
+            DoubleHalf::First
+        );
+    }
+
+    #[test]
+    fn a_horizontal_double_slope_routes_by_the_xz_diagonal() {
+        // `hitSecondary` for HORIZONTAL: on a Y face the xz diagonal decides
+        // (`xAxis ? x >= z : z >= 1 - x`), flipped for a positive facing.
+        assert_eq!(
+            double_slope_half("north", "horizontal", [0, 1, 0], [0.1, 1.0, 0.9]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_slope_half("north", "horizontal", [0, 1, 0], [0.5, 1.0, 0.2]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slope_half("east", "horizontal", [0, 1, 0], [0.9, 1.0, 0.1]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_slope_half("east", "horizontal", [0, 1, 0], [0.1, 1.0, 0.9]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn the_wrench_turns_the_double_slope_facing_and_notifies_the_camo() {
+        // `FramedDoubleSlopeBlock.rotate` PRIMARY (`:49-55`) is the ordinary
+        // facing turn, and the notify answer is the mode default (PRIMARY
+        // notifies), so the camo carrier turns with the frame.
+        let props = vec![
+            ("facing".to_owned(), "north".to_owned()),
+            ("slope_type".to_owned(), "bottom".to_owned()),
+            ("alt_slope".to_owned(), "false".to_owned()),
+        ];
+        let spin = frame_wrench(FRAMED_DOUBLE_SLOPE, &props, Spin::Clockwise)
+            .expect("the double slope turns");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let back = frame_wrench(FRAMED_DOUBLE_SLOPE, &props, Spin::Counterclockwise)
+            .expect("the double slope turns back");
+        assert_eq!(back.writes, vec![("facing".to_owned(), "west".to_owned())]);
+    }
+
+    #[test]
+    fn the_wrench_secondary_cycles_the_double_slope_type() {
+        // `rotate` SECONDARY (`FramedDoubleSlopeBlock.java:49-55`) is
+        // `direction.cycle(SLOPE_TYPE)`; `SlopeType` is declared BOTTOM,
+        // HORIZONTAL, TOP (`SlopeType.java:13-17`).
+        assert_eq!(
+            double_slope_wrench_secondary("bottom", Spin::Clockwise),
+            "horizontal"
+        );
+        assert_eq!(
+            double_slope_wrench_secondary("horizontal", Spin::Clockwise),
+            "top"
+        );
+        assert_eq!(
+            double_slope_wrench_secondary("top", Spin::Clockwise),
+            "bottom"
+        );
+        assert_eq!(
+            double_slope_wrench_secondary("bottom", Spin::Counterclockwise),
+            "top"
+        );
+    }
+
+    #[test]
+    fn a_placed_double_slope_takes_its_type_from_the_click_and_face() {
+        // `withHorizontalFacingAndSlopeType`
+        // (`ExtPlacementStateBuilder.java:41-69`): facing is the placer's
+        // horizontal direction; a Y face picks the type directly, a side face
+        // picks it from the click height (below 3/16 bottom, above 13/16 top,
+        // else horizontal with the clicked-quarter facing
+        // `withHalfOrHorizontalFacing`, `PlacementStateBuilder.java:181-195`).
+        assert_eq!(
+            double_slope_placement("east", "up", [100.5, 200.0, 100.5]),
+            Some(("east", "bottom"))
+        );
+        assert_eq!(
+            double_slope_placement("east", "down", [100.5, 201.0, 100.5]),
+            Some(("east", "top"))
+        );
+        assert_eq!(
+            double_slope_placement("east", "north", [100.5, 200.1, 100.0]),
+            Some(("east", "bottom"))
+        );
+        assert_eq!(
+            double_slope_placement("east", "north", [100.5, 200.9, 100.0]),
+            Some(("east", "top"))
+        );
+        // Middle of a north face: horizontal, facing from the west half of
+        // the click (north's counter-clockwise neighbour is west).
+        assert_eq!(
+            double_slope_placement("east", "north", [100.9, 200.5, 100.0]),
+            Some(("south", "horizontal"))
+        );
+        assert_eq!(
+            double_slope_placement("east", "north", [100.1, 200.5, 100.0]),
+            Some(("west", "horizontal"))
+        );
+        // Middle of an east face (the e2e's place leg): east's
+        // counter-clockwise neighbour is north, so the east quarter of the
+        // face (z > 0.5) gives west and the west quarter north. The exact
+        // centre is the 0.5 boundary and decided north in run 49891229460;
+        // these two clicks sit 0.4 away from it on either side.
+        assert_eq!(
+            double_slope_placement("west", "east", [100.0, 200.5, 100.9]),
+            Some(("west", "horizontal"))
+        );
+        assert_eq!(
+            double_slope_placement("west", "east", [100.0, 200.5, 100.1]),
+            Some(("north", "horizontal"))
+        );
+        assert_eq!(
+            double_slope_placement("sideways", "up", [0.0, 0.0, 0.0]),
+            None
+        );
+        assert_eq!(
+            double_slope_placement("north", "sideways", [0.0, 0.0, 0.0]),
+            None
+        );
+    }
+
+    fn contains_point(boxes: &[Cuboid], point: [f64; 3]) -> bool {
+        boxes.iter().any(|(from, to)| {
+            (0..3).all(|axis| {
+                point[axis] >= f64::from(from[axis]) - 1e-9
+                    && point[axis] <= f64::from(to[axis]) + 1e-9
+            })
+        })
+    }
+
+    const STAIR_SHAPES: [&str; 5] = [
+        "straight",
+        "inner_left",
+        "inner_right",
+        "outer_left",
+        "outer_right",
+    ];
+
+    #[test]
+    fn the_double_stairs_frame_is_a_full_cube_frame() {
+        assert!(is_frame_block(FRAMED_DOUBLE_STAIRS));
+        assert_eq!(frame_boxes(FRAMED_DOUBLE_STAIRS, &props(&[])), vec![FULL]);
+    }
+
+    #[test]
+    fn double_stairs_parts_partition_the_cube_for_every_state() {
+        // `calculateParts` (`FramedDoubleStairsBlock.java:87-121`): the
+        // framed stairs in the frame's own state plus the complement part;
+        // the block's own shape is the full cube (`getShape:62-64`,
+        // `BlockType.java:92`).
+        for facing in ["north", "east", "south", "west"] {
+            for top in [false, true] {
+                for shape in STAIR_SHAPES {
+                    let (first, second) = double_stairs_halves(facing, top, shape);
+                    assert_eq!(first, stairs(facing, top, shape), "{facing} {top} {shape}");
+                    let combined = volume(&first) + volume(&second);
+                    assert!(
+                        (combined - 4096.0).abs() < 1e-3,
+                        "{facing} {top} {shape}: part volumes {combined}"
+                    );
+                    for x in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                        for y in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                            for z in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                                let point = [x, y, z];
+                                assert!(
+                                    contains_point(&first, point) || contains_point(&second, point),
+                                    "{facing} {top} {shape} misses {point:?}"
+                                );
+                                assert!(
+                                    !(contains_point(&first, point)
+                                        && contains_point(&second, point)),
+                                    "{facing} {top} {shape} overlaps at {point:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn double_stairs_second_part_is_the_shape_complement() {
+        // STRAIGHT -> slab edge, INNER_* -> slab corner, OUTER_* ->
+        // vertical half stairs, with the opposite (or counter-clockwise)
+        // facing and the opposite half (`FramedDoubleStairsBlock.java:97-118`).
+        assert_eq!(
+            double_stairs_halves("north", false, "straight").1,
+            slab_edge("south", true)
+        );
+        assert_eq!(
+            double_stairs_halves("north", false, "inner_left").1,
+            slab_corner("south", true)
+        );
+        assert_eq!(
+            double_stairs_halves("north", false, "inner_right").1,
+            slab_corner("west", true)
+        );
+        assert_eq!(
+            double_stairs_halves("north", false, "outer_left").1,
+            vertical_half_stairs("south", true)
+        );
+        assert_eq!(
+            double_stairs_halves("north", false, "outer_right").1,
+            vertical_half_stairs("west", true)
+        );
+        // The top half flips the second part's half.
+        assert_eq!(
+            double_stairs_halves("east", true, "straight").1,
+            slab_edge("west", false)
+        );
+    }
+
+    #[test]
+    fn double_stairs_half_routes_the_clicked_face() {
+        // A bottom straight north double stairs: the first part is the
+        // stairs (lower half everywhere, upper step on the north half), the
+        // second the top slab edge on the south half. Upstream clips the ray
+        // against both part shapes (`FramedDoubleBlockEntity.java:249-275`);
+        // this port uses the hit point just inside the clicked face.
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [0, 1, 0], [0.5, 1.0, 0.25]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [0, 1, 0], [0.5, 1.0, 0.75]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [0, -1, 0], [0.5, 0.0, 0.75]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [1, 0, 0], [1.0, 0.75, 0.75]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            double_stairs_half("north", false, "straight", [1, 0, 0], [1.0, 0.25, 0.75]),
+            DoubleHalf::First
+        );
+        // The top half mirrors it: the upper layer is the stairs' and the
+        // lower south band the slab edge's.
+        assert_eq!(
+            double_stairs_half("north", true, "straight", [0, 1, 0], [0.5, 1.0, 0.75]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            double_stairs_half("north", true, "straight", [0, 0, 0], [0.5, 0.0, 0.75]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn double_stairs_half_answers_a_part_that_holds_the_hit() {
+        // Every outer face centre lands in a part, and the rule answers one
+        // that contains the point just inside the face.
+        let faces: [([i32; 3], [f64; 3]); 6] = [
+            ([0, 0, -1], [0.5, 0.5, 0.0]),
+            ([0, 0, 1], [0.5, 0.5, 1.0]),
+            ([-1, 0, 0], [0.0, 0.5, 0.5]),
+            ([1, 0, 0], [1.0, 0.5, 0.5]),
+            ([0, -1, 0], [0.5, 0.0, 0.5]),
+            ([0, 1, 0], [0.5, 1.0, 0.5]),
+        ];
+        for facing in ["north", "east", "south", "west"] {
+            for top in [false, true] {
+                for shape in STAIR_SHAPES {
+                    let (first, second) = double_stairs_halves(facing, top, shape);
+                    for (face, point) in faces {
+                        let inside = [
+                            point[0] * 16.0 - 1e-4 * f64::from(face[0]),
+                            point[1] * 16.0 - 1e-4 * f64::from(face[1]),
+                            point[2] * 16.0 - 1e-4 * f64::from(face[2]),
+                        ];
+                        let routed = double_stairs_half(facing, top, shape, face, point);
+                        let boxes = match routed {
+                            DoubleHalf::First => &first,
+                            DoubleHalf::Second => &second,
+                        };
+                        assert!(
+                            contains_point(boxes, inside),
+                            "{facing} {top} {shape} {face:?} routed {routed:?} outside its part"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_wrench_turns_a_double_stairs_and_keeps_both_camos() {
+        // PRIMARY inherits the stairs' facing turn (`FramedStairsBlock
+        // .rotate:138-142` -> `IFramedBlockInternal.rotate`), carrying both
+        // camos; SECONDARY cycles HALF (`:141`).
+        let props = pair_props(&[
+            ("facing", "north"),
+            ("half", "bottom"),
+            ("shape", "straight"),
+        ]);
+        let spin = frame_wrench(FRAMED_DOUBLE_STAIRS, &props, Spin::Clockwise)
+            .expect("double stairs turn");
+        assert_eq!(spin.writes, pair_props(&[("facing", "east")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        assert_eq!(double_stairs_wrench_secondary("bottom"), "top");
+        assert_eq!(double_stairs_wrench_secondary("top"), "bottom");
+    }
+
+    const VERTICAL_TYPES: [&str; 7] = [
+        "vertical",
+        "top_fwd",
+        "top_ccw",
+        "top_both",
+        "bottom_fwd",
+        "bottom_ccw",
+        "bottom_both",
+    ];
+
+    #[test]
+    fn the_vertical_double_stairs_frame_is_a_full_cube_frame() {
+        // The double child of `FramedVerticalStairsBlock`: its own shape is the
+        // full cube (`BlockType.FRAMED_VERTICAL_DOUBLE_STAIRS`).
+        assert!(is_frame_block(FRAMED_VERTICAL_DOUBLE_STAIRS));
+        assert!(FRAMES.contains(&FRAMED_VERTICAL_DOUBLE_STAIRS));
+        assert_eq!(
+            frame_boxes(FRAMED_VERTICAL_DOUBLE_STAIRS, &props(&[])),
+            vec![FULL]
+        );
+    }
+
+    #[test]
+    fn vertical_stairs_anchors_match_the_upstream_table() {
+        // `VerticalStairsShapes.java:26-33`: the straight shape is defined at
+        // SOUTH; :36-38 top_fwd and :41-43 top_ccw at NORTH.
+        assert_eq!(
+            vertical_stairs("south", "vertical"),
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ([8.0, 0.0, 0.0], [16.0, 16.0, 8.0])
+            ]
+        );
+        assert_eq!(
+            vertical_stairs("north", "top_fwd"),
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 16.0, 16.0]),
+                ([8.0, 0.0, 0.0], [16.0, 8.0, 8.0])
+            ]
+        );
+        assert_eq!(
+            vertical_stairs("north", "top_ccw"),
+            vec![
+                ([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ([0.0, 0.0, 8.0], [8.0, 8.0, 16.0])
+            ]
+        );
+        // The four facings are one shape turned: east is north turned a
+        // quarter, and the volume is the facing-independent cut.
+        for stairs_type in VERTICAL_TYPES {
+            let turned: Vec<Cuboid> = vertical_stairs("north", stairs_type)
+                .into_iter()
+                .map(|box_| turn(box_, 1))
+                .collect();
+            assert_eq!(
+                vertical_stairs("east", stairs_type),
+                turned,
+                "{stairs_type}"
+            );
+            assert!(
+                (volume(&vertical_stairs("west", stairs_type))
+                    - volume(&vertical_stairs("east", stairs_type)))
+                .abs()
+                    < 1e-3,
+                "{stairs_type}: the volume changes with the facing"
+            );
+        }
+    }
+
+    #[test]
+    fn vertical_double_stairs_second_part_follows_the_type() {
+        // `calculateParts` (`FramedVerticalDoubleStairsBlock.java:40-88`): the
+        // corner pillar (VERTICAL), a half stairs (the four FWD/CCW types) or
+        // the opposite vertical stairs (BOTH), with the opposite (or
+        // clockwise) facing and the complementary half.
+        assert_eq!(
+            vertical_double_stairs_halves("north", "vertical").1,
+            corner_pillar("south")
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "top_fwd").1,
+            vertical_half_stairs("south", true)
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "top_ccw").1,
+            vertical_half_stairs("east", true)
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "top_both").1,
+            vertical_stairs("south", "bottom_both")
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "bottom_fwd").1,
+            vertical_half_stairs("south", false)
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "bottom_ccw").1,
+            vertical_half_stairs("east", false)
+        );
+        assert_eq!(
+            vertical_double_stairs_halves("north", "bottom_both").1,
+            vertical_stairs("south", "top_both")
+        );
+        // The first part is always the vertical stairs in the frame's own state.
+        assert_eq!(
+            vertical_double_stairs_halves("north", "top_fwd").0,
+            vertical_stairs("north", "top_fwd")
+        );
+    }
+
+    #[test]
+    fn vertical_double_stairs_parts_stay_in_the_cube_and_cover_most_of_it() {
+        // The parts are upstream's camo sources, not a partition: for
+        // VERTICAL the second part is a quarter already inside the first and
+        // a quarter of the cube gets no camo (the frame texture covers it).
+        // What must hold: every box is inside the block and the union covers
+        // at least 70% of it (the measured minimum over the 28 states is the
+        // CCW types at 243/343, east bottom_ccw / south top_ccw).
+        for facing in ["north", "east", "south", "west"] {
+            for stairs_type in VERTICAL_TYPES {
+                let (first, second) = vertical_double_stairs_halves(facing, stairs_type);
+                for (from, to) in first.iter().chain(second.iter()) {
+                    for axis in 0..3 {
+                        assert!(
+                            from[axis] >= 0.0 && to[axis] <= 16.0 && from[axis] <= to[axis],
+                            "{facing} {stairs_type}: box {from:?}-{to:?} outside the block"
+                        );
+                    }
+                }
+                let mut covered = 0;
+                let mut total = 0;
+                for x in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                    for y in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                        for z in (1..8).map(|i| f64::from(i) * 2.0 - 1.0) {
+                            total += 1;
+                            if contains_point(&first, [x, y, z])
+                                || contains_point(&second, [x, y, z])
+                            {
+                                covered += 1;
+                            }
+                        }
+                    }
+                }
+                assert!(
+                    covered * 10 >= total * 7,
+                    "{facing} {stairs_type}: the union covers only {covered}/{total}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn vertical_double_stairs_half_routes_the_clicked_face() {
+        // TOP_FWD north: the first part is the vertical stairs (west half plus
+        // the north-east low quarter), the second the upper half stairs on the
+        // south half. A north-face click addresses the first; an up-face click
+        // over the south half the second.
+        assert_eq!(
+            vertical_double_stairs_half("north", "top_fwd", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            vertical_double_stairs_half("north", "top_fwd", [0, 1, 0], [0.75, 1.0, 0.25]),
+            DoubleHalf::Second
+        );
+        // When either part holds the point just inside an outer face centre,
+        // the routed one must be a part that holds it (the double stairs'
+        // property, re-proved for this rule).
+        let faces: [([i32; 3], [f64; 3]); 6] = [
+            ([0, 0, -1], [0.5, 0.5, 0.0]),
+            ([0, 0, 1], [0.5, 0.5, 1.0]),
+            ([-1, 0, 0], [0.0, 0.5, 0.5]),
+            ([1, 0, 0], [1.0, 0.5, 0.5]),
+            ([0, -1, 0], [0.5, 0.0, 0.5]),
+            ([0, 1, 0], [0.5, 1.0, 0.5]),
+        ];
+        for facing in ["north", "east", "south", "west"] {
+            for stairs_type in VERTICAL_TYPES {
+                let (first, second) = vertical_double_stairs_halves(facing, stairs_type);
+                for (face, point) in faces {
+                    let inside = [
+                        point[0] * 16.0 - 1e-4 * f64::from(face[0]),
+                        point[1] * 16.0 - 1e-4 * f64::from(face[1]),
+                        point[2] * 16.0 - 1e-4 * f64::from(face[2]),
+                    ];
+                    if !contains_point(&first, inside) && !contains_point(&second, inside) {
+                        continue;
+                    }
+                    let routed = vertical_double_stairs_half(facing, stairs_type, face, point);
+                    let boxes = match routed {
+                        DoubleHalf::First => &first,
+                        DoubleHalf::Second => &second,
+                    };
+                    assert!(
+                        contains_point(boxes, inside),
+                        "{facing} {stairs_type} {face:?} routed {routed:?} outside its part"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_wrench_turns_a_vertical_double_stairs_and_keeps_both_camos() {
+        // `FramedVerticalStairsBlock.rotate` is `BlockUtils.rotate` - the
+        // facing turn in both modes - and
+        // `shouldNotifyBlockEntityOfWrenchRotation` is DEFAULT, so the camo
+        // carriers rotate with it.
+        let props = pair_props(&[("facing", "north"), ("stairs_type", "top_fwd")]);
+        let spin = frame_wrench(FRAMED_VERTICAL_DOUBLE_STAIRS, &props, Spin::Clockwise)
+            .expect("vertical double stairs turn");
+        assert_eq!(spin.writes, pair_props(&[("facing", "east")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let back = frame_wrench(
+            FRAMED_VERTICAL_DOUBLE_STAIRS,
+            &props,
+            Spin::Counterclockwise,
+        )
+        .expect("counter-clockwise turn");
+        assert_eq!(back.writes, pair_props(&[("facing", "west")]));
+    }
+
+    #[test]
+    fn vertical_double_stairs_placement_reads_the_click() {
+        // `FramedVerticalStairsBlock.getStateForPlacement` -> `withHalfFacing`
+        // (`PlacementStateBuilder.java:228-246`): on a Y face the placer's
+        // horizontal direction, turned clockwise when the click is past the
+        // half toward that direction's clockwise side; on a side face the
+        // opposite of the clicked face, turned clockwise when the click is
+        // past the half toward its counter-clockwise neighbour.
+        assert_eq!(
+            vertical_double_stairs_placement("north", "up", [0.4, 1.0, 0.5]),
+            Some("north")
+        );
+        assert_eq!(
+            vertical_double_stairs_placement("north", "up", [0.6, 1.0, 0.5]),
+            Some("east")
+        );
+        assert_eq!(
+            vertical_double_stairs_placement("north", "east", [1.0, 0.5, 0.25]),
+            Some("north")
+        );
+        assert_eq!(
+            vertical_double_stairs_placement("north", "east", [1.0, 0.5, 0.75]),
+            Some("west")
+        );
+        assert_eq!(
+            vertical_double_stairs_placement("sideways", "east", [1.0, 0.5, 0.5]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_vertical_stairs_frame_is_a_wedge_frame() {
+        // `FramedVerticalStairsBlock` (`FBContent.java:203`): its own shape is
+        // the `stairs_type` wedge turned to `facing` (`VerticalStairsShapes`),
+        // so its camo is cut to exactly the table the vertical double stairs'
+        // first part already uses.
+        assert!(is_frame_block(FRAMED_VERTICAL_STAIRS));
+        assert!(FRAMES.contains(&FRAMED_VERTICAL_STAIRS));
+        for facing in ["north", "east", "south", "west"] {
+            for stairs_type in VERTICAL_TYPES {
+                let prop = |key: &str| match key {
+                    "facing" => Some(facing.to_owned()),
+                    "stairs_type" => Some(stairs_type.to_owned()),
+                    _ => None,
+                };
+                assert_eq!(
+                    frame_boxes(FRAMED_VERTICAL_STAIRS, &prop),
+                    vertical_stairs(facing, stairs_type),
+                    "{facing} {stairs_type}"
+                );
+            }
+        }
+        // A wedge, not the full cube: the camo cut must bite.
+        assert!(volume(&vertical_stairs("north", "vertical")) < 16.0 * 16.0 * 16.0);
+    }
+
+    #[test]
+    fn the_centered_panel_is_an_eight_texel_band_through_the_middle() {
+        // `FramedCenteredPanelBlock` carries `FACING_NE` (north or east only)
+        // and its shape is `CenteredPanelShapes.generate`:
+        // `Block.box(0, 0, 4, 16, 16, 12)` for NORTH and
+        // `Block.box(4, 0, 0, 12, 16, 16)` for EAST; the camo is cut to the
+        // same band.
+        assert!(is_frame_block(FRAMED_CENTERED_PANEL));
+        assert!(FRAMES.contains(&FRAMED_CENTERED_PANEL));
+        assert_eq!(
+            frame_boxes(FRAMED_CENTERED_PANEL, &props(&[("facing", "north")])),
+            vec![([0.0, 0.0, 4.0], [16.0, 16.0, 12.0])]
+        );
+        assert_eq!(
+            frame_boxes(FRAMED_CENTERED_PANEL, &props(&[("facing", "east")])),
+            vec![([4.0, 0.0, 0.0], [12.0, 16.0, 16.0])]
+        );
+        // An absent facing is north, the placed/item default.
+        assert_eq!(
+            frame_boxes(FRAMED_CENTERED_PANEL, &props(&[])),
+            vec![([0.0, 0.0, 4.0], [16.0, 16.0, 12.0])]
+        );
+        // The band is centred (symmetric about the block's middle on its thin
+        // axis, 4 from either side) and bites: half a block thin, half the
+        // cube's volume.
+        for facing in ["north", "east"] {
+            let prop = |key: &str| match key {
+                "facing" => Some(facing.to_owned()),
+                _ => None,
+            };
+            let boxes = frame_boxes(FRAMED_CENTERED_PANEL, &prop);
+            assert_eq!(volume(&boxes), 8.0 * 16.0 * 16.0, "{facing}");
+            assert_eq!(volume(&boxes), volume(&[FULL]) / 2.0, "{facing}");
+        }
+    }
+
+    #[test]
+    fn the_centered_panel_wrench_cycles_its_two_facings_and_notifies_the_carrier() {
+        // `FramedCenteredPanelBlock.rotate` cycles `FACING_NE` (north <-> east,
+        // its only two values), and its
+        // `shouldNotifyBlockEntityOfWrenchRotation` is the mode default, so the
+        // camo carrier turns with the frame.
+        let props_of = |facing: &str| [(String::from("facing"), String::from(facing))];
+        for spin in [Spin::Clockwise, Spin::Counterclockwise] {
+            assert_eq!(
+                frame_wrench(FRAMED_CENTERED_PANEL, &props_of("north"), spin),
+                Some(FrameSpin {
+                    writes: vec![(String::from("facing"), String::from("east"))],
+                    carrier: Some(spin),
+                })
+            );
+            assert_eq!(
+                frame_wrench(FRAMED_CENTERED_PANEL, &props_of("east"), spin),
+                Some(FrameSpin {
+                    writes: vec![(String::from("facing"), String::from("north"))],
+                    carrier: Some(spin),
+                })
+            );
+        }
+        // No facing, nothing to cycle.
+        assert_eq!(
+            frame_wrench(FRAMED_CENTERED_PANEL, &[], Spin::Clockwise),
+            None
+        );
+    }
+
+    #[test]
+    fn the_centered_panel_placement_normalises_to_north_or_east() {
+        // `FramedCenteredPanelBlock.getStateForPlacement`: the placer's
+        // horizontal direction, with SOUTH and WEST replaced by their
+        // opposite, so only north/east are ever written; `None` for a
+        // non-horizontal direction.
+        assert_eq!(centered_panel_facing("north"), Some("north"));
+        assert_eq!(centered_panel_facing("south"), Some("north"));
+        assert_eq!(centered_panel_facing("east"), Some("east"));
+        assert_eq!(centered_panel_facing("west"), Some("east"));
+        assert_eq!(centered_panel_facing("up"), None);
+        assert_eq!(centered_panel_facing(""), None);
+    }
+
+    #[test]
+    fn the_centered_slab_is_an_eight_texel_band_through_the_middle() {
+        // `FramedCenteredSlabBlock` (FBContent) has no state of its own
+        // (waterlogging aside): its shape is `BlockType.FRAMED_CENTERED_SLAB`'s
+        // static `Block.box(0, 4, 0, 16, 12, 16)` (`BlockType.java:274`), a
+        // horizontal slab centred vertically, and the camo is cut to the same
+        // band.
+        assert!(is_frame_block(FRAMED_CENTERED_SLAB));
+        assert!(FRAMES.contains(&FRAMED_CENTERED_SLAB));
+        assert_eq!(
+            frame_boxes(FRAMED_CENTERED_SLAB, &props(&[])),
+            vec![([0.0, 4.0, 0.0], [16.0, 12.0, 16.0])]
+        );
+        // Half a block tall and centred: the centered panel's volume, half the
+        // cube's.
+        let boxes = frame_boxes(FRAMED_CENTERED_SLAB, &props(&[]));
+        assert_eq!(volume(&boxes), 8.0 * 16.0 * 16.0);
+        assert_eq!(volume(&boxes), volume(&[FULL]) / 2.0);
+        // No property to cycle: upstream's `FramedCenteredSlabBlock` overrides
+        // no `rotate`, so the wrench has nothing to turn.
+        assert_eq!(
+            frame_wrench(FRAMED_CENTERED_SLAB, &[], Spin::Clockwise),
+            None
+        );
+    }
+
+    #[test]
+    fn the_centered_slab_mirrors_the_top_slab_about_the_centre_plane() {
+        // The below view's family rule: about the block's centre plane (y=8),
+        // `framed_slab[type=top]`'s bottom face IS the plane, while the
+        // centred slab's bottom face lies below it and its top face the same
+        // distance above (the mirror of the above view phase 45 proved).
+        let top = frame_boxes(FRAMED_SLAB, &props(&[("type", "top")]));
+        assert_eq!(top, vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])]);
+        let centred = frame_boxes(FRAMED_CENTERED_SLAB, &props(&[]));
+        let ([_, from, _], [_, to, _]) = (centred[0].0, centred[0].1);
+        assert_eq!(from, 4.0);
+        assert!(
+            from < 8.0,
+            "the centred band's bottom face must be below the centre plane"
+        );
+        assert_eq!(
+            to - 8.0,
+            8.0 - from,
+            "the centred band is symmetric about the centre plane"
+        );
+        assert_eq!(top[0].0[1], 8.0);
+    }
+
+    #[test]
+    fn context_stair_classifies_by_id_and_properties() {
+        fn vanilla(facing: &str, half: &str) -> ContextStair {
+            ContextStair::VanillaStairs {
+                facing: facing.to_owned(),
+                half: half.to_owned(),
+            }
+        }
+        // A vanilla stairs is identified by its properties (upstream's
+        // `instanceof StairBlock`): facing + half + shape together.
+        assert_eq!(
+            context_stair(
+                "minecraft:stone_stairs",
+                &[
+                    ("facing", "west"),
+                    ("half", "bottom"),
+                    ("shape", "straight")
+                ]
+            ),
+            vanilla("west", "bottom")
+        );
+        // A slab has no facing/shape: not a stair.
+        assert_eq!(
+            context_stair("minecraft:stone_slab", &[("type", "bottom")]),
+            ContextStair::NotAStair
+        );
+        // The framed half stairs (not shipped yet) is the other class upstream tests.
+        assert_eq!(
+            context_stair(
+                "framedblocks:framed_half_stairs",
+                &[("facing", "east"), ("top", "true"), ("right", "false")]
+            ),
+            ContextStair::FramedHalfStairs {
+                facing: "east".to_owned(),
+                top: true,
+                right: false
+            }
+        );
+    }
+
+    #[test]
+    fn vertical_stairs_type_follows_the_upstream_context_rule() {
+        // `getStateFromContext` (`FramedVerticalStairsBlock.java:73-144`).
+        use ContextStair::{FramedHalfStairs, NotAStair, VanillaStairs};
+        fn typed(
+            front: ContextStair,
+            left: ContextStair,
+            above: bool,
+            below: bool,
+        ) -> &'static str {
+            vertical_stairs_type("north", front, left, above, below)
+        }
+        fn stair(facing: &str, half: &str) -> ContextStair {
+            VanillaStairs {
+                facing: facing.to_owned(),
+                half: half.to_owned(),
+            }
+        }
+        fn half_stairs(facing: &str, right: bool) -> ContextStair {
+            FramedHalfStairs {
+                facing: facing.to_owned(),
+                top: true,
+                right,
+            }
+        }
+        // Facing north: counter-clockwise is west.
+        let top_front = stair("west", "bottom");
+        let bottom_front = stair("west", "top");
+        let top_left = stair("north", "bottom");
+        // Neither neighbour is a stair: the straight shape.
+        assert_eq!(typed(NotAStair, NotAStair, false, false), "vertical");
+        // A bottom stairs in front raises the TOP_FWD corner, a top one the
+        // BOTTOM_FWD corner; the left neighbour the CCW corners; both together
+        // the BOTH types.
+        assert_eq!(typed(top_front.clone(), NotAStair, false, false), "top_fwd");
+        assert_eq!(
+            typed(bottom_front.clone(), NotAStair, false, false),
+            "bottom_fwd"
+        );
+        assert_eq!(typed(NotAStair, top_left.clone(), false, false), "top_ccw");
+        assert_eq!(typed(top_front.clone(), top_left, false, false), "top_both");
+        // A stair facing the wrong way contributes nothing.
+        let wrong = stair("east", "bottom");
+        assert_eq!(typed(wrong.clone(), wrong, false, false), "vertical");
+        // A vertical stairs above suppresses the top corner, below the bottom.
+        assert_eq!(typed(top_front.clone(), NotAStair, true, false), "vertical");
+        assert_eq!(
+            typed(bottom_front.clone(), NotAStair, false, true),
+            "vertical"
+        );
+        // The framed half stairs reads `right`: the front one counts only when
+        // it is not right (and flips top), the left one only when it is.
+        assert_eq!(
+            typed(half_stairs("west", false), NotAStair, false, false),
+            "bottom_fwd"
+        );
+        assert_eq!(
+            typed(half_stairs("west", true), NotAStair, false, false),
+            "vertical"
+        );
+        assert_eq!(
+            typed(NotAStair, half_stairs("north", true), false, false),
+            "bottom_ccw"
+        );
+        assert_eq!(
+            typed(NotAStair, half_stairs("north", false), false, false),
+            "vertical"
+        );
+    }
+
+    #[test]
+    fn a_placed_frames_waterlogged_stands_except_on_the_double_stairs() {
+        // The five templates that declare `waterlogged` keep the template's
+        // placement answer: vanilla's slab, stairs, fence and gate classes
+        // set it from the water in the destination cell
+        // (`PlacementStateBuilder.withWater()` upstream).
+        for frame in [FRAMED_SLAB, FRAMED_STAIRS, FRAMED_FENCE, FRAMED_FENCE_GATE] {
+            assert_eq!(
+                placed_waterlogged(frame, Some(true)),
+                Some(true),
+                "{frame} in water"
+            );
+            assert_eq!(
+                placed_waterlogged(frame, Some(false)),
+                Some(false),
+                "{frame} in air"
+            );
+        }
+        // Upstream removes WATERLOGGED from the double stairs (`:41-44`): the
+        // kept template property is always cleared, even when the stairs'
+        // placement set it in water.
+        assert_eq!(
+            placed_waterlogged(FRAMED_DOUBLE_STAIRS, Some(true)),
+            Some(false)
+        );
+        assert_eq!(
+            placed_waterlogged(FRAMED_DOUBLE_STAIRS, Some(false)),
+            Some(false)
+        );
+        // A template without the property has nothing to write.
+        assert_eq!(placed_waterlogged(FRAMED_CUBE, None), None);
+        assert_eq!(placed_waterlogged(FRAMED_PANEL, None), None);
+    }
+
+    #[test]
+    fn the_wrench_turns_a_vertical_stairs_and_keeps_its_camo() {
+        // `FramedVerticalStairsBlock.rotate` is `BlockUtils.rotate` - the facing
+        // turn in both modes - and its notify is the DEFAULT, so the camo
+        // carrier turns with it and `stairs_type` is never written.
+        let props = pair_props(&[("facing", "north"), ("stairs_type", "top_fwd")]);
+        let spin = frame_wrench(FRAMED_VERTICAL_STAIRS, &props, Spin::Clockwise).expect("turn");
+        assert_eq!(spin.writes, pair_props(&[("facing", "east")]));
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        let back = frame_wrench(FRAMED_VERTICAL_STAIRS, &props, Spin::Counterclockwise)
+            .expect("turn back");
+        assert_eq!(back.writes, pair_props(&[("facing", "west")]));
+    }
+
+    #[test]
+    fn the_packed_offsets_round_trip() {
+        // Five bits per vertex, vertex i at bits i * 5
+        // (`FramedCollapsibleBlockEntity.getVertexOffset`).
+        let offsets = [1, 2, 3, 16];
+        assert_eq!(unpack_offsets(pack_offsets(offsets)), offsets);
+        // Eight on each vertex is the half-collapsed face the e2e hammers to.
+        assert_eq!(pack_offsets([8, 8, 8, 8]), 270600);
+        assert_eq!(unpack_offsets(270600), [8, 8, 8, 8]);
+        assert_eq!(unpack_offsets(0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn the_depth_corners_are_the_vertex_the_hit_selects() {
+        // The bilinear field (`buildShape`'s lerp2) and the hit-to-vertex rule
+        // (`vertexFromHit`) are two upstream functions; at a face corner both
+        // must name the same vertex.
+        let offsets = [1, 2, 3, 4];
+        for face in SIDES {
+            for a in [0.0f32, 1.0] {
+                for b in [0.0f32, 1.0] {
+                    let local = side_point(face, a, b, side_plane(face)).map(f64::from);
+                    let vertex = vertex_from_hit(face, local);
+                    assert_eq!(
+                        (collapsible_depth(face, offsets, a, b) * 16.0).round() as u8,
+                        offsets[vertex],
+                        "{face} at ({a}, {b})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_centre_depth_is_the_average_of_the_vertices() {
+        let offsets = [2, 4, 6, 8];
+        let mean = offsets.iter().map(|o| f32::from(*o)).sum::<f32>() / 64.0;
+        for face in SIDES {
+            assert!(
+                (collapsible_depth(face, offsets, 0.5, 0.5) - mean).abs() < 1e-6,
+                "{face}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hammer_click_moves_one_vertex_or_all_four() {
+        // `handleDeformOfVertex`: up by one below 16, down by one above 0
+        // only when sneaking and only once a face is set; vertex 4 is all.
+        let none = [0, 0, 0, 0];
+        assert_eq!(deform_offsets(none, 0, false, false), Some([1, 0, 0, 0]));
+        assert_eq!(deform_offsets(none, 4, false, false), Some([1, 1, 1, 1]));
+        let one = [1, 1, 1, 1];
+        assert_eq!(deform_offsets(one, 0, true, true), Some([0, 1, 1, 1]));
+        assert_eq!(deform_offsets(one, 0, true, false), None);
+        let full = [16, 16, 16, 16];
+        assert_eq!(deform_offsets(full, 0, false, true), None);
+        assert_eq!(deform_offsets(none, 0, true, true), None);
+        assert_eq!(
+            deform_offsets([16, 0, 0, 0], 4, false, true),
+            Some([16, 1, 1, 1])
+        );
+    }
+
+    #[test]
+    fn a_plain_cube_draws_six_whole_faces() {
+        let quads = collapsible_quads(None, [0; COLLAPSIBLE_VERTICES]);
+        assert_eq!(quads.len(), 6);
+        for (index, quad) in quads.iter().enumerate() {
+            assert_eq!(quad.side, index);
+            assert_eq!(quad.rect, [0.0, 0.0, 1.0, 1.0]);
+            let side = SIDES[index];
+            for corner in quad.corners {
+                assert_eq!(corner[side_axis(side)], side_plane(side), "{side}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_quad_faces_outward() {
+        for (face, offsets) in [
+            (None, [0; COLLAPSIBLE_VERTICES]),
+            (Some("east"), [6, 9, 12, 3]),
+            (Some("up"), [6, 9, 12, 3]),
+            (Some("west"), [16, 0, 16, 0]),
+        ] {
+            let quads = collapsible_quads(face, offsets);
+            assert!(!quads.is_empty(), "{face:?} drew nothing");
+            for quad in quads {
+                let side = SIDES[quad.side];
+                let [p0, p1, p2, _] = quad.corners;
+                let e = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+                let f = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+                let n = [
+                    e[1] * f[2] - e[2] * f[1],
+                    e[2] * f[0] - e[0] * f[2],
+                    e[0] * f[1] - e[1] * f[0],
+                ];
+                let out = side_normal(side);
+                let dot = n[0] * out[0] + n[1] * out[1] + n[2] * out[2];
+                // A cut quad whose edge meets the opposite plane at one corner
+                // is a triangle with a zero-length edge: its normal is zero.
+                assert!(dot >= 0.0, "{side} quad is wound inward ({dot})");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shape_follows_the_stored_offsets_but_never_the_cube_around_them() {
+        // No collapsed face: the declared full cube.
+        assert_eq!(
+            collapsible_shape_boxes(None, [0; COLLAPSIBLE_VERTICES]),
+            vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+        );
+        // A half-collapsed east face: 16 columns from the west plane to the surface.
+        let east = collapsible_shape_boxes(Some("east"), [8; COLLAPSIBLE_VERTICES]);
+        assert_eq!(east.len(), 16);
+        for b in &east {
+            assert_eq!((b[0], b[3]), (0.0, 0.5), "{b:?}");
+            assert!(b[1] < b[4] && b[2] < b[5], "{b:?}");
+        }
+        // The west face collapses the other way: the same half, from the east plane.
+        for b in &collapsible_shape_boxes(Some("west"), [8; COLLAPSIBLE_VERTICES]) {
+            assert_eq!((b[0], b[3]), (0.5, 1.0), "{b:?}");
+        }
+        // The up face recedes downward from the top.
+        for b in &collapsible_shape_boxes(Some("up"), [8; COLLAPSIBLE_VERTICES]) {
+            assert_eq!((b[1], b[4]), (0.0, 0.5), "{b:?}");
+        }
+        // One vertex moved: its cell recedes to the same half, cells away stay
+        // nearly solid, and the whole is more solid than a uniform collapse.
+        let corner = collapsible_shape_boxes(Some("east"), [0, 0, 8, 0]);
+        assert_eq!(corner.len(), 16);
+        let volume = |boxes: &[[f64; 6]]| {
+            boxes
+                .iter()
+                .map(|b| (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]))
+                .sum::<f64>()
+        };
+        assert!(
+            corner.iter().any(|b| b[3] == 0.5),
+            "the cell at the moved vertex recedes to the half"
+        );
+        assert!(
+            corner.iter().map(|b| b[3]).fold(0.0, f64::max) > 0.9,
+            "cells away from the moved vertex stay nearly solid"
+        );
+        assert!(volume(&corner) > volume(&east));
+    }
+
+    #[test]
+    fn the_collapsed_face_recedes_and_the_opposite_stays() {
+        let quads = collapsible_quads(Some("east"), [8, 8, 8, 8]);
+        // 16 grid quads on the collapsed face, the whole opposite face, and
+        // one cut quad on each of the four sides beside it.
+        assert_eq!(quads.len(), 16 + 1 + 4);
+        let east: Vec<_> = quads.iter().filter(|q| SIDES[q.side] == "east").collect();
+        let west: Vec<_> = quads.iter().filter(|q| SIDES[q.side] == "west").collect();
+        assert_eq!(east.len(), 16, "the collapsed face is a 4x4 grid");
+        assert_eq!(west.len(), 1, "the opposite face is whole");
+        for quad in east {
+            for corner in quad.corners {
+                assert!(
+                    (corner[0] - 0.5).abs() < 1e-6,
+                    "east corner at x {}",
+                    corner[0]
+                );
+            }
+        }
+        for corner in west[0].corners {
+            assert_eq!(corner[0], 0.0);
+        }
+        // The south face is cut: its east edge sits at the collapsed plane,
+        // its west edge stays at the cube's west face.
+        let south = quads
+            .iter()
+            .find(|q| SIDES[q.side] == "south")
+            .expect("the south side beside the collapsed face");
+        let xs: Vec<f32> = south.corners.iter().map(|c| c[0]).collect();
+        assert!(
+            xs.iter().any(|x| (*x - 0.5).abs() < 1e-6),
+            "the south cut edge at {xs:?}"
+        );
+        assert!(xs.contains(&0.0), "the south west edge at {xs:?}");
+    }
+
+    #[test]
+    fn a_framed_divided_panel_is_two_slab_edge_parts() {
+        assert!(FRAMES.contains(&FRAMED_DIVIDED_PANEL_HORIZONTAL));
+        assert!(is_frame_block(FRAMED_DIVIDED_PANEL_HORIZONTAL));
+        assert!(!is_camo_block(FRAMED_DIVIDED_PANEL_HORIZONTAL));
+        // `BlockType.FRAMED_DIVIDED_PANEL_HORIZONTAL` (`BlockType.java:88`):
+        // `CommonShapes.PANEL_GENERATOR`, the half-depth panel.
+        let boxes = frame_boxes(
+            FRAMED_DIVIDED_PANEL_HORIZONTAL,
+            &props(&[("facing", "north")]),
+        );
+        assert_eq!(boxes, panel("north"));
+        // `calculateParts` (`FramedDividedPanelBlock.java:61-69`): the lower
+        // slab edge is the first part, the upper the second.
+        let (first, second) = divided_panel_halves("north");
+        assert_eq!(first, slab_edge("north", false));
+        assert_eq!(second, slab_edge("north", true));
+        assert_eq!(volume(&first) + volume(&second), 2048.0);
+        // Every facing cuts the same two halves inside its panel box.
+        for facing in ["north", "south", "west", "east"] {
+            let (first, second) = divided_panel_halves(facing);
+            assert_eq!(volume(&first), 1024.0);
+            assert_eq!(volume(&second), 1024.0);
+            assert_eq!(
+                first[0].0[1], 0.0,
+                "the first part starts at the block's bottom"
+            );
+            assert_eq!(second[0].1[1], 16.0, "the second part reaches its top");
+        }
+        // The wrench turns its facing (`createStateCycleSpec` is the panel's,
+        // `FramedDividedPanelBlock.java:130-132`, FACING_HOR over the default
+        // notify mode), so both camos carrier-turn with it.
+        let spin = frame_wrench(
+            FRAMED_DIVIDED_PANEL_HORIZONTAL,
+            &[("facing".to_owned(), "north".to_owned())],
+            Spin::Clockwise,
+        )
+        .expect("the wrench turns the divided panel");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_click_on_a_framed_divided_panel_lands_on_the_half_it_touched() {
+        // `hitSecondary` clips the ray against the two slab-edge shapes; the
+        // split plane is the block's centre, so the bottom face is the first
+        // part and the top face the second.
+        assert_eq!(
+            divided_panel_half([0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_panel_half([0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        // A side face (the panel's facing face or its side) reads the hit
+        // point's height.
+        assert_eq!(
+            divided_panel_half([0, 0, -1], [0.5, 0.4, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_panel_half([0, 0, -1], [0.5, 0.6, 0.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_panel_half([1, 0, 0], [1.0, 0.49, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_panel_half([1, 0, 0], [1.0, 0.51, 0.5]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_framed_divided_panel_vertical_is_two_corner_pillar_parts() {
+        assert!(FRAMES.contains(&FRAMED_DIVIDED_PANEL_VERTICAL));
+        assert!(is_frame_block(FRAMED_DIVIDED_PANEL_VERTICAL));
+        assert!(!is_camo_block(FRAMED_DIVIDED_PANEL_VERTICAL));
+        // `BlockType.FRAMED_DIVIDED_PANEL_VERTICAL` (`BlockType.java:89`):
+        // `CommonShapes.PANEL_GENERATOR`, the half-depth panel.
+        let boxes = frame_boxes(
+            FRAMED_DIVIDED_PANEL_VERTICAL,
+            &props(&[("facing", "north")]),
+        );
+        assert_eq!(boxes, panel("north"));
+        // `calculateParts` (`FramedDividedPanelBlock.java:70-78`): the first
+        // part is the corner pillar facing `facing`, the second the one facing
+        // its clockwise neighbour.
+        let (first, second) = divided_vertical_halves("north");
+        assert_eq!(first, corner_pillar("north"));
+        assert_eq!(second, corner_pillar("east"));
+        assert_eq!(volume(&first) + volume(&second), 2048.0);
+        for facing in ["north", "south", "west", "east"] {
+            let (first, second) = divided_vertical_halves(facing);
+            assert_eq!(volume(&first), 1024.0);
+            assert_eq!(volume(&second), 1024.0);
+        }
+        // The wrench turns its facing (`createStateCycleSpec` is the panel's,
+        // `FramedDividedPanelBlock.java:130-132`, FACING_HOR over the default
+        // notify mode), so both camos carrier-turn with it.
+        let spin = frame_wrench(
+            FRAMED_DIVIDED_PANEL_VERTICAL,
+            &[("facing".to_owned(), "north".to_owned())],
+            Spin::Clockwise,
+        )
+        .expect("the wrench turns the divided panel");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+    }
+
+    #[test]
+    fn a_click_on_a_framed_divided_panel_vertical_lands_on_the_part_it_touched() {
+        // The camo getter (`FramedDividedPanelBlock.java:96-111`): the part on
+        // the counter-clockwise side of `facing` is the first, the clockwise
+        // side the second. For north, counter-clockwise is west, clockwise
+        // east.
+        assert_eq!(
+            divided_vertical_half("north", [-1, 0, 0], [0.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_vertical_half("north", [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+        // A click on the facing face reads the hit point across the split
+        // plane.
+        assert_eq!(
+            divided_vertical_half("north", [0, 0, -1], [0.3, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_vertical_half("north", [0, 0, -1], [0.7, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+        // East-facing: counter-clockwise is north, clockwise south (the two
+        // parts are the NE and SE quarters).
+        assert_eq!(
+            divided_vertical_half("east", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_vertical_half("east", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_vertical_half("east", [1, 0, 0], [1.0, 0.5, 0.2]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_vertical_half("east", [1, 0, 0], [1.0, 0.5, 0.8]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_framed_divided_slab_is_two_slab_edge_parts() {
+        assert!(FRAMES.contains(&FRAMED_DIVIDED_SLAB));
+        assert!(is_frame_block(FRAMED_DIVIDED_SLAB));
+        assert!(!is_camo_block(FRAMED_DIVIDED_SLAB));
+        // `BlockType.FRAMED_DIVIDED_SLAB` (`BlockType.java:81`):
+        // `CommonShapes.SLAB_GENERATOR`, the slab half `top` names.
+        let boxes = frame_boxes(FRAMED_DIVIDED_SLAB, &props(&[("top", "false")]));
+        assert_eq!(boxes, vec![([0.0, 0.0, 0.0], [16.0, 8.0, 16.0])]);
+        let boxes = frame_boxes(FRAMED_DIVIDED_SLAB, &props(&[("top", "true")]));
+        assert_eq!(boxes, vec![([0.0, 8.0, 0.0], [16.0, 16.0, 16.0])]);
+        // `calculateParts` (`FramedDividedSlabBlock.java:74-84`): the slab
+        // edge facing the opposite of `facing` is the first part, the one
+        // facing `facing` the second, both at the block's `top` half.
+        let (first, second) = divided_slab_halves("north", false);
+        assert_eq!(first, slab_edge("south", false));
+        assert_eq!(second, slab_edge("north", false));
+        assert_eq!(volume(&first) + volume(&second), 2048.0);
+        for facing in ["north", "south", "west", "east"] {
+            for top in [false, true] {
+                let (first, second) = divided_slab_halves(facing, top);
+                assert_eq!(volume(&first), 1024.0, "{facing} top={top}");
+                assert_eq!(volume(&second), 1024.0, "{facing} top={top}");
+                assert_eq!(first[0].0[1], second[0].0[1], "the same half");
+            }
+        }
+        // PRIMARY turns the facing and notifies the block entity
+        // (`FramedDividedSlabBlock.java:51-56,69-71`), so both camos
+        // carrier-turn with it.
+        let spin = frame_wrench(
+            FRAMED_DIVIDED_SLAB,
+            &[("facing".to_owned(), "north".to_owned())],
+            Spin::Clockwise,
+        )
+        .expect("the wrench turns the divided slab");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        // SECONDARY cycles `top` without notifying (`:53-54`: the mode
+        // default for SECONDARY is TriState.FALSE, `WrenchRotationMode.java:50-55`).
+        let secondary = divided_slab_wrench_secondary(false);
+        assert_eq!(
+            secondary.writes,
+            vec![("top".to_owned(), "true".to_owned())]
+        );
+        assert_eq!(secondary.carrier, None);
+        let secondary = divided_slab_wrench_secondary(true);
+        assert_eq!(
+            secondary.writes,
+            vec![("top".to_owned(), "false".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_framed_divided_slab_lands_on_the_part_it_touched() {
+        // `hitSecondary` clips the ray against the two slab-edge shapes: the
+        // first part faces the opposite of `facing` (its exposed face is on
+        // that side), the second faces `facing`.
+        assert_eq!(
+            divided_slab_half("north", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slab_half("north", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+        // A click on the top or bottom face reads the hit point along the
+        // facing axis.
+        assert_eq!(
+            divided_slab_half("north", [0, 1, 0], [0.5, 1.0, 0.7]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slab_half("north", [0, 1, 0], [0.5, 1.0, 0.3]),
+            DoubleHalf::Second
+        );
+        // East-facing: the west face is the first part, the east face the
+        // second.
+        assert_eq!(
+            divided_slab_half("east", [-1, 0, 0], [0.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slab_half("east", [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_slab_half("east", [0, -1, 0], [0.2, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slab_half("east", [0, -1, 0], [0.8, 0.0, 0.5]),
+            DoubleHalf::Second
+        );
+    }
+
+    #[test]
+    fn a_framed_divided_slope_is_two_half_slope_parts() {
+        assert!(FRAMES.contains(&FRAMED_DIVIDED_SLOPE));
+        assert!(is_frame_block(FRAMED_DIVIDED_SLOPE));
+        assert!(!is_camo_block(FRAMED_DIVIDED_SLOPE));
+        // `BlockType.FRAMED_DIVIDED_SLOPE` (`BlockType.java:49`):
+        // `SlopeShapes.INSTANCE`, the slope's own stepped wedge.
+        let boxes = frame_boxes(
+            FRAMED_DIVIDED_SLOPE,
+            &props(&[("facing", "north"), ("slope_type", "bottom")]),
+        );
+        assert_eq!(boxes, slope("north", "bottom"));
+        assert_eq!(volume(&boxes), 2560.0);
+        // `calculateParts` (`FramedDividedSlopeBlock.java`): for a
+        // non-horizontal type the two parts are half slopes, the one with
+        // `right=false` first and `right=true` second - the west half then
+        // the east for north.
+        let (first, second) = divided_slope_halves("north", "bottom");
+        assert_eq!(
+            first,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 4.0, 16.0]),
+                ([0.0, 4.0, 0.0], [8.0, 8.0, 12.0]),
+                ([0.0, 8.0, 0.0], [8.0, 12.0, 8.0]),
+                ([0.0, 12.0, 0.0], [8.0, 16.0, 4.0]),
+            ]
+        );
+        assert_eq!(volume(&first), 1280.0);
+        assert_eq!(volume(&second), 1280.0);
+        // Every facing and type cuts the wedge into two equal halves.
+        for facing in ["north", "south", "west", "east"] {
+            for slope_type in ["bottom", "top", "horizontal"] {
+                let (first, second) = divided_slope_halves(facing, slope_type);
+                let whole = volume(&slope(facing, slope_type));
+                assert_eq!(volume(&first), whole / 2.0, "{facing} {slope_type}");
+                assert_eq!(volume(&second), whole / 2.0, "{facing} {slope_type}");
+            }
+        }
+        // The horizontal type's parts are vertical half slopes: the bottom
+        // slab first, the top slab second (`FramedVerticalHalfSlopeBlock`).
+        let (first, second) = divided_slope_halves("north", "horizontal");
+        assert!(first.iter().all(|(_, to)| to[1] <= 8.0));
+        assert!(second.iter().all(|(from, _)| from[1] >= 8.0));
+        // PRIMARY turns the facing and notifies the block entity
+        // (`FramedDividedSlopeBlock.rotate`), so both camos carrier-turn.
+        let spin = frame_wrench(
+            FRAMED_DIVIDED_SLOPE,
+            &[
+                ("facing".to_owned(), "north".to_owned()),
+                ("slope_type".to_owned(), "bottom".to_owned()),
+            ],
+            Spin::Clockwise,
+        )
+        .expect("the wrench turns the divided slope");
+        assert_eq!(spin.writes, vec![("facing".to_owned(), "east".to_owned())]);
+        assert_eq!(spin.carrier, Some(Spin::Clockwise));
+        // SECONDARY cycles `slope_type` without notifying it (`SlopeType`
+        // declaration order is BOTTOM, HORIZONTAL, TOP; the mode default for
+        // SECONDARY is TriState.FALSE, `WrenchRotationMode.java:50-55`).
+        let secondary = divided_slope_wrench_secondary("bottom", Spin::Clockwise);
+        assert_eq!(
+            secondary.writes,
+            vec![("slope_type".to_owned(), "horizontal".to_owned())]
+        );
+        assert_eq!(secondary.carrier, None);
+        assert_eq!(
+            divided_slope_wrench_secondary("top", Spin::Clockwise).writes,
+            vec![("slope_type".to_owned(), "bottom".to_owned())]
+        );
+        assert_eq!(
+            divided_slope_wrench_secondary("bottom", Spin::Counterclockwise).writes,
+            vec![("slope_type".to_owned(), "top".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_framed_divided_slope_lands_on_the_part_it_touched() {
+        // `hitSecondary` clips the ray against the two half-slope shapes: for
+        // a vertical type the parts split along the axis perpendicular to
+        // `facing` (the west half first, the east second for north).
+        assert_eq!(
+            divided_slope_half("north", "bottom", [-1, 0, 0], [0.0, 0.5, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("north", "bottom", [1, 0, 0], [1.0, 0.5, 0.5]),
+            DoubleHalf::Second
+        );
+        // A click on the facing face or the block's second axis reads the hit
+        // point across the split plane.
+        assert_eq!(
+            divided_slope_half("north", "bottom", [0, 0, -1], [0.2, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("north", "bottom", [0, 0, -1], [0.8, 0.5, 0.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_slope_half("north", "bottom", [0, -1, 0], [0.3, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("north", "bottom", [0, -1, 0], [0.7, 0.0, 0.5]),
+            DoubleHalf::Second
+        );
+        // The horizontal type splits vertically: the bottom slab first, the
+        // top slab second.
+        assert_eq!(
+            divided_slope_half("north", "horizontal", [0, -1, 0], [0.5, 0.0, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("north", "horizontal", [0, 1, 0], [0.5, 1.0, 0.5]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_slope_half("north", "horizontal", [1, 0, 0], [1.0, 0.2, 0.5]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("north", "horizontal", [1, 0, 0], [1.0, 0.8, 0.5]),
+            DoubleHalf::Second
+        );
+        // East-facing: counter-clockwise is north (first), clockwise south
+        // (second).
+        assert_eq!(
+            divided_slope_half("east", "bottom", [0, 0, -1], [0.5, 0.5, 0.0]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("east", "bottom", [0, 0, 1], [0.5, 0.5, 1.0]),
+            DoubleHalf::Second
+        );
+        assert_eq!(
+            divided_slope_half("east", "bottom", [1, 0, 0], [1.0, 0.5, 0.2]),
+            DoubleHalf::First
+        );
+        assert_eq!(
+            divided_slope_half("east", "bottom", [1, 0, 0], [1.0, 0.5, 0.8]),
+            DoubleHalf::Second
+        );
     }
 }
