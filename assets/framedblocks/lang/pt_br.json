@@ -78,5 +78,7 @@
   "block.framedblocks.framed_divided_slab": "Laje Dividida Emoldurada",
   "item.framedblocks.framed_divided_slab": "Laje Dividida Emoldurada",
   "block.framedblocks.framed_divided_slope": "Rampa Dividida Emoldurada",
-  "item.framedblocks.framed_divided_slope": "Rampa Dividida Emoldurada"
+  "item.framedblocks.framed_divided_slope": "Rampa Dividida Emoldurada",
+  "block.framedblocks.framed_half_slope": "Meia Rampa Emoldurada",
+  "item.framedblocks.framed_half_slope": "Meia Rampa Emoldurada"
 }

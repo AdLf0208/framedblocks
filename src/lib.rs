@@ -4,7 +4,7 @@
 //! client draws the camo block's model in the frame's place. The camo is a block **state**
 //! (`minecraft:grass_block[snowy=true]`), split by [`camo_state`] and drawn with the properties
 //! the state carries; a block item still gives its block's default state. The full cube wears
-//! the camo block's own model; the slab, stairs, fence, fence gate, slope, slope panel and
+//! the camo block's own model; the slab, stairs, fence, fence gate, slope, half slope, slope panel and
 //! extended slope panel and panel and corner pillar and pillar and post and slab edge and slab corner and half pillar and threeway corner pillar wear its faces cut to
 //! their own shape, and a camo whose model draws nothing (a chest, a bed, a sign) draws the
 //! frame instead, so a frame is never invisible. The double panel wears two camos, one cut
@@ -47,26 +47,27 @@ use runtime::{
     DoubleHalf, FRAME_SPRITE, FRAMED_APPLICATOR, FRAMED_BLUEPRINT, FRAMED_BOUNCY_CUBE,
     FRAMED_COLLAPSIBLE_BLOCK, FRAMED_CORNER_PILLAR, FRAMED_CUBE, FRAMED_DOUBLE_PANEL,
     FRAMED_DOUBLE_SLAB, FRAMED_DOUBLE_SLOPE, FRAMED_DOUBLE_STAIRS, FRAMED_EXTENDED_SLOPE_PANEL,
-    FRAMED_HALF_PILLAR, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR, FRAMED_PILLAR_SOCKET,
-    FRAMED_POST, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER, FRAMED_SLAB_CORNER, FRAMED_SLAB_EDGE,
-    FRAMED_SLOPE, FRAMED_SLOPE_PANEL, FRAMED_SPLIT_PILLAR_SOCKET, FRAMED_THREEWAY_CORNER_PILLAR,
-    FRAMED_VERTICAL_DOUBLE_STAIRS, FRAMED_VERTICAL_STAIRS, FRAMED_WRENCH, FRAMES, Held,
-    ITEM_CAMO_KEY, ITEM_CAMO_SETTING, ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview,
-    MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX, NULLABLE_FACE_PROPERTY, OFFSETS_TAG,
-    ROTATE_SPLIT_LINE_PROPERTY, Render, SHAPE_READ_USAGE, SHOW_SPECIAL_CUBE_OVERLAY_SETTING, SIDES,
-    Spin, applicator_apply, applicator_click, applicator_deposit, applicator_slot_key,
-    applicator_withdraw, blueprint_click, blueprint_consume, blueprint_copy, blueprint_model,
-    blueprint_stamp, camo_cycle, camo_item_model, carrier_rotate, collapsible_quads,
-    collapsible_shape_boxes, context_stair, deform_offsets, divided_panel_half,
-    divided_panel_halves, divided_vertical_half, divided_vertical_halves, double_panel_half,
-    double_panel_halves, double_panel_replacement, double_slab_half, double_slab_halves,
-    double_slope_half, double_slope_halves, double_slope_placement, double_stairs_half,
-    double_stairs_halves, frame_boxes, frame_item_model, half_pillar_facing_for_face,
-    is_frame_block, is_frame_block_entity, is_marked_cube, item_preview, marked_overlay,
-    may_be_camo, may_write_camo_by_command, opposite_horizontal, pack_offsets,
-    pillar_axis_for_face, placed_waterlogged, slab_corner_placement, slab_edge_placement,
-    split_pillar_socket_half, split_pillar_socket_halves, threeway_placement, turn_horizontal,
-    unpack_offsets, vertex_from_hit, vertical_double_stairs_half, vertical_double_stairs_halves,
+    FRAMED_HALF_PILLAR, FRAMED_HALF_SLOPE, FRAMED_HAMMER, FRAMED_PANEL, FRAMED_PILLAR,
+    FRAMED_PILLAR_SOCKET, FRAMED_POST, FRAMED_REDSTONE_BLOCK, FRAMED_SCREWDRIVER,
+    FRAMED_SLAB_CORNER, FRAMED_SLAB_EDGE, FRAMED_SLOPE, FRAMED_SLOPE_PANEL,
+    FRAMED_SPLIT_PILLAR_SOCKET, FRAMED_THREEWAY_CORNER_PILLAR, FRAMED_VERTICAL_DOUBLE_STAIRS,
+    FRAMED_VERTICAL_STAIRS, FRAMED_WRENCH, FRAMES, Held, ITEM_CAMO_KEY, ITEM_CAMO_SETTING,
+    ITEM_CAMO_TAG, ITEM_CAMO_TYPE, ItemPreview, MARKED_ITEM_AUX_TRANSFORM, MARKED_OVERLAY_BOX,
+    NULLABLE_FACE_PROPERTY, OFFSETS_TAG, ROTATE_SPLIT_LINE_PROPERTY, Render, SHAPE_READ_USAGE,
+    SHOW_SPECIAL_CUBE_OVERLAY_SETTING, SIDES, Spin, applicator_apply, applicator_click,
+    applicator_deposit, applicator_slot_key, applicator_withdraw, blueprint_click,
+    blueprint_consume, blueprint_copy, blueprint_model, blueprint_stamp, camo_cycle,
+    camo_item_model, carrier_rotate, collapsible_quads, collapsible_shape_boxes, context_stair,
+    deform_offsets, divided_panel_half, divided_panel_halves, divided_vertical_half,
+    divided_vertical_halves, double_panel_half, double_panel_halves, double_panel_replacement,
+    double_slab_half, double_slab_halves, double_slope_half, double_slope_halves,
+    double_slope_placement, double_stairs_half, double_stairs_halves, frame_boxes,
+    frame_item_model, half_pillar_facing_for_face, half_slope_placement, is_frame_block,
+    is_frame_block_entity, is_marked_cube, item_preview, marked_overlay, may_be_camo,
+    may_write_camo_by_command, opposite_horizontal, pack_offsets, pillar_axis_for_face,
+    placed_waterlogged, slab_corner_placement, slab_edge_placement, split_pillar_socket_half,
+    split_pillar_socket_halves, threeway_placement, turn_horizontal, unpack_offsets,
+    vertex_from_hit, vertical_double_stairs_half, vertical_double_stairs_halves,
     vertical_double_stairs_placement, vertical_stairs_type,
 };
 
@@ -121,6 +122,7 @@ impl Hooks for Mod {
                 runtime::FRAMED_DIVIDED_PANEL_VERTICAL,
                 runtime::FRAMED_DIVIDED_SLAB,
                 runtime::FRAMED_DIVIDED_SLOPE,
+                FRAMED_HALF_SLOPE,
             ])
             .build();
         // The type was declared on the line above; a refusal here is a programming error.
@@ -1115,6 +1117,21 @@ impl ItemPart for FrameItem {
         {
             host.set_block_property(event.pos, "facing", facing);
             host.set_block_property(event.pos, "top", if top { "true" } else { "false" });
+        }
+        // A framed half slope takes its facing from the placer's look
+        // direction, its half from the clicked face/height and its side
+        // (`right`) from which side of the clockwise axis the click falls
+        // on (`FramedHalfSlopeBlock.getStateForPlacement:44-51`,
+        // `withHorizontalFacing` + `withTop` + `withRight`): written over
+        // the template default before anything else reads the placed state.
+        if event.stack.item().id(&*host) == FRAMED_HALF_SLOPE
+            && let Some(placer) = event.placer
+            && let Some(dir) = placer.entity().direction(&*host)
+            && let Some((facing, top, right)) = half_slope_placement(dir, face, event.click)
+        {
+            host.set_block_property(event.pos, "facing", facing);
+            host.set_block_property(event.pos, "top", if top { "true" } else { "false" });
+            host.set_block_property(event.pos, "right", if right { "true" } else { "false" });
         }
         // A framed threeway corner pillar takes its facing and half
         // from the placer direction, clicked face and click point
