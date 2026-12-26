@@ -78,5 +78,7 @@
   "block.framedblocks.framed_divided_slab": "Framed Divided Slab",
   "item.framedblocks.framed_divided_slab": "Framed Divided Slab",
   "block.framedblocks.framed_divided_slope": "Framed Divided Slope",
-  "item.framedblocks.framed_divided_slope": "Framed Divided Slope"
+  "item.framedblocks.framed_divided_slope": "Framed Divided Slope",
+  "block.framedblocks.framed_half_slope": "Framed Half Slope",
+  "item.framedblocks.framed_half_slope": "Framed Half Slope"
 }

@@ -44,6 +44,10 @@ pub const FRAMED_REDSTONE_BLOCK: &str = "framedblocks:framed_redstone_block";
 /// The slope frame (`FBContent.BLOCK_FRAMED_SLOPE`): a wedge whose state
 /// carries `facing` and `slope_type` (bottom/top/horizontal).
 pub const FRAMED_SLOPE: &str = "framedblocks:framed_slope";
+/// The half slope frame (`FBContent.BLOCK_FRAMED_HALF_SLOPE`): the slope
+/// wedge cut to its west (`right=false`) or east (`right=true`) half, whose
+/// state carries `facing`, `top`, `right` and `alt_slope`.
+pub const FRAMED_HALF_SLOPE: &str = "framedblocks:framed_half_slope";
 /// The slope panel frame (`FBContent.BLOCK_FRAMED_SLOPE_PANEL`): half a
 /// slope in depth, whose state carries `facing`, `rotation`
 /// (up/down/right/left) and `front`.
@@ -154,7 +158,7 @@ pub const FRAMED_DIVIDED_SLAB: &str = "framedblocks:framed_divided_slab";
 /// `alt_slope`.
 pub const FRAMED_DIVIDED_SLOPE: &str = "framedblocks:framed_divided_slope";
 /// Every frame this port ships; each one carries a block entity for its camo.
-pub const FRAMES: [&str; 35] = [
+pub const FRAMES: [&str; 36] = [
     FRAMED_CUBE,
     FRAMED_SLAB,
     FRAMED_STAIRS,
@@ -190,6 +194,7 @@ pub const FRAMES: [&str; 35] = [
     FRAMED_DIVIDED_PANEL_VERTICAL,
     FRAMED_DIVIDED_SLAB,
     FRAMED_DIVIDED_SLOPE,
+    FRAMED_HALF_SLOPE,
 ];
 /// The marked special cubes: the only shapes upstream registers with
 /// `FramedMarkedCubeGeometry` (`FBClient.java:390-391`).
@@ -458,7 +463,10 @@ fn prop_value<'a>(props: &'a [(String, String)], name: &str) -> Option<&'a str> 
 /// and so is the threeway corner pillar's
 /// (`FramedThreewayCornerPillarBlock.rotate:45-50`, notify `:63-65` the
 /// mode default), its SECONDARY cycle being
-/// [`threeway_wrench_secondary`]. The
+/// [`threeway_wrench_secondary`]. The half slope's pair is the same
+/// (`FramedHalfSlopeBlock.rotate:53-58`, notify `:85` the mode default),
+/// its SECONDARY cycling `top` and `right` via
+/// [`half_slope_wrench_secondary`]. The
 /// half pillar (`FramedHalfPillarBlock.rotate:51-53`) cycles its
 /// six-direction `facing` in both modes (`RotationDirection.cycle`, the
 /// DOWN, UP, NORTH, SOUTH, WEST, EAST order) and never notifies (no
@@ -499,7 +507,8 @@ pub fn frame_wrench(block: &str, props: &[(String, String)], spin: Spin) -> Opti
         | FRAMED_CORNER_PILLAR
         | FRAMED_SLAB_EDGE
         | FRAMED_SLAB_CORNER
-        | FRAMED_THREEWAY_CORNER_PILLAR => {
+        | FRAMED_THREEWAY_CORNER_PILLAR
+        | FRAMED_HALF_SLOPE => {
             let turned = turn_horizontal(prop_value(props, "facing")?, spin);
             if turned.is_empty() {
                 return None;
@@ -597,6 +606,21 @@ pub fn divided_slab_wrench_secondary(top: bool) -> FrameSpin {
             "top".to_owned(),
             if top { "false" } else { "true" }.to_owned(),
         )],
+        carrier: None,
+    }
+}
+
+/// The framed wrench's SECONDARY mode on a framed half slope
+/// (`FramedHalfSlopeBlock.java:53-58`): a clockwise turn cycles `TOP`, a
+/// counter-clockwise turn cycles `RIGHT`, and neither notifies the block
+/// entity (`WrenchRotationMode.java:50-55`), so the camo carrier stays put.
+pub fn half_slope_wrench_secondary(spin: Spin, top: bool, right: bool) -> FrameSpin {
+    let (name, value) = match spin {
+        Spin::Clockwise => ("top", if top { "false" } else { "true" }),
+        Spin::Counterclockwise => ("right", if right { "false" } else { "true" }),
+    };
+    FrameSpin {
+        writes: vec![(name.to_owned(), value.to_owned())],
         carrier: None,
     }
 }
@@ -714,6 +738,40 @@ pub fn slab_edge_placement(
         _ => return None,
     };
     Some((facing, top))
+}
+
+/// The facing, half and side a placed framed half slope takes from the
+/// placer's horizontal direction, the clicked face and the click point
+/// (`FramedHalfSlopeBlock.getStateForPlacement:44-51`: `withHorizontalFacing`,
+/// `withTop` and `withRight`, `PlacementStateBuilder.java:70-88,262-287` and
+/// `ExtPlacementStateBuilder.java:30-36`).
+pub fn half_slope_placement(
+    player_facing: &str,
+    face: &str,
+    click: [f64; 3],
+) -> Option<(&'static str, bool, bool)> {
+    let facing: &'static str = match player_facing {
+        "north" => "north",
+        "south" => "south",
+        "east" => "east",
+        "west" => "west",
+        _ => return None,
+    };
+    let top = match face {
+        "down" => true,
+        "up" => false,
+        "north" | "south" | "east" | "west" => fraction_in_dir(click[1], true) >= 0.5,
+        _ => return None,
+    };
+    let clockwise = turn_horizontal(facing, Spin::Clockwise);
+    let (coord, positive) = match clockwise {
+        "east" => (click[0], true),
+        "west" => (click[0], false),
+        "south" => (click[2], true),
+        _ => (click[2], false),
+    };
+    let right = fraction_in_dir(coord, positive) > 0.5;
+    Some((facing, top, right))
 }
 
 /// The facing and half a placed framed threeway corner pillar takes
@@ -1297,6 +1355,14 @@ pub fn frame_boxes(block: &str, prop: &dyn Fn(&str) -> Option<String>) -> Vec<Cu
         // (`BlockType.java:49`: `SlopeShapes.INSTANCE`); each camo is cut to
         // its own half by [`divided_slope_halves`].
         FRAMED_DIVIDED_SLOPE => slope(&get("facing"), &get("slope_type")),
+        // The half slope's own shape is the slope wedge cut to the west/east
+        // half (`HalfSlopeShapes.java:26-40`: `SlopeShapes` intersected with
+        // `CommonShapes.PANEL` WEST/EAST, flipped vertically by `TOP`).
+        FRAMED_HALF_SLOPE => half_slope(
+            &get("facing"),
+            if flag("top") { "top" } else { "bottom" },
+            flag("right"),
+        ),
         _ => vec![FULL],
     }
 }
@@ -7758,5 +7824,170 @@ mod tests {
             divided_slope_half("east", "bottom", [1, 0, 0], [1.0, 0.5, 0.8]),
             DoubleHalf::Second
         );
+    }
+
+    #[test]
+    fn a_framed_half_slope_is_the_slope_wedge_cut_to_its_side() {
+        // `FramedHalfSlopeBlock` (`FBContent.BLOCK_FRAMED_HALF_SLOPE`):
+        // `HalfSlopeShapes.java:26-40` intersects `SlopeShapes` with the west
+        // (`RIGHT=false`) or east (`RIGHT=true`) panel, the top/bottom wedge
+        // selected by `TOP`. `BlockType.java:47` gives the block that shape.
+        assert!(FRAMES.contains(&FRAMED_HALF_SLOPE));
+        assert!(is_frame_block(FRAMED_HALF_SLOPE));
+        assert!(!is_camo_block(FRAMED_HALF_SLOPE));
+        let west = frame_boxes(
+            FRAMED_HALF_SLOPE,
+            &props(&[("facing", "north"), ("top", "false"), ("right", "false")]),
+        );
+        assert_eq!(
+            west,
+            vec![
+                ([0.0, 0.0, 0.0], [8.0, 4.0, 16.0]),
+                ([0.0, 4.0, 0.0], [8.0, 8.0, 12.0]),
+                ([0.0, 8.0, 0.0], [8.0, 12.0, 8.0]),
+                ([0.0, 12.0, 0.0], [8.0, 16.0, 4.0]),
+            ]
+        );
+        let east = frame_boxes(
+            FRAMED_HALF_SLOPE,
+            &props(&[("facing", "north"), ("top", "false"), ("right", "true")]),
+        );
+        assert_eq!(
+            east,
+            vec![
+                ([8.0, 0.0, 0.0], [16.0, 4.0, 16.0]),
+                ([8.0, 4.0, 0.0], [16.0, 8.0, 12.0]),
+                ([8.0, 8.0, 0.0], [16.0, 12.0, 8.0]),
+                ([8.0, 12.0, 0.0], [16.0, 16.0, 4.0]),
+            ]
+        );
+        assert_eq!(volume(&west), 1280.0);
+        assert_eq!(
+            volume(&west) + volume(&east),
+            volume(&slope("north", "bottom"))
+        );
+        // The top half flips the wedge in Y (`HalfSlopeShapes` uses
+        // `SlopeType.TOP`, whose bands start at the top).
+        let top = frame_boxes(
+            FRAMED_HALF_SLOPE,
+            &props(&[("facing", "north"), ("top", "true"), ("right", "false")]),
+        );
+        assert_eq!(
+            top,
+            vec![
+                ([0.0, 12.0, 0.0], [8.0, 16.0, 16.0]),
+                ([0.0, 8.0, 0.0], [8.0, 12.0, 12.0]),
+                ([0.0, 4.0, 0.0], [8.0, 8.0, 8.0]),
+                ([0.0, 0.0, 0.0], [8.0, 4.0, 4.0]),
+            ]
+        );
+        // Facing east turns the local east panel (`right=true`) into the
+        // south half (world z 8..16) and the tall side to the east.
+        let east_facing = frame_boxes(
+            FRAMED_HALF_SLOPE,
+            &props(&[("facing", "east"), ("top", "false"), ("right", "true")]),
+        );
+        assert_eq!(
+            east_facing,
+            vec![
+                ([0.0, 0.0, 8.0], [16.0, 4.0, 16.0]),
+                ([4.0, 4.0, 8.0], [16.0, 8.0, 16.0]),
+                ([8.0, 8.0, 8.0], [16.0, 12.0, 16.0]),
+                ([12.0, 12.0, 8.0], [16.0, 16.0, 16.0]),
+            ]
+        );
+        // The default state is the north-facing bottom west half.
+        assert_eq!(frame_boxes(FRAMED_HALF_SLOPE, &props(&[])), west);
+    }
+
+    #[test]
+    fn the_wrench_turns_a_framed_half_slope_and_its_secondaries_cycle_top_and_right() {
+        // `FramedHalfSlopeBlock.rotate`: PRIMARY delegates to the default
+        // rotation (`BlockUtils.rotate` turns `FACING_HOR`) and notifies the
+        // block entity (`shouldNotifyBlockEntityOfWrenchRotation` is the mode
+        // default), so the camo carrier turns too; SECONDARY cycles TOP
+        // clockwise and RIGHT counter-clockwise and never notifies.
+        let props = [
+            ("facing".to_owned(), "east".to_owned()),
+            ("top".to_owned(), "false".to_owned()),
+            ("right".to_owned(), "false".to_owned()),
+        ];
+        let primary = frame_wrench(FRAMED_HALF_SLOPE, &props, Spin::Clockwise)
+            .expect("a half slope turns with the wrench");
+        assert_eq!(
+            primary,
+            FrameSpin {
+                writes: vec![("facing".to_owned(), "south".to_owned())],
+                carrier: Some(Spin::Clockwise),
+            }
+        );
+        let sneak = frame_wrench(FRAMED_HALF_SLOPE, &props, Spin::Counterclockwise)
+            .expect("a half slope turns back while sneaking");
+        assert_eq!(
+            sneak,
+            FrameSpin {
+                writes: vec![("facing".to_owned(), "north".to_owned())],
+                carrier: Some(Spin::Counterclockwise),
+            }
+        );
+        let top_cycle = half_slope_wrench_secondary(Spin::Clockwise, false, false);
+        assert_eq!(
+            top_cycle,
+            FrameSpin {
+                writes: vec![("top".to_owned(), "true".to_owned())],
+                carrier: None,
+            }
+        );
+        assert_eq!(
+            half_slope_wrench_secondary(Spin::Clockwise, true, false).writes,
+            vec![("top".to_owned(), "false".to_owned())]
+        );
+        let right_cycle = half_slope_wrench_secondary(Spin::Counterclockwise, false, false);
+        assert_eq!(
+            right_cycle,
+            FrameSpin {
+                writes: vec![("right".to_owned(), "true".to_owned())],
+                carrier: None,
+            }
+        );
+        assert_eq!(
+            half_slope_wrench_secondary(Spin::Counterclockwise, false, true).writes,
+            vec![("right".to_owned(), "false".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_framed_half_slope_takes_its_facing_half_and_side_from_the_placer_and_click() {
+        // `FramedHalfSlopeBlock.getStateForPlacement`: `withHorizontalFacing`
+        // (the placer's look direction), `withTop` (UP bottom, DOWN top, a
+        // vertical face from the clicked height) and `withRight`
+        // (`fractionInDir(click, facing.getClockWise()) > 0.5`).
+        // Placer looking south, up face: clockwise(south) = west; x=0.75 is
+        // 0.25 along west (west is negative x), x=0.25 is 0.75.
+        assert_eq!(
+            half_slope_placement("south", "up", [100.75, 200.0, 100.5]),
+            Some(("south", false, false))
+        );
+        assert_eq!(
+            half_slope_placement("south", "up", [100.25, 200.0, 100.5]),
+            Some(("south", false, true))
+        );
+        // Down face is the top half; clockwise(north) = east, x=0.75 past .5.
+        assert_eq!(
+            half_slope_placement("north", "down", [100.75, 200.0, 100.5]),
+            Some(("north", true, true))
+        );
+        // Vertical face: facing west, clockwise(west) = north (negative z),
+        // clicked height 0.75 is the top half, z=0.25 is 0.75 along north.
+        assert_eq!(
+            half_slope_placement("west", "east", [100.0, 200.75, 100.25]),
+            Some(("west", true, true))
+        );
+        assert_eq!(
+            half_slope_placement("west", "east", [100.0, 200.25, 100.75]),
+            Some(("west", false, false))
+        );
+        assert_eq!(half_slope_placement("sideways", "up", [0.0; 3]), None);
+        assert_eq!(half_slope_placement("north", "sideways", [0.0; 3]), None);
     }
 }

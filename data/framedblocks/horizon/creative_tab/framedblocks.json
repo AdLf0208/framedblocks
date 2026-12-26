@@ -41,6 +41,7 @@
     "framedblocks:framed_divided_panel_horizontal",
     "framedblocks:framed_divided_panel_vertical",
     "framedblocks:framed_divided_slab",
-    "framedblocks:framed_divided_slope"
+    "framedblocks:framed_divided_slope",
+    "framedblocks:framed_half_slope"
   ]
 }

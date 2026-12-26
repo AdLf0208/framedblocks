@@ -1,7 +1,7 @@
 # FramedBlocks for Horizon
 
 A native Horizon port of [FramedBlocks](https://github.com/XFactHD/FramedBlocks)
-(LGPL-3.0-only): **35 frame shapes** whose camo is a real block **state**. Each
+(LGPL-3.0-only): **36 frame shapes** whose camo is a real block **state**. Each
 frame's block entity stores another block's state, the client draws that state
 cut to the frame's own shape, and the interaction, removal and drop rules follow
 the frame.
@@ -17,7 +17,7 @@ corresponding source travel with it, and it is published to
   slope, slope panel, extended slope panel, panel, centered panel, centered slab,
   double slab, adjustable double slab, adjustable double panel, collapsible block,
   divided panel, divided panel (vertical), divided slab, divided slope,
-  double panel,
+  half slope, double panel,
   corner pillar, pillar, post, slab corner, half pillar, slab edge, threeway
   corner pillar, pillar socket, split pillar socket, double slope, double stairs,
   vertical double stairs and vertical stairs.
